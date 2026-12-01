@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { normalizarRolEmpleado } from './roles'
+import { normalizarCajasPermitidas, normalizarRolEmpleado } from './roles'
 
 test('normaliza la identidad y los importes del tipo de empleado', () => {
     assert.deepEqual(normalizarRolEmpleado({
@@ -36,11 +36,19 @@ test('normaliza la identidad y los importes del tipo de empleado', () => {
         permisoDiarioErrores: false,
         permisoAtencion: true,
         permisoAtencionAdmin: false,
+        limitarCajas: false,
         jornal: 150000.13,
         valorHoraExtra: 4500,
         horasTrabajoDiarias: 8.5,
         cicloPago: 'MENSUAL',
     })
+})
+
+test('normaliza la restricción y la lista de cajas sin duplicados', () => {
+    assert.equal(normalizarRolEmpleado({ nombre: 'ROL', limitarCajas: true }).limitarCajas, true)
+    assert.deepEqual(normalizarCajasPermitidas([' caja-1 ', 'caja-2']), ['caja-1', 'caja-2'])
+    assert.throws(() => normalizarCajasPermitidas(['caja-1', 'caja-1']))
+    assert.throws(() => normalizarCajasPermitidas('caja-1'))
 })
 
 test('rechaza importes negativos, colores y ciclos inválidos', () => {

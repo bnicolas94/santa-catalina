@@ -16,12 +16,17 @@ type UsuarioAutenticado = {
     ubicacionTipo?: string | null
     permisos?: ReturnType<typeof permisosDesdeRol>
     fichadoRemotoHabilitado?: boolean
+    cajasPermitidas?: string[] | null
+}
+
+type RolAsignado = RolEmpleado & {
+    cajasPermitidas: Array<{ caja: { tipo: string } }>
 }
 
 async function resolverRolAsignado(
-    rolRelacionado: RolEmpleado | null,
+    rolRelacionado: RolAsignado | null,
     nombreRolLegado: string,
-): Promise<RolEmpleado | null> {
+): Promise<RolAsignado | null> {
     if (rolRelacionado) return rolRelacionado
 
     // Algunas cuentas anteriores al vínculo por rolId conservan únicamente el
@@ -34,11 +39,17 @@ async function resolverRolAsignado(
                 mode: 'insensitive',
             },
         },
+        include: { cajasPermitidas: { include: { caja: { select: { tipo: true } } } } },
     })
 }
 
+function cajasPermitidasDesdeRol(rol: RolAsignado | null): string[] | null {
+    if (!rol?.limitarCajas) return null
+    return rol.cajasPermitidas.map(vinculo => vinculo.caja.tipo)
+}
+
 function resolverPermisosEfectivos(
-    rolAsignado: RolEmpleado | null,
+    rolAsignado: RolAsignado | null,
     rolLegado: string,
     permisosIndividuales: PermisoEmpleadoPersistido[],
     ubicacionTipo: string | null | undefined,
@@ -84,7 +95,7 @@ export const authOptions: NextAuthOptions = {
                 const empleado = await prisma.empleado.findUnique({
                     where: { email: credentials.email },
                     include: { 
-                        rolRel: true,
+                        rolRel: { include: { cajasPermitidas: { include: { caja: { select: { tipo: true } } } } } },
                         ubicacion: true,
                         permisosIndividuales: { select: { clave: true, permitido: true } },
                     }
@@ -117,6 +128,7 @@ export const authOptions: NextAuthOptions = {
                     ubicacionId: empleado.ubicacionId,
                     ubicacionTipo: empleado.ubicacion?.tipo || null,
                     fichadoRemotoHabilitado: empleado.fichadoRemotoHabilitado,
+                    cajasPermitidas: cajasPermitidasDesdeRol(rolAsignado),
                     permisos: resolverPermisosEfectivos(
                         rolAsignado,
                         empleado.rol,
@@ -137,6 +149,7 @@ export const authOptions: NextAuthOptions = {
                 token.ubicacionTipo = usuario.ubicacionTipo
                 token.permisos = usuario.permisos
                 token.fichadoRemotoHabilitado = usuario.fichadoRemotoHabilitado
+                token.cajasPermitidas = usuario.cajasPermitidas
             } else if (token.id) {
                 // La sesión JWT puede sobrevivir a un cambio de rol. Volvemos a
                 // leer la asignación para que los accesos marcados se apliquen
@@ -150,7 +163,7 @@ export const authOptions: NextAuthOptions = {
                             rol: true,
                             ubicacionId: true,
                             ubicacion: { select: { tipo: true } },
-                            rolRel: true,
+                            rolRel: { include: { cajasPermitidas: { include: { caja: { select: { tipo: true } } } } } },
                             permisosIndividuales: { select: { clave: true, permitido: true } },
                         },
                     })
@@ -163,6 +176,7 @@ export const authOptions: NextAuthOptions = {
                         token.fichadoRemotoHabilitado = empleadoActual.fichadoRemotoHabilitado
                         token.ubicacionId = empleadoActual.ubicacionId
                         token.ubicacionTipo = empleadoActual.ubicacion?.tipo || null
+                        token.cajasPermitidas = cajasPermitidasDesdeRol(rolAsignado)
                         token.permisos = resolverPermisosEfectivos(
                             rolAsignado,
                             empleadoActual.rol,
@@ -194,6 +208,9 @@ export const authOptions: NextAuthOptions = {
                 usuarioSesion.ubicacionTipo = token.ubicacionTipo as string | null | undefined
                 usuarioSesion.permisos = token.permisos as ReturnType<typeof permisosDesdeRol>
                 usuarioSesion.fichadoRemotoHabilitado = token.fichadoRemotoHabilitado === true
+                usuarioSesion.cajasPermitidas = Array.isArray(token.cajasPermitidas)
+                    ? token.cajasPermitidas.map(String)
+                    : null
             }
             return session
         },

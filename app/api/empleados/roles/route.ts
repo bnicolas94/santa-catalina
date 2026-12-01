@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { normalizarRolEmpleado, RolEmpleadoValidationError } from '@/lib/empleados/roles'
+import { normalizarCajasPermitidas, normalizarRolEmpleado, RolEmpleadoValidationError } from '@/lib/empleados/roles'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 
@@ -8,7 +8,10 @@ export async function GET() {
     try {
         const roles = await prisma.rolEmpleado.findMany({
             orderBy: { nombre: 'asc' },
-            include: { _count: { select: { empleados: true } } },
+            include: {
+                _count: { select: { empleados: true } },
+                cajasPermitidas: { include: { caja: { select: { id: true, tipo: true, nombre: true, activo: true, recibeDepositos: true, ubicacionId: true, ubicacion: { select: { nombre: true, activo: true } } } } } },
+            },
         })
 
         // Si no hay roles, podríamos sembrar los básicos
@@ -31,7 +34,10 @@ export async function GET() {
             )
             const updatedRoles = await prisma.rolEmpleado.findMany({
                 orderBy: { nombre: 'asc' },
-                include: { _count: { select: { empleados: true } } },
+                include: {
+                    _count: { select: { empleados: true } },
+                    cajasPermitidas: { include: { caja: { select: { id: true, tipo: true, nombre: true, activo: true, recibeDepositos: true, ubicacionId: true, ubicacion: { select: { nombre: true, activo: true } } } } } },
+                },
             })
             return NextResponse.json(updatedRoles)
         }
@@ -49,11 +55,27 @@ export async function POST(req: Request) {
         if ((session?.user as { rol?: string } | undefined)?.rol !== 'ADMIN') {
             return NextResponse.json({ error: 'Sólo ADMIN puede crear tipos de empleado.' }, { status: 403 })
         }
-        const data = normalizarRolEmpleado(await req.json())
+        const entrada = await req.json()
+        const data = normalizarRolEmpleado(entrada)
+        const cajasPermitidas = normalizarCajasPermitidas(entrada?.cajasPermitidas)
+        if (data.limitarCajas && cajasPermitidas.length === 0) {
+            throw new RolEmpleadoValidationError('Seleccioná al menos una caja o desactivá la restricción por caja.')
+        }
+        const cajasValidas = cajasPermitidas.length === 0 ? [] : await prisma.saldoCaja.findMany({
+            where: { id: { in: cajasPermitidas }, activo: true, OR: [{ ubicacionId: null }, { ubicacion: { activo: true } }] },
+            select: { id: true },
+        })
+        if (cajasValidas.length !== cajasPermitidas.length) throw new RolEmpleadoValidationError('Una de las cajas seleccionadas no existe o está inactiva.')
 
         const nuevoRol = await prisma.rolEmpleado.create({
-            data,
-            include: { _count: { select: { empleados: true } } },
+            data: {
+                ...data,
+                cajasPermitidas: { create: cajasPermitidas.map(cajaId => ({ cajaId })) },
+            },
+            include: {
+                _count: { select: { empleados: true } },
+                cajasPermitidas: { include: { caja: { select: { id: true, tipo: true, nombre: true, activo: true, recibeDepositos: true, ubicacionId: true, ubicacion: { select: { nombre: true, activo: true } } } } } },
+            },
         })
 
         return NextResponse.json(nuevoRol)

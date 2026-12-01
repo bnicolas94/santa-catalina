@@ -1,4 +1,4 @@
-export interface UsuarioCajas { id?: string; rol?: string; ubicacionId?: string | null; ubicacionTipo?: string | null; permisos?: { permisoCaja?: boolean } }
+export interface UsuarioCajas { id?: string; rol?: string; ubicacionId?: string | null; ubicacionTipo?: string | null; permisos?: { permisoCaja?: boolean }; cajasPermitidas?: string[] | null }
 export interface CajaAcceso { tipo: string; activo: boolean; ubicacionId: string | null; recibeDepositos?: boolean; ubicacion?: { activo: boolean } | null }
 export class CajaValidationError extends Error {}
 
@@ -6,8 +6,10 @@ export function tieneAccesoCaja(usuario: UsuarioCajas, caja: CajaAcceso, escritu
     if (escritura && (!caja.activo || (caja.ubicacion && !caja.ubicacion.activo))) return false
     if (usuario.rol === 'ADMIN') return true
     if (escritura && caja.recibeDepositos) return false
-    return Boolean(usuario.ubicacionId && caja.ubicacionId === usuario.ubicacionId && caja.ubicacion?.activo &&
-        (usuario.permisos?.permisoCaja || usuario.ubicacionTipo === 'LOCAL'))
+    const moduloHabilitado = Boolean(usuario.permisos?.permisoCaja || usuario.ubicacionTipo === 'LOCAL')
+    if (!moduloHabilitado) return false
+    if (Array.isArray(usuario.cajasPermitidas)) return usuario.cajasPermitidas.includes(caja.tipo)
+    return Boolean(usuario.ubicacionId && caja.ubicacionId === usuario.ubicacionId && caja.ubicacion?.activo)
 }
 
 export function validarDatosCaja(input: unknown) {

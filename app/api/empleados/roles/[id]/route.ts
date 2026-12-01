@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { normalizarRolEmpleado, RolEmpleadoValidationError } from '@/lib/empleados/roles'
+import { normalizarCajasPermitidas, normalizarRolEmpleado, RolEmpleadoValidationError } from '@/lib/empleados/roles'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { cambioSalarialRelevante, configuracionSalarialEfectiva } from '@/lib/rrhh/historialSalarial'
@@ -15,6 +15,10 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
         const { id } = await context.params
         const entrada = await req.json()
         const data = normalizarRolEmpleado(entrada)
+        const cajasPermitidas = normalizarCajasPermitidas(entrada?.cajasPermitidas)
+        if (data.limitarCajas && cajasPermitidas.length === 0) {
+            throw new RolEmpleadoValidationError('Seleccioná al menos una caja o desactivá la restricción por caja.')
+        }
         const aplicarHorasAEmpleados = entrada?.aplicarHorasAEmpleados === true
 
         const actualizado = await prisma.$transaction(async tx => {
@@ -32,7 +36,18 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
                     },
                 },
             })
+            if (cajasPermitidas.length > 0) {
+                const cajasValidas = await tx.saldoCaja.findMany({
+                    where: { id: { in: cajasPermitidas }, activo: true, OR: [{ ubicacionId: null }, { ubicacion: { activo: true } }] },
+                    select: { id: true },
+                })
+                if (cajasValidas.length !== cajasPermitidas.length) throw new RolEmpleadoValidationError('Una de las cajas seleccionadas no existe o está inactiva.')
+            }
             const rolActualizado = await tx.rolEmpleado.update({ where: { id }, data })
+            await tx.cajaRolEmpleado.deleteMany({ where: { rolId: id } })
+            if (cajasPermitidas.length > 0) {
+                await tx.cajaRolEmpleado.createMany({ data: cajasPermitidas.map(cajaId => ({ rolId: id, cajaId })) })
+            }
             // `Empleado.rol` se conserva por compatibilidad con accesos históricos.
             // Al renombrar el tipo, ambos vínculos deben seguir diciendo lo mismo.
             const empleadosActualizados = await tx.empleado.updateMany({
@@ -65,7 +80,10 @@ export async function PUT(req: Request, context: { params: Promise<{ id: string 
 
             const rol = await tx.rolEmpleado.findUniqueOrThrow({
                 where: { id },
-                include: { _count: { select: { empleados: true } } },
+                include: {
+                    _count: { select: { empleados: true } },
+                    cajasPermitidas: { include: { caja: { select: { id: true, tipo: true, nombre: true, activo: true, recibeDepositos: true, ubicacionId: true, ubicacion: { select: { nombre: true, activo: true } } } } } },
+                },
             })
             return {
                 ...rol,

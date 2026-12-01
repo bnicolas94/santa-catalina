@@ -12,5 +12,5 @@ export async function autorizarCajasCompra(tipos: string[]) {
     const usuario = session.user as UsuarioCajas
     try {
         for (const tipo of new Set(tipos)) await exigirAccesoCaja({ ...usuario, permisos: { permisoCaja: true } }, tipo)
-    } catch { return NextResponse.json({ error: 'El pago requiere una caja activa de tu sede.' }, { status: 403 }) }
+    } catch { return NextResponse.json({ error: 'No tenés habilitada una de las cajas seleccionadas para este pago.' }, { status: 403 }) }
 }

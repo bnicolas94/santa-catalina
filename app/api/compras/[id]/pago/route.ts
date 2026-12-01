@@ -6,6 +6,7 @@ import {
     numeroPositivo,
     validarCajaCompra,
 } from '@/lib/compras/validacion'
+import { autorizarCajasCompra } from '@/lib/compras/acceso-cajas'
 
 export async function PUT(
     request: Request,
@@ -20,6 +21,8 @@ export async function PUT(
             // Sin monto explícito se cancela todo el saldo pendiente.
         }
         const cajaOrigen = validarCajaCompra(body.cajaOrigen || 'caja_chica')
+        const rechazoCaja = await autorizarCajasCompra([cajaOrigen])
+        if (rechazoCaja) return rechazoCaja
 
         const compra = await prisma.$transaction(async tx => {
             await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'pago-compra:' + id}))::text AS lock_result`

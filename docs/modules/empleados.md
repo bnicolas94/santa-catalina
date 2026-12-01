@@ -36,6 +36,7 @@ El módulo está estructurado en una arquitectura de servicios desacoplados:
 2. La configuración salarial sigue una **cascada de prioridad**:
    `Empleado (Config Específica) -> Rol (Valores por Defecto) -> Saldo Base Global`.
 3. El rol define accesos independientes por módulo. `ADMIN` puede configurar excepciones por empleado desde **Accesos individuales** con tres estados: heredar, permitir o denegar. La sesión resuelve rol → excepción individual → regla operativa obligatoria y aplica el resultado tanto a la página como a sus APIs. `ADMIN` conserva acceso total y el personal de una sede `LOCAL` conserva Caja aunque exista una denegación individual.
+4. En **Tipos de empleado**, ADMIN puede limitar las cajas de un rol mediante una lista explícita. Sin límite se conserva el alcance por sede; con límite sólo se exponen las cajas elegidas en Caja y en los pagos de Compras. La lista complementa los permisos de módulo: no los reemplaza ni habilita operaciones reservadas sobre Caja Fuerte.
 4. El rol guarda una jornada diaria esperada como plantilla. Desde Tipos de empleado, `ADMIN` puede aplicarla masivamente a todas las fichas vinculadas; la operación no modifica liquidaciones ya pagadas y las altas futuras toman ese valor al elegir el rol.
 5. La lista y la ficha individual permiten imprimir una carátula A4 del legajo con identificación, asignación laboral, control documental y observaciones. Desde la lista se pueden seleccionar varios empleados y emitir una tanda con una hoja por persona. La carátula omite importes salariales.
 

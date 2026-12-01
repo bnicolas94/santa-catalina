@@ -56,6 +56,7 @@ Este módulo es un "hub" al que confluyen otros procesos de negocio:
 *   **Pedidos (`Pedido`, `DetallePedido`):** Los movimientos de caja pueden estar atados a un `pedidoId` cuando un pedido de retiro en local se abona.
 *   **Logística (`Ruta`, `Entrega`):** Dependencia estricta para calcular las rendiciones de manera automática sin ingreso manual (evita fraude).
 *   **Empleados / Auth:** Dependencia fuerte para el control de accesos (Session del usuario, roles, y su atributo `ubicacionTipo`: FABRICA vs LOCAL).
+    ADMIN puede activar una lista explícita de cajas por tipo de empleado. Mientras está desactivada, cada usuario conserva el alcance habitual de su sede. Al activarla, sólo puede consultar y operar las cajas seleccionadas —también en la imputación de facturas de Compras— aunque estén en otra sede. Esta selección no habilita el módulo Caja o Compras por sí sola y las Cajas Fuertes mantienen sus restricciones operativas.
 *   **Mercado Pago (`MovimientoMercadoPago`):** Integración indirecta, los webhooks y operaciones digitales replican data en el sistema para que la caja muestre los ingresos virtuales en tiempo real junto al efectivo.
 
 ### Sincronización de egresos de Mercado Pago

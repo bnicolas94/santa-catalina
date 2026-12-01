@@ -22,6 +22,8 @@ export interface RolEmpleadoInput {
     permisoDiarioErrores?: unknown
     permisoAtencion?: unknown
     permisoAtencionAdmin?: unknown
+    limitarCajas?: unknown
+    cajasPermitidas?: unknown
     jornal?: unknown
     valorHoraExtra?: unknown
     horasTrabajoDiarias?: unknown
@@ -33,6 +35,16 @@ export class RolEmpleadoValidationError extends Error {
         super(message)
         this.name = 'RolEmpleadoValidationError'
     }
+}
+
+export function normalizarCajasPermitidas(value: unknown): string[] {
+    if (value === undefined) return []
+    if (!Array.isArray(value)) throw new RolEmpleadoValidationError('La selección de cajas no es válida.')
+    const ids = value.map(item => String(item || '').trim())
+    if (ids.some(id => !id)) throw new RolEmpleadoValidationError('La selección contiene una caja inválida.')
+    if (new Set(ids).size !== ids.length) throw new RolEmpleadoValidationError('Hay cajas repetidas en la selección.')
+    if (ids.length > 100) throw new RolEmpleadoValidationError('La selección de cajas supera el máximo permitido.')
+    return ids
 }
 
 function montoNoNegativo(value: unknown, field: string): number {
@@ -81,6 +93,7 @@ export function normalizarRolEmpleado(input: RolEmpleadoInput) {
         permisoDiarioErrores: input.permisoDiarioErrores === true,
         permisoAtencion: input.permisoAtencion === true,
         permisoAtencionAdmin: input.permisoAtencionAdmin === true,
+        limitarCajas: input.limitarCajas === true,
         jornal: montoNoNegativo(input.jornal, 'El monto base'),
         valorHoraExtra: montoNoNegativo(input.valorHoraExtra, 'El valor de hora extra'),
         horasTrabajoDiarias: horasEsperadas(input.horasTrabajoDiarias),

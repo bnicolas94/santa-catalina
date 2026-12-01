@@ -6,6 +6,7 @@ import {
     numeroPositivo,
     validarCajaCompra,
 } from '@/lib/compras/validacion'
+import { autorizarCajasCompra } from '@/lib/compras/acceso-cajas'
 
 // Compatibilidad con el historial de stock: registra el pago sobre la factura completa.
 export async function PUT(
@@ -21,6 +22,8 @@ export async function PUT(
             // Sin monto explícito se cancela todo el saldo pendiente.
         }
         const cajaOrigen = validarCajaCompra(body.cajaOrigen || 'caja_chica')
+        const rechazoCaja = await autorizarCajasCompra([cajaOrigen])
+        if (rechazoCaja) return rechazoCaja
 
         const actualizado = await prisma.$transaction(async tx => {
             const movimiento = await tx.movimientoStock.findUnique({

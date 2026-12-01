@@ -16,6 +16,12 @@ test('dos locales del mismo tipo no comparten cajas; sin sede no hay acceso', ()
     assert.equal(tieneAccesoCaja({ ...local, ubicacionTipo: 'FABRICA' }, caja), false)
     assert.equal(tieneAccesoCaja({ ...local, ubicacionTipo: 'FABRICA', permisos: { permisoCaja: true } }, caja), true)
 })
+test('una lista explícita por rol reemplaza el alcance por sede y puede habilitar otra caja', () => {
+    const otraCaja = { ...caja, tipo: 'caja_otro_local', ubicacionId: 'norte' }
+    assert.equal(tieneAccesoCaja({ ...local, cajasPermitidas: ['caja_otro_local'] }, otraCaja), true)
+    assert.equal(tieneAccesoCaja({ ...local, cajasPermitidas: ['caja_otro_local'] }, caja), false)
+    assert.equal(tieneAccesoCaja({ ...local, cajasPermitidas: [] }, caja), false)
+})
 test('una caja inactiva conserva historial pero no admite operaciones nuevas; sede inactiva bloquea al personal', () => {
     assert.equal(tieneAccesoCaja(local, { ...caja, activo: false }), false)
     assert.equal(tieneAccesoCaja(local, { ...caja, activo: false }, false), true)

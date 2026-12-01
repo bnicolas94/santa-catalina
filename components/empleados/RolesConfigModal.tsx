@@ -42,11 +42,28 @@ interface Role {
     permisoDiarioErrores: boolean
     permisoAtencion: boolean
     permisoAtencionAdmin: boolean
+    limitarCajas: boolean
+    cajasPermitidas: RoleCashbox[]
     jornal: number
     valorHoraExtra: number
     horasTrabajoDiarias: number
     cicloPago: string
     _count?: { empleados: number }
+}
+
+interface CashboxOption {
+    id: string
+    tipo: string
+    nombre: string | null
+    activo: boolean
+    recibeDepositos: boolean
+    ubicacionId: string | null
+    ubicacion?: { nombre: string; activo: boolean } | null
+}
+
+interface RoleCashbox {
+    cajaId: string
+    caja: CashboxOption
 }
 
 interface RolesConfigModalProps {
@@ -93,6 +110,8 @@ const EMPTY_ROLE: Partial<Role> = {
     permisoDiarioErrores: false,
     permisoAtencion: false,
     permisoAtencionAdmin: false,
+    limitarCajas: false,
+    cajasPermitidas: [],
     jornal: 0,
     valorHoraExtra: 0,
     horasTrabajoDiarias: 8,
@@ -103,6 +122,7 @@ const money = (value: number) => value.toLocaleString('es-AR', { maximumFraction
 
 export default function RolesConfigModal({ onClose, onRolesChanged }: RolesConfigModalProps) {
     const [roles, setRoles] = useState<Role[]>([])
+    const [cashboxes, setCashboxes] = useState<CashboxOption[]>([])
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [editRole, setEditRole] = useState<Partial<Role> | null>(null)
@@ -126,9 +146,21 @@ export default function RolesConfigModal({ onClose, onRolesChanged }: RolesConfi
         }
     }, [])
 
+    const fetchCashboxes = useCallback(async () => {
+        try {
+            const res = await fetch('/api/cajas')
+            const data = await res.json()
+            if (!res.ok) throw new Error(data.error || 'No se pudieron cargar las cajas disponibles.')
+            setCashboxes(Array.isArray(data) ? data : [])
+        } catch (err: unknown) {
+            setError(err instanceof Error ? err.message : 'No se pudieron cargar las cajas disponibles.')
+        }
+    }, [])
+
     useEffect(() => {
         void fetchRoles()
-    }, [fetchRoles])
+        void fetchCashboxes()
+    }, [fetchCashboxes, fetchRoles])
 
     const visibleRoles = useMemo(() => {
         const term = search.trim().toLowerCase()
@@ -147,10 +179,27 @@ export default function RolesConfigModal({ onClose, onRolesChanged }: RolesConfi
         setSuccess('')
     }
 
+    const toggleCashbox = (cashbox: CashboxOption, checked: boolean) => {
+        setEditRole(current => {
+            if (!current) return current
+            const selected = current.cajasPermitidas || []
+            const next = checked
+                ? [...selected.filter(item => item.cajaId !== cashbox.id), { cajaId: cashbox.id, caja: cashbox }]
+                : selected.filter(item => item.cajaId !== cashbox.id)
+            return { ...current, cajasPermitidas: next }
+        })
+        setError('')
+        setSuccess('')
+    }
+
     const handleSave = async (event: React.FormEvent) => {
         event.preventDefault()
         if (!editRole?.nombre?.trim()) {
             setError('Ingresá un nombre para el tipo de empleado.')
+            return
+        }
+        if (editRole.limitarCajas && (editRole.cajasPermitidas?.length || 0) === 0) {
+            setError('Seleccioná al menos una caja o desactivá la restricción por caja.')
             return
         }
         setSaving(true)
@@ -160,7 +209,11 @@ export default function RolesConfigModal({ onClose, onRolesChanged }: RolesConfi
             const res = await fetch(url, {
                 method: editRole.id ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...editRole, aplicarHorasAEmpleados }),
+                body: JSON.stringify({
+                    ...editRole,
+                    cajasPermitidas: (editRole.cajasPermitidas || []).map(item => item.cajaId),
+                    aplicarHorasAEmpleados,
+                }),
             })
             const data = await res.json()
             if (!res.ok) throw new Error(data.error || 'No se pudo guardar el tipo de empleado.')
@@ -345,6 +398,46 @@ export default function RolesConfigModal({ onClose, onRolesChanged }: RolesConfi
                                             )
                                         })}
                                     </div>
+                                </section>
+
+                                <section className={styles.section}>
+                                    <div className={styles.sectionHeading}>
+                                        <div>
+                                            <h4>Cajas habilitadas</h4>
+                                            <p>Define qué cajas podrá consultar y elegir este rol en Caja y al imputar pagos de Compras.</p>
+                                        </div>
+                                        <span className={styles.counter}>{editRole.limitarCajas ? `${editRole.cajasPermitidas?.length || 0} seleccionada${(editRole.cajasPermitidas?.length || 0) === 1 ? '' : 's'}` : 'Según su sede'}</span>
+                                    </div>
+
+                                    <label className={`${styles.cashboxLimitCard} ${editRole.limitarCajas ? styles.cashboxLimitCardActive : ''}`}>
+                                        <input type="checkbox" checked={Boolean(editRole.limitarCajas)} onChange={event => updateRole('limitarCajas', event.target.checked)} />
+                                        <span className={styles.bulkCheck}>{editRole.limitarCajas ? '✓' : ''}</span>
+                                        <span>
+                                            <strong>Limitar las cajas para este rol</strong>
+                                            <small>Desactivado, conserva el acceso habitual a las cajas de la sede. Activado, sólo habilita las que elijas debajo, aunque pertenezcan a otra sede.</small>
+                                        </span>
+                                    </label>
+
+                                    {editRole.limitarCajas && (
+                                        <div className={styles.cashboxGrid}>
+                                            {cashboxes.filter(cashbox => cashbox.activo || (editRole.cajasPermitidas || []).some(item => item.cajaId === cashbox.id)).length === 0 ? <p className={styles.cashboxEmpty}>No hay cajas activas disponibles.</p> : cashboxes.filter(cashbox => cashbox.activo || (editRole.cajasPermitidas || []).some(item => item.cajaId === cashbox.id)).map(cashbox => {
+                                                const checked = (editRole.cajasPermitidas || []).some(item => item.cajaId === cashbox.id)
+                                                const available = cashbox.activo && (!cashbox.ubicacion || cashbox.ubicacion.activo)
+                                                return (
+                                                    <label key={cashbox.id} className={`${styles.cashboxCard} ${checked ? styles.cashboxCardActive : ''}`}>
+                                                        <input type="checkbox" checked={checked} disabled={!available && !checked} onChange={event => toggleCashbox(cashbox, event.target.checked)} />
+                                                        <span className={styles.cashboxCheck}>{checked ? '✓' : ''}</span>
+                                                        <span>
+                                                            <strong>{cashbox.nombre || cashbox.tipo}</strong>
+                                                            <small>{cashbox.ubicacion?.nombre || 'Sin sede'}{cashbox.recibeDepositos ? ' · Caja Fuerte (sólo lectura)' : ''}{!available ? ' · Inactiva' : ''}</small>
+                                                        </span>
+                                                    </label>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {editRole.limitarCajas && <p className={styles.cashboxNote}>La selección no concede acceso al módulo por sí sola: el rol también necesita Caja o Compras. Las operaciones directas sobre Caja Fuerte continúan reservadas a ADMIN.</p>}
                                 </section>
 
                                 <section className={styles.section}>

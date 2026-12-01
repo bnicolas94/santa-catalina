@@ -1044,6 +1044,7 @@ model SaldoCaja {
   recibeDepositos                    Boolean                      @default(false) @map("recibe_depositos")
   conceptoDeposito                   String                       @default("Depósito diario") @map("concepto_deposito")
   auditorias                         AuditoriaConfiguracionCaja[]
+  rolesPermitidos                    CajaRolEmpleado[]
   integracionesEfectivo              IntegracionSheetSucursal[]   @relation("CajaSheetEfectivo")
   integracionesTransferencia         IntegracionSheetSucursal[]   @relation("CajaSheetTransferencia")
   integracionesDeliveryEfectivo      IntegracionSheetSucursal[]   @relation("CajaSheetDeliveryEfectivo")
@@ -1482,14 +1483,28 @@ model RolEmpleado {
   permisoReportes           Boolean             @default(false) @map("permiso_reportes")
   permisoAtencion           Boolean             @default(false) @map("permiso_atencion")
   permisoAtencionAdmin      Boolean             @default(false) @map("permiso_atencion_admin")
+  limitarCajas              Boolean             @default(false) @map("limitar_cajas")
   jornal                    Float               @default(0)
   valorHoraExtra            Float               @default(0) @map("valor_hora_extra")
   horasTrabajoDiarias       Float               @default(8) @map("horas_trabajo_diarias")
   cicloPago                 CicloPago           @default(SEMANAL) @map("ciclo_pago")
   empleados                 Empleado[]
   historialSalarial         HistorialSalarial[]
+  cajasPermitidas           CajaRolEmpleado[]
 
   @@map("roles_empleado")
+}
+
+model CajaRolEmpleado {
+  rolId     String      @map("id_rol")
+  cajaId    String      @map("id_caja")
+  createdAt DateTime    @default(now()) @map("created_at")
+  rol       RolEmpleado @relation(fields: [rolId], references: [id], onDelete: Cascade)
+  caja      SaldoCaja   @relation(fields: [cajaId], references: [id], onDelete: Cascade)
+
+  @@id([rolId, cajaId])
+  @@index([cajaId])
+  @@map("cajas_roles_empleado")
 }
 
 model PermisoEmpleado {
