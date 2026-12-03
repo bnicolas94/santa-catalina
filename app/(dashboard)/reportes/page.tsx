@@ -22,6 +22,7 @@ import CajaSection from './sections/CajaSection'
 import ConsumoPedidosSection from './sections/ConsumoPedidosSection'
 import CostosProduccionSection from './sections/CostosProduccionSection'
 import ControlInsumosSection from './sections/ControlInsumosSection'
+import CapacidadProductivaSection from './sections/CapacidadProductivaSection'
 
 import { exportReportToExcel } from './utils/exportUtils'
 import { useSession } from 'next-auth/react'
@@ -90,6 +91,7 @@ export default function ReportesPage() {
     const [pedidosModalidad, setPedidosModalidad] = useState('')
     const [pedidosRevision, setPedidosRevision] = useState(0)
     const [costosProduccionRevision, setCostosProduccionRevision] = useState(0)
+    const [capacidadRevision, setCapacidadRevision] = useState(0)
 
     const [drillDown, setDrillDown] = useState<{
         tipo: 'pedidos' | 'gastos' | 'lotes',
@@ -322,7 +324,7 @@ export default function ReportesPage() {
                     }
                     setActiveSection(section)
                 }}
-                onRefresh={() => activeSection === 'pedidos' ? setPedidosRevision(valor => valor + 1) : activeSection === 'costos-produccion' ? setCostosProduccionRevision(valor => valor + 1) : fetchData(true)} onExport={handleExport}
+                onRefresh={() => activeSection === 'pedidos' ? setPedidosRevision(valor => valor + 1) : activeSection === 'costos-produccion' ? setCostosProduccionRevision(valor => valor + 1) : activeSection === 'capacidad-productiva' ? setCapacidadRevision(valor => valor + 1) : fetchData(true)} onExport={handleExport}
                 onOpenSettings={() => setIsSettingsOpen(true)}
             />
 
@@ -352,6 +354,7 @@ export default function ReportesPage() {
                     {activeSection === 'costos-produccion' && (
                         <CostosProduccionSection rango={rangoFechas} ubicacionId={ubicacionId} revision={costosProduccionRevision} />
                     )}
+                    {activeSection === 'capacidad-productiva' && <CapacidadProductivaSection rango={rangoFechas} revision={capacidadRevision} />}
 
                     {activeSection === 'control-insumos' && <ControlInsumosSection ubicacionId={ubicacionId} />}
 

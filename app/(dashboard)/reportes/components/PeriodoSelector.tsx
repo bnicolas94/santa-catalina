@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { MESES, GranularidadTemporal, RangoFechas, getDateRange } from '../utils/dateUtils'
 
@@ -12,7 +12,7 @@ const diasEntre = (desde: string, hasta: string) => {
     return (Date.UTC(anioHasta, mesHasta - 1, diaHasta) - Date.UTC(anioDesde, mesDesde - 1, diaDesde)) / 86_400_000 + 1
 }
 
-export type SeccionReporte = 'dashboard' | 'pedidos' | 'produccion' | 'costos-produccion' | 'control-insumos' | 'ventas' | 'costos' | 'desperdicio' | 'performance' | 'caja'
+export type SeccionReporte = 'dashboard' | 'pedidos' | 'produccion' | 'capacidad-productiva' | 'costos-produccion' | 'control-insumos' | 'ventas' | 'costos' | 'desperdicio' | 'performance' | 'caja'
 
 interface Ubicacion {
     id: string
@@ -43,6 +43,7 @@ const SECCIONES: { key: SeccionReporte; label: string; icon: string }[] = [
     { key: 'pedidos', label: 'Pedidos e insumos', icon: '📦' },
     { key: 'dashboard', label: 'Dashboard ERP', icon: '📊' },
     { key: 'produccion', label: 'Producción', icon: '🏭' },
+    { key: 'capacidad-productiva', label: 'Capacidad productiva', icon: '📈' },
     { key: 'costos-produccion', label: 'Costos de producción', icon: '🧾' },
     { key: 'control-insumos', label: 'Control de insumos', icon: '⚖️' },
     { key: 'ventas', label: 'Ventas ERP', icon: '💰' },
@@ -78,9 +79,10 @@ export default function PeriodoSelector({
     const [fechaSemana, setFechaSemana] = useState(fechaInput(rango.desde))
     const [customDesde, setCustomDesde] = useState(fechaInput(rango.desde))
     const [customHasta, setCustomHasta] = useState(fechaInput(rango.hasta))
+    const capacidadAbierta = useRef(false)
     const errorRango = customDesde && customHasta && customDesde > customHasta
         ? 'La fecha Desde debe ser anterior o igual a Hasta.'
-        : (activeSection === 'pedidos' || activeSection === 'costos-produccion') && customDesde && customHasta && diasEntre(customDesde, customHasta) > 366
+        : (activeSection === 'pedidos' || activeSection === 'costos-produccion' || activeSection === 'capacidad-productiva') && customDesde && customHasta && diasEntre(customDesde, customHasta) > 366
             ? 'Este reporte admite períodos de hasta 366 días.' : ''
 
     const cambiarGranularidad = (valor: GranularidadTemporal) => {
@@ -121,7 +123,7 @@ export default function PeriodoSelector({
 
                 <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
                     <Link href="/reportes/pedidos-local" className="btn btn-secondary btn-sm">Pedidos de local</Link>
-                    <select
+                    {activeSection !== 'capacidad-productiva' && <select
                         className="form-select"
                         value={ubicacionId}
                         onChange={e => onUbicacionChange(e.target.value)}
@@ -130,7 +132,7 @@ export default function PeriodoSelector({
                     >
                         {activeSection !== 'control-insumos' && <option value="">Todas las Sedes</option>}
                         {ubicaciones.filter(u => activeSection !== 'control-insumos' || u.tipo === 'FABRICA').map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}
-                    </select>
+                    </select>}
 
                     {activeSection !== 'control-insumos' && <select
                         className="form-select"
@@ -201,7 +203,7 @@ export default function PeriodoSelector({
                         🔄
                     </button>}
 
-                    {activeSection !== 'control-insumos' && <button
+                    {activeSection !== 'control-insumos' && activeSection !== 'capacidad-productiva' && <button
                         className="btn btn-ghost btn-sm"
                         onClick={onOpenSettings}
                         title="Configurar"
@@ -210,7 +212,7 @@ export default function PeriodoSelector({
                         ⚙️
                     </button>}
 
-                    {activeSection !== 'control-insumos' && <button
+                    {activeSection !== 'control-insumos' && activeSection !== 'capacidad-productiva' && <button
                         className="btn btn-secondary btn-sm"
                         onClick={onExport}
                         disabled={loading}
@@ -235,10 +237,10 @@ export default function PeriodoSelector({
                     {activeSection === 'control-insumos' ? 'El período se define con los dos conteos físicos elegidos abajo.' : <>Mostrando datos para: <strong>{rango.label}</strong></>}
                 </div>
 
-                {(activeSection === 'pedidos' || activeSection === 'costos-produccion') && granularidad !== 'rango' && <button type="button" className="btn btn-secondary btn-sm"
+                {(activeSection === 'pedidos' || activeSection === 'costos-produccion' || activeSection === 'capacidad-productiva') && granularidad !== 'rango' && <button type="button" className="btn btn-secondary btn-sm"
                     onClick={() => cambiarGranularidad('rango')} disabled={loading}>Elegir rango de fechas</button>}
 
-                {activeSection !== 'pedidos' && activeSection !== 'costos-produccion' && activeSection !== 'control-insumos' && <div style={{
+                {activeSection !== 'pedidos' && activeSection !== 'costos-produccion' && activeSection !== 'capacidad-productiva' && activeSection !== 'control-insumos' && <div style={{
                     display: 'flex', 
                     alignItems: 'center', 
                     gap: 'var(--space-2)',
@@ -291,7 +293,16 @@ export default function PeriodoSelector({
                     return (
                         <button
                             key={sec.key}
-                            onClick={() => onSectionChange(sec.key)}
+                            onClick={() => {
+                                if (sec.key === 'capacidad-productiva' && !capacidadAbierta.current) {
+                                    capacidadAbierta.current = true
+                                    setCustomDesde('2026-09-01')
+                                    setCustomHasta('2026-11-30')
+                                    onGranularidadChange('rango')
+                                    onRangoChange(getDateRange('rango', { rangoDesde: '2026-09-01', rangoHasta: '2026-11-30' }))
+                                }
+                                onSectionChange(sec.key)
+                            }}
                             style={{
                                 padding: 'var(--space-2) var(--space-4)',
                                 border: 'none',

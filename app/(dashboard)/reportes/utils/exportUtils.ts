@@ -4,6 +4,8 @@ import type { calcularProductMix } from '@/lib/reportes/product-mix'
 import type { ReportePedidosOnline } from '@/lib/reportes/pedidos-online'
 import type { calcularCostosProduccion } from '@/lib/reportes/costos-produccion'
 import type { ReporteProduccion } from '@/lib/reportes/produccion'
+import type { ReporteCapacidadProductiva } from '@/lib/reportes/capacidad-productiva'
+import type { ReporteProductividadLaboral } from '@/lib/reportes/productividad-laboral'
 
 /**
  * Exporta reportes a Excel con formato profesional.
@@ -11,7 +13,7 @@ import type { ReporteProduccion } from '@/lib/reportes/produccion'
  */
 export async function exportReportToExcel(
     data: any,
-    tipo: 'economico' | 'produccion' | 'costos-produccion' | 'ventas' | 'costos' | 'pedidos-insumos' | 'desperdicio' | 'performance' | 'caja',
+    tipo: 'economico' | 'produccion' | 'capacidad-productiva' | 'costos-produccion' | 'ventas' | 'costos' | 'pedidos-insumos' | 'desperdicio' | 'performance' | 'caja',
     mes: string,
     anio: string
 ) {
@@ -23,6 +25,9 @@ export async function exportReportToExcel(
             break
         case 'produccion':
             exportProduccion(wb, data)
+            break
+        case 'capacidad-productiva':
+            exportCapacidadProductiva(wb, data)
             break
         case 'costos-produccion':
             exportCostosProduccion(wb, data)
@@ -48,6 +53,99 @@ export async function exportReportToExcel(
     }
 
     XLSX.writeFile(wb, `Reporte_SantaCatalina_${tipo}_${mes}_${anio}.xlsx`)
+}
+
+export function crearLibroProductividadLaboral(data: ReporteProductividadLaboral, capacidad: ReporteCapacidadProductiva) {
+    const wb = XLSX.utils.book_new()
+    exportCapacidadProductiva(wb, capacidad)
+    const seguro = (valor: unknown) => typeof valor === 'string' && /^[\s\u0000-\u001f]*[=+\-@]/.test(valor) ? `'${valor}` : valor ?? ''
+    const hoja = (nombre: string, filas: unknown[][]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas.map(f => f.map(seguro))), nombre)
+    hoja('Productividad resumen', [
+        ['Productividad por hora de presencia del personal productivo', `${data.filtros.desde} a ${data.filtros.hasta}`],
+        ['Actualizado', data.actualizado], ['Criterio', data.aclaracion],
+        ['Fábrica', 'Origen', 'Planchas visibles', 'Planchas comparables', 'Horas visibles', 'Horas comparables', 'Normales', 'Extras', 'Productividad ponderada', 'Cobertura'],
+        ...data.resumen.map(r => [r.nombre, r.origen, r.planchas, r.planchasComparables, r.horas, r.horasComparables, r.normales, r.extras, r.productividad, r.cobertura]),
+    ])
+    hoja('Productividad diaria', [['Fecha', 'Fábrica', 'Origen', 'Planchas', 'Horas', 'Normales', 'Extras', 'Presentes', 'Asignados', 'Productividad', 'Calidad'],
+        ...data.dias.map(d => [d.fecha, d.unidad, d.origen, d.planchas, d.horas, d.normales, d.extras, d.presentes, d.asignados, d.productividad, d.calidad])])
+    hoja('Productividad semanal', [['Fábrica', 'Lunes', 'Desde', 'Hasta', 'Parcial', 'Planchas comparables', 'Horas comparables', 'Productividad', 'Cobertura'],
+        ...data.semanal.map(s => [s.clave, s.lunes, s.desde, s.hasta, s.parcial ? 'Sí' : 'No', s.planchasComparables, s.horasComparables, s.productividad, s.cobertura])])
+    hoja('Períodos móviles', [['Fábrica', 'Días', 'Desde', 'Hasta', 'Planchas comparables', 'Horas comparables', 'Productividad', 'Cobertura'],
+        ...data.moviles.map(m => [m.clave, m.ventana, m.desde, m.hasta, m.planchasComparables, m.horasComparables, m.productividad, m.cobertura])])
+    hoja('Dotación por fábrica', [['Fecha', 'Fábrica', 'Asignados', 'Presentes', 'Ausentes', 'Incompletos', 'Sin fichadas', 'Horas', 'Programadas verificables', 'Retrospectivas'],
+        ...data.dias.map(d => [d.fecha, d.unidad, d.asignados, d.presentes, d.ausentes, d.incompletos, d.sinMarca, d.horas, d.programadas, d.retrospectivas])])
+    hoja('Horas-persona', [['Fecha', 'Fábrica', 'Normales', 'Extras', 'Horas totales', 'Productividad conjunta'],
+        ...data.dias.map(d => [d.fecha, d.unidad, d.normales, d.extras, d.horas, d.productividad]),
+        ['No se puede inferir rendimiento marginal de horas extras.']])
+    hoja('Estadísticas laborales', [['Fábrica', 'Ponderada', 'Mediana', 'P25', 'P50', 'P75', 'P90', 'Variabilidad', 'Válidas', 'Excluidas', 'Máximo diario registrado'],
+        ...data.estadisticas.map(s => [s.clave, s.ponderada, s.mediana, s.p25, s.p50, s.p75, s.p90, s.variabilidad, s.observacionesValidas, s.observacionesExcluidas, s.maximoDiarioRegistrado]),
+        ['Percentiles: interpolación lineal en índice (n−1)p de observaciones diarias válidas.']])
+    hoja('Comparación de jornadas', [['Tipo', 'Jornadas', 'Planchas comparables', 'Horas comparables', 'Extras', 'Productividad ponderada'],
+        ...data.jornadasTipo.map(j => [j.tipo, j.jornadas, j.planchasComparables, j.horasComparables, j.extras, j.productividad])])
+    hoja('Cobertura de datos', [['Fábrica', 'Observaciones comparables', 'Observaciones excluidas', 'Cobertura', 'Planchas comparables', 'Horas comparables'],
+        ...data.resumen.map(r => [r.nombre, r.observacionesValidas, r.observacionesExcluidas, r.cobertura, r.planchasComparables, r.horasComparables]),
+        ['Asignaciones manuales', data.coberturaHistorica.asignacionesManuales], ['Operarios del legajo', data.coberturaHistorica.operariosLegajo],
+        ['Jornadas con fichadas', data.coberturaHistorica.jornadasConFichadas],
+        ['Dotación Gutiérrez validada', data.dotacionValidada.gutierrez ? 'Sí' : 'Pendiente'],
+        ['Dotación Villa Elisa validada', data.dotacionValidada.villa_elisa ? 'Sí' : 'Pendiente']])
+    hoja('Auditoría productividad', [['Fecha', 'Fábrica', 'Clase', 'Tipo', 'Detalle'], ...data.incidencias.map(i => [i.fecha, i.unidad, i.clase, i.tipo, i.detalle])])
+    hoja('Metodología laboral', [['Período', `${data.filtros.desde} a ${data.filtros.hasta}`], ['Cobertura histórica', JSON.stringify(data.coberturaHistorica)],
+        ['Horas', 'Pares entrada/salida; pausas entre pares excluidas. Hasta 8 horas normales por empleado/día; resto extras operativas.'],
+        ['Consolidación', 'Suma de volumen comparable / suma de horas comparables; nunca promedio de ratios.'], ['Ventas', 'Fecha de entrega; desfase posible hasta 72 horas.'],
+        ['Incompletos', 'Se excluyen del denominador y se suspende la productividad del equipo/día.'], ['Productividad', data.aclaracion]])
+    return wb
+}
+
+export function exportProductividadLaboralToExcel(data: ReporteProductividadLaboral, capacidad: ReporteCapacidadProductiva) {
+    XLSX.writeFile(crearLibroProductividadLaboral(data, capacidad), `Reporte_SantaCatalina_productividad-laboral_${data.filtros.desde}_${data.filtros.hasta}.xlsx`)
+}
+
+function exportCapacidadProductiva(wb: XLSX.WorkBook, data: ReporteCapacidadProductiva) {
+    const seguro = (valor: unknown) => typeof valor === 'string' && /^[\s\u0000-\u001f]*[=+\-@]/.test(valor) ? `'${valor}` : valor ?? ''
+    const hoja = (nombre: string, filas: unknown[][]) => XLSX.utils.book_append_sheet(wb,
+        XLSX.utils.aoa_to_sheet(filas.map(fila => fila.map(seguro))), nombre)
+    const meta = [
+        ['Período', `${data.filtros.desde} a ${data.filtros.hasta}`], ['Actualizado', data.actualizado],
+        ['Filtros', JSON.stringify(data.filtros)], ['Fuentes', data.fuentes.join(', ')], ['Criterio', data.aclaracion],
+        ['Cobertura', `${data.completo ? 'Fuentes disponibles' : 'INCOMPLETA: sin pedidos'}; ${data.calidad.diasSinCobertura} días sin cobertura; ${data.calidad.diasParciales} parciales`],
+    ]
+    hoja('Resumen', [
+        ['Capacidad productiva — volumen productivo reconstruido'], ...meta,
+        ['Unidad', 'Registrado (planchas)', 'Estimado (planchas)', 'Volumen (planchas)', 'Sándwiches', 'Paquetes equivalentes', 'Días con datos', 'Promedio observado', '% registrado'],
+        ...data.resumen.map(r => [r.nombre, r.registrado.planchas, data.completo ? r.estimado.planchas : null,
+            data.completo || r.clave === 'gutierrez_estandar' ? r.total.planchas : null,
+            data.completo || r.clave === 'gutierrez_estandar' ? r.total.sandwiches : null,
+            data.completo || r.clave === 'gutierrez_estandar' ? r.total.paquetes : null,
+            r.diasConDatos, data.completo || r.clave === 'gutierrez_estandar' ? r.promedioObservado : null,
+            data.completo || r.clave === 'gutierrez_estandar' ? r.porcentajeRegistrado : null]),
+        ['24 JQ entregados desde paquetes 48 (no sumar)', '', '', data.completo ? data.referenciaJq24.planchas : null,
+            data.completo ? data.referenciaJq24.sandwiches : null, data.completo ? data.referenciaJq24.paquetes : null],
+    ])
+    hoja('Evolución diaria', [
+        ['Fecha', 'Gut. estándar', 'Gut. personalizados', 'Total Gut.', 'Villa Elisa', 'Total empresa', 'Calidad'],
+        ...data.dias.map(d => [d.fecha, d.unidades.gutierrez_estandar?.planchas, data.completo ? d.unidades.gutierrez_personalizados?.planchas : null,
+            data.completo ? d.gutierrez?.planchas : null, data.completo ? d.unidades.villa_elisa?.planchas : null,
+            data.completo ? d.empresa?.planchas : null, data.completo ? d.calidad : 'fuente incompleta']),
+    ])
+    hoja('Evolución semanal', [
+        ['Desde', 'Hasta', 'Semana parcial', 'Registrado', 'Estimado', 'Total planchas', 'Cobertura'],
+        ...data.semanal.map(s => [s.desde, s.hasta, s.parcial ? 'Sí' : 'No', s.registrado,
+            data.completo ? s.estimado : null, data.completo ? s.planchas : null, data.completo ? s.calidad : 'fuente incompleta']),
+    ])
+    hoja('Composición productiva', [
+        ['Unidad', 'Familia', 'Planchas', 'Sándwiches', 'Paquetes equivalentes'],
+        ...data.composicion.map(c => [c.unidad, c.familia, c.planchas, c.sandwiches, c.paquetes]),
+        ['Referencia no aditiva', '24 Jamón y Queso armados desde 48', data.completo ? data.referenciaJq24.planchas : null,
+            data.completo ? data.referenciaJq24.sandwiches : null, data.completo ? data.referenciaJq24.paquetes : null],
+    ])
+    hoja('Estadísticas', [
+        ...meta, ['Método', 'Percentil lineal con índice (n−1)p sobre días observados; promedios divididos por observaciones disponibles.'],
+        ['Indicador', 'Valor'], ...(data.completo ? Object.entries(data.estadisticas).map(([clave, valor]) => [clave, typeof valor === 'object' ? JSON.stringify(valor) : valor]) : [['Estado', 'Suspendidas por fuente de pedidos no disponible']]),
+    ])
+    hoja('Auditoría de datos', [
+        ['Fuente', 'ID', 'Fecha', 'Producto', 'Cantidad', 'Motivo', 'Planchas identificables excluidas'],
+        ...data.incidencias.map(i => [i.origen, i.id, i.fecha, i.producto, i.cantidad, i.motivo, i.planchasExcluidas]),
+    ])
 }
 
 function exportCostosProduccion(wb: XLSX.WorkBook, data: ReturnType<typeof calcularCostosProduccion> & { filtros: { desde: string; hasta: string } }) {

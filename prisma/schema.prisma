@@ -45,6 +45,10 @@ model Empleado {
   turnoId                      String?                    @map("id_turno")
   areasResponsable             Area[]                     @relation("ResponsableArea")
   asignaciones                 AsignacionOperario[]
+  asignacionesProductivas      AsignacionEquipoProductivo[] @relation("EmpleadoEquipoProductivo")
+  cambiosEquiposProductivos    AuditoriaEquipoProductivo[] @relation("AutorEquipoProductivo")
+  escenariosCapacidad          EscenarioCapacidadProductiva[] @relation("AutorEscenarioCapacidad")
+  planesFiestas                PlanificacionFiestas[]     @relation("AutorPlanificacionFiestas")
   asignacionesVehiculo         AsignacionVehiculo[]       @relation("AsignacionesVehiculo")
   documentos                   DocumentoEmpleado[]
   area                         Area?                      @relation("EmpleadoArea", fields: [areaId], references: [id])
@@ -1625,6 +1629,75 @@ model AsignacionOperario {
   ubicacion     Ubicacion          @relation(fields: [ubicacionId], references: [id])
 
   @@map("asignaciones_operario")
+}
+
+/// Configuración analítica con vigencia; no altera el legajo ni las fichadas.
+model AsignacionEquipoProductivo {
+  id             String   @id @default(uuid())
+  empleadoId     String   @map("id_empleado")
+  unidad         String
+  desde          DateTime
+  hasta          DateTime?
+  porcentaje     Int      @default(100)
+  retrospectiva  Boolean  @default(false)
+  observaciones  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  empleado       Empleado @relation("EmpleadoEquipoProductivo", fields: [empleadoId], references: [id])
+
+  @@index([empleadoId, desde, hasta])
+  @@map("asignaciones_equipos_productivos")
+}
+
+model AuditoriaEquipoProductivo {
+  id             String   @id @default(uuid())
+  asignacionId   String
+  accion         String
+  anterior       Json?
+  posterior      Json?
+  autorId        String   @map("id_autor")
+  createdAt      DateTime @default(now())
+  autor          Empleado @relation("AutorEquipoProductivo", fields: [autorId], references: [id])
+
+  @@index([asignacionId, createdAt])
+  @@map("auditoria_equipos_productivos")
+}
+
+/// Snapshot reproducible de parámetros, fuentes y resultado de una simulación CAP-003.
+model EscenarioCapacidadProductiva {
+  id             String   @id @default(uuid())
+  nombre         String
+  parametros     Json
+  fuentes        Json
+  resultado      Json
+  autorId        String   @map("id_autor")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  autor          Empleado @relation("AutorEscenarioCapacidad", fields: [autorId], references: [id])
+
+  @@index([autorId, createdAt])
+  @@map("escenarios_capacidad_productiva")
+}
+
+/// Versiones inmutables de simulaciones CAP-004; nunca publican cupos ni stock.
+model PlanificacionFiestas {
+  id                 String   @id @default(uuid())
+  campania           String
+  version            Int
+  estado             String   @default("SIMULADO")
+  escenarioId        String
+  escenarioSnapshot  Json
+  fuentesSnapshot    Json
+  configuracion      Json
+  resultado          Json
+  motivo             String?
+  autorId            String   @map("id_autor")
+  createdAt          DateTime @default(now())
+  autor              Empleado @relation("AutorPlanificacionFiestas", fields: [autorId], references: [id])
+
+  @@unique([autorId, campania, version])
+  @@index([autorId, createdAt])
+  @@map("planificaciones_fiestas")
 }
 
 model Vehiculo {
