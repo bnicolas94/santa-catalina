@@ -43,3 +43,25 @@ test('un ID con dos choferes distintos no atribuye dinero a ninguno', () => {
     assert.equal(reporte.ingresoAsignado, 0)
     assert.equal(reporte.calidad.conflictos, 1)
 })
+
+test('los contadores de botones respetan el otro filtro y excluyen pendientes', () => {
+    const csv = [encabezado,
+        '1;25/11/2026 10:00;Ana;Calle 1;12000;Efectivo;Delivery;Local 1;Entregado;26/11/2026;Turno: Mañana;Juan',
+        '2;25/11/2026 11:00;Bea;Calle 2;8000;Efectivo;Delivery;Local 1;Entregado;26/11/2026;Turno: Tarde;Luis',
+        '3;25/11/2026 12:00;Cora;Calle 3;5000;Efectivo;Delivery;Local 1;Entregado;26/11/2026;Turno: Mañana;',
+        '4;25/11/2026 13:00;Dora;Calle 4;7000;Efectivo;Delivery;Local 1;Pendiente;26/11/2026;Turno: Siesta;Juan',
+    ].join('\n')
+    const fuente = [{ origen: 'Pedidos_comunes', csv }]
+    const porTurno = calcularReporteRepartos(fuente, { ...filtros, turno: 'Mañana' })
+    assert.equal(porTurno.totalPedidos, 2)
+    assert.equal(porTurno.facetas.todosChoferes, 2)
+    assert.deepEqual(porTurno.facetas.choferes, { Juan: 1, 'Sin chofer': 1 })
+    assert.equal(porTurno.facetas.todosTurnos, 3)
+    assert.deepEqual(porTurno.facetas.turnos, { Mañana: 2, Tarde: 1 })
+
+    const porChofer = calcularReporteRepartos(fuente, { ...filtros, chofer: 'Juan' })
+    assert.equal(porChofer.totalPedidos, 1)
+    assert.equal(porChofer.facetas.todosTurnos, 1)
+    assert.deepEqual(porChofer.facetas.turnos, { Mañana: 1 })
+    assert.equal(porChofer.facetas.todosChoferes, 3)
+})

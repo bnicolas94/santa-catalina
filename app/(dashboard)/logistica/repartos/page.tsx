@@ -1,14 +1,20 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import useSWR from 'swr'
+import styles from './repartos.module.css'
 
 type Filtros = { desde: string; hasta: string; chofer: string; turno: string; pago: string; origen: string; buscar: string }
 type Registro = { origen: string; id: string; fecha: string; turno: string; chofer: string; nombre: string; direccion: string; ubicacion: string; pago: string; importe: number }
 type Grupo = { fecha: string; turno: string; chofer: string; pedidos: number; ingresoEsperado: number; efectivo: number; transferencia: number }
 type TotalChofer = Omit<Grupo, 'fecha' | 'turno'>
 type Reporte = { actualizado: string; tieneColumnaChofer: boolean; calidad: { sinChofer: number; sinTurno: number; sinFechaEntrega: number; sinPrecio: number; duplicados: number; conflictos: number; noEntregados: number }; totalPedidos: number;
-    ingresoAsignado: number; ingresoSinChofer: number; opciones: { choferes: string[]; turnos: string[]; pagos: string[]; origenes: string[] }; porChofer: TotalChofer[]; porChoferDiaTurno: Grupo[]; registros: Registro[] }
+    ingresoAsignado: number; ingresoSinChofer: number; opciones: { choferes: string[]; turnos: string[]; pagos: string[]; origenes: string[] };
+    facetas: { todosChoferes: number; todosTurnos: number; choferes: Record<string, number>; turnos: Record<string, number> };
+    porChofer: TotalChofer[]; porChoferDiaTurno: Grupo[]; registros: Registro[] }
+
+const coloresChofer = ['#15803d', '#be185d', '#1d4ed8', '#7e22ce', '#c2410c', '#0f766e']
+const turnosHabituales = ['Mañana', 'Siesta', 'Tarde']
 
 const moneda = (valor: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(valor)
 function hoyArgentina() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) }
@@ -27,11 +33,19 @@ export default function RepartosPage() {
     const { data: reporte, error, isLoading: cargando } = useSWR<Reporte>(`/api/logistica/repartos?${parametros}`, fetcher)
 
     const cambiar = (campo: keyof Filtros, valor: string) => setFiltros(actual => ({ ...actual, [campo]: valor }))
-    const selector = (campo: 'chofer' | 'turno' | 'pago' | 'origen', titulo: string, opciones: string[]) => (
+    const aplicarBoton = (campo: 'chofer' | 'turno', valor: string) => {
+        const siguientes = { ...filtros, [campo]: valor }
+        setFiltros(siguientes)
+        setAplicados(siguientes)
+    }
+    const selector = (campo: 'pago' | 'origen', titulo: string, opciones: string[]) => (
         <label className="form-group">{titulo}<select className="form-select" value={filtros[campo]} onChange={e => cambiar(campo, e.target.value)}>
             <option value="">Todos</option>{opciones.map(x => <option key={x} value={x}>{x}</option>)}
         </select></label>
     )
+    const turnos = [...turnosHabituales, ...(reporte?.opciones.turnos ?? []).filter(x => !turnosHabituales.includes(x))]
+    const choferes = (reporte?.opciones.choferes ?? []).filter(x => x !== 'Sin chofer')
+    if (reporte?.opciones.choferes.includes('Sin chofer')) choferes.push('Sin chofer')
 
     return <div>
         <div className="page-header"><div><h1>Repartos del Google Sheet</h1><p>Pedidos Delivery por fecha de entrega. Los importes son ingresos esperados, no rendiciones confirmadas.</p></div></div>
@@ -39,13 +53,43 @@ export default function RepartosPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 'var(--space-3)' }}>
                 <label className="form-group">Desde<input className="form-input" type="date" value={filtros.desde} onChange={e => cambiar('desde', e.target.value)} required /></label>
                 <label className="form-group">Hasta<input className="form-input" type="date" value={filtros.hasta} onChange={e => cambiar('hasta', e.target.value)} required /></label>
-                {selector('chofer', 'Chofer', reporte?.opciones.choferes ?? [])}
-                {selector('turno', 'Turno', reporte?.opciones.turnos ?? [])}
                 {selector('pago', 'Pago', reporte?.opciones.pagos ?? [])}
                 {selector('origen', 'Hoja', reporte?.opciones.origenes ?? [])}
                 <label className="form-group">Buscar ID, cliente o dirección<input className="form-input" value={filtros.buscar} onChange={e => cambiar('buscar', e.target.value)} maxLength={100} /></label>
             </div>
-            <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-3)' }}><button type="submit" className="btn btn-primary">Aplicar filtros</button>
+            <div className={styles.quickFilters}>
+                <div className={styles.group} role="group" aria-label="Filtrar por turno">
+                    <span className={styles.groupLabel}>Turno</span>
+                    <div className={styles.pills}>
+                        <button type="button" aria-pressed={!aplicados.turno} className={`${styles.pill} ${!aplicados.turno ? styles.active : ''}`}
+                            style={{ '--pill-color': '#ea580c' } as CSSProperties} onClick={() => aplicarBoton('turno', '')}>
+                            Todos los turnos <span className={styles.count}>{reporte?.facetas.todosTurnos ?? 0}</span>
+                        </button>
+                        {turnos.map(turno => <button key={turno} type="button" aria-pressed={aplicados.turno === turno}
+                            className={`${styles.pill} ${aplicados.turno === turno ? styles.active : ''}`}
+                            style={{ '--pill-color': '#475569' } as CSSProperties} onClick={() => aplicarBoton('turno', turno)}>
+                            <span aria-hidden="true">🕘</span> {turno} <span className={styles.count}>{reporte?.facetas.turnos[turno] ?? 0}</span>
+                        </button>)}
+                    </div>
+                </div>
+                <div className={styles.group} role="group" aria-label="Filtrar por chofer">
+                    <span className={styles.groupLabel}>Chofer</span>
+                    <div className={styles.pills}>
+                        <button type="button" aria-pressed={!aplicados.chofer} className={`${styles.pill} ${!aplicados.chofer ? styles.active : ''}`}
+                            style={{ '--pill-color': '#334155' } as CSSProperties} onClick={() => aplicarBoton('chofer', '')}>
+                            Todos los choferes <span className={styles.count}>{reporte?.facetas.todosChoferes ?? 0}</span>
+                        </button>
+                        {choferes.map((chofer, index) => <button key={chofer} type="button" aria-pressed={aplicados.chofer === chofer}
+                            className={`${styles.pill} ${aplicados.chofer === chofer ? styles.active : ''}`}
+                            style={{ '--pill-color': chofer === 'Sin chofer' ? '#64748b' : coloresChofer[index % coloresChofer.length] } as CSSProperties}
+                            onClick={() => aplicarBoton('chofer', chofer)}>
+                            <span aria-hidden="true">{chofer === 'Sin chofer' ? '?' : '🛵'}</span> {chofer}
+                            <span className={styles.count}>{reporte?.facetas.choferes[chofer] ?? 0}</span>
+                        </button>)}
+                    </div>
+                </div>
+            </div>
+            <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-3)' }}><button type="submit" className="btn btn-primary">Aplicar fechas y otros filtros</button>
                 <a className="btn btn-outline" href={`/api/logistica/repartos?${parametros}&formato=csv`}>Exportar CSV</a></div>
         </form>
         {error && <div className="toast toast-error">{error.message}</div>}

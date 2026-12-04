@@ -34,7 +34,9 @@ function leerDetalles(csv: string) {
         if (!pedidoId) continue
         const nota = texto(fila, observaciones)
         const turnoNota = nota.match(/\bturno\s*:\s*(mañana|manana|siesta|tarde)\b/i)?.[1] ?? ''
-        const detalle = { chofer: texto(fila, chofer), turno: texto(fila, turno) || turnoNota,
+        const turnoTexto = texto(fila, turno) || turnoNota
+        const turnoNombre = { manana: 'Mañana', siesta: 'Siesta', tarde: 'Tarde' }[normalizarTexto(turnoTexto)] ?? turnoTexto
+        const detalle = { chofer: texto(fila, chofer), turno: turnoNombre,
             fechaEntrega: texto(fila, fechaEntrega), nombre: texto(fila, nombre), direccion: texto(fila, direccion) }
         const anterior = datos.get(pedidoId)
         if (anterior && JSON.stringify([anterior.chofer, anterior.turno, anterior.fechaEntrega]) !== JSON.stringify([detalle.chofer, detalle.turno, detalle.fechaEntrega])) conflictos.add(pedidoId)
@@ -59,6 +61,7 @@ export function calcularReporteRepartos(fuentes: Fuente[], filtros: FiltrosRepar
     const calidad = { sinChofer: 0, sinTurno: 0, sinFechaEntrega: 0, sinPrecio: 0, duplicados: 0, conflictos: 0, noEntregados: 0 }
     const registros: Array<{ origen: string; id: string; fecha: string; turno: string; chofer: string; nombre: string; direccion: string; ubicacion: string; pago: string; importe: number; fila: number }> = []
     const opciones = { choferes: new Set<string>(), turnos: new Set<string>(), pagos: new Set<string>(), origenes: fuentes.map(f => f.origen) }
+    const facetas = { choferes: new Map<string, number>(), turnos: new Map<string, number>(), todosChoferes: 0, todosTurnos: 0 }
     const buscar = normalizarTexto(filtros.buscar)
     for (const { origen, filas, detalle, detalleEnConflicto } of grupos.values()) {
         const fila = filas[0]
@@ -68,21 +71,35 @@ export function calcularReporteRepartos(fuentes: Fuente[], filtros: FiltrosRepar
         if (fecha < filtros.desde || fecha > filtros.hasta) continue
         const chofer = detalle?.chofer ?? ''
         const turno = detalle?.turno ?? ''
-        if (chofer) opciones.choferes.add(chofer)
-        if (turno) opciones.turnos.add(turno)
+        opciones.choferes.add(chofer || 'Sin chofer')
+        opciones.turnos.add(turno || 'Sin turno')
         if (fila.pago) opciones.pagos.add(fila.pago)
-        if (filtros.chofer && normalizarTexto(filtros.chofer) !== normalizarTexto(chofer || 'Sin chofer')) continue
-        if (filtros.turno && normalizarTexto(filtros.turno) !== normalizarTexto(turno)) continue
         if (filtros.pago && normalizarTexto(filtros.pago) !== fila.pagoClave) continue
         if (filtros.origen && filtros.origen !== origen) continue
         if (buscar && !normalizarTexto([fila.externalId, detalle?.nombre, detalle?.direccion, chofer, fila.ubicacion].join(' ')).includes(buscar)) continue
+        const nombreChofer = chofer || 'Sin chofer'
+        const nombreTurno = turno || 'Sin turno'
+        const coincideChofer = !filtros.chofer || normalizarTexto(filtros.chofer) === normalizarTexto(nombreChofer)
+        const coincideTurno = !filtros.turno || normalizarTexto(filtros.turno) === normalizarTexto(nombreTurno)
+        const conflicto = detalleEnConflicto || new Set(filas.map(x => `${x.huellaFinanciera}|${x.estadoClave}`)).size > 1
+        if (!conflicto && fila.estadoClave === 'entregado' && Number.isFinite(fila.precio) && fila.precio > 0) {
+            if (coincideTurno) {
+                facetas.todosChoferes++
+                facetas.choferes.set(nombreChofer, (facetas.choferes.get(nombreChofer) ?? 0) + 1)
+            }
+            if (coincideChofer) {
+                facetas.todosTurnos++
+                facetas.turnos.set(nombreTurno, (facetas.turnos.get(nombreTurno) ?? 0) + 1)
+            }
+        }
+        if (!coincideChofer || !coincideTurno) continue
         calidad.duplicados += filas.length - 1
-        if (detalleEnConflicto || new Set(filas.map(x => `${x.huellaFinanciera}|${x.estadoClave}`)).size > 1) { calidad.conflictos++; continue }
+        if (conflicto) { calidad.conflictos++; continue }
         if (fila.estadoClave !== 'entregado') { calidad.noEntregados++; continue }
-        if (!chofer) { calidad.sinChofer++; opciones.choferes.add('Sin chofer') }
+        if (!chofer) calidad.sinChofer++
         if (!turno) calidad.sinTurno++
         if (!Number.isFinite(fila.precio) || fila.precio <= 0) { calidad.sinPrecio++; continue }
-        registros.push({ origen, id: fila.externalId, fecha, turno: turno || 'Sin turno', chofer: chofer || 'Sin chofer',
+        registros.push({ origen, id: fila.externalId, fecha, turno: nombreTurno, chofer: nombreChofer,
             nombre: detalle?.nombre ?? '', direccion: detalle?.direccion ?? '', ubicacion: fila.ubicacion, pago: fila.pago,
             importe: Math.round(fila.precio * 100) / 100, fila: fila.fila })
     }
@@ -112,6 +129,8 @@ export function calcularReporteRepartos(fuentes: Fuente[], filtros: FiltrosRepar
     }
     return { actualizado: '', tieneColumnaChofer, calidad, totalPedidos: registros.length,
         ingresoAsignado: centavosAsignados / 100, ingresoSinChofer: centavosSinChofer / 100,
+        facetas: { todosChoferes: facetas.todosChoferes, todosTurnos: facetas.todosTurnos,
+            choferes: Object.fromEntries(facetas.choferes), turnos: Object.fromEntries(facetas.turnos) },
         opciones: { choferes: [...opciones.choferes].sort(), turnos: [...opciones.turnos].sort(), pagos: [...opciones.pagos].sort(), origenes: opciones.origenes },
         porChofer: [...totalesChofer.values()].map(({ centavos, efectivo, transferencia, ...grupo }) => ({ ...grupo,
             ingresoEsperado: centavos / 100, efectivo: efectivo / 100, transferencia: transferencia / 100 }))
