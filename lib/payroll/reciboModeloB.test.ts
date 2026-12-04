@@ -4,6 +4,7 @@ import {
     conceptosDetallados,
     cuerpoModeloA,
     cuerpoModeloB,
+    detalleJornadasModeloB,
     type DatosReciboLiquidacion,
 } from '@/components/empleados/recibosLiquidacion'
 
@@ -62,6 +63,43 @@ test('el Modelo B separa el feriado sin duplicarlo en el sueldo base', () => {
     assert.match(html, /\$30\.000/)
     assert.match(html, /Importe total a pagar/)
     assert.match(html, /\$210\.000/)
+})
+
+test('el Modelo B muestra un resumen diario compacto con horario, horas y extras', () => {
+    const reciboConJornadas: DatosReciboLiquidacion = {
+        ...reciboSemanal,
+        desglose: [
+            { fecha: '2026-10-19', diaSemana: 'Lunes', entrada: '08:00', salida: '17:00', horasTrabajadas: 9, horasExtras: 1 },
+            { fecha: '2026-10-20', diaSemana: 'Martes', entrada: '12:00', salida: '20:00', horasTrabajadas: 8, horasExtras: 0 },
+            { fecha: '2026-10-21', diaSemana: 'Miércoles', entrada: null, salida: null, horasTrabajadas: 0, horasExtras: 0 },
+        ],
+    }
+
+    const detalle = detalleJornadasModeloB(reciboConJornadas)
+    const html = cuerpoModeloB(reciboConJornadas)
+
+    assert.match(detalle, /Jornadas trabajadas/)
+    assert.match(detalle, /Lun\. 19\/10\/2026/)
+    assert.match(detalle, /08:00–17:00/)
+    assert.match(detalle, /9 h/)
+    assert.match(detalle, /1 h/)
+    assert.match(detalle, /Mar\. 20\/10\/2026/)
+    assert.doesNotMatch(detalle, /21\/10\/2026/)
+    assert.match(html, /<th>Hs\. trabajadas<\/th><th>Hs\. extras<\/th>/)
+})
+
+test('el Modelo B admite el desglose diario histórico envuelto en un objeto', () => {
+    const html = cuerpoModeloB({
+        ...reciboSemanal,
+        desglose: {
+            desglosePorDia: [
+                { fecha: '2026-10-22', diaSemana: 'Jueves', entrada: '09:15', salida: '18:15', horasTrabajadas: 9, horasExtras: 1 },
+            ],
+        },
+    })
+
+    assert.match(html, /Jue\. 22\/10\/2026/)
+    assert.match(html, /09:15–18:15/)
 })
 
 test('el Modelo A detalla el feriado dentro de su leyenda narrativa', () => {

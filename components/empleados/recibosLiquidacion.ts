@@ -97,7 +97,11 @@ function esDiaEnfermedad(dia: Record<string, unknown>) {
 
 function datosCalculados(recibo: DatosReciboLiquidacion) {
     const desglose = recibo.desglose && !Array.isArray(recibo.desglose) ? recibo.desglose : {}
-    const diasDesglose = Array.isArray(recibo.desglose) ? recibo.desglose : []
+    const diasDesglose = Array.isArray(recibo.desglose)
+        ? recibo.desglose
+        : Array.isArray(desglose.desglosePorDia)
+            ? desglose.desglosePorDia as Array<Record<string, unknown>>
+            : []
     const sueldoBase = numero(recibo.sueldoProporcional) + numero(recibo.montoHorasNormales) + numero(recibo.montoHorasFeriado)
     const adicionales = numero(recibo.montoAdicionales)
     const descuentos = Math.abs(numero(recibo.descuentos))
@@ -131,6 +135,29 @@ function datosCalculados(recibo: DatosReciboLiquidacion) {
         esVacaciones: tipo === 'VACACIONES' || desglose.esVacaciones === true || periodo.toLowerCase().includes('vacaciones'),
         esFinal: tipo === 'FINAL' || desglose.esLiquidacionFinal === true,
     }
+}
+
+function etiquetaDiaJornada(dia: Record<string, unknown>) {
+    const fecha = fechaCorta(typeof dia.fecha === 'string' ? dia.fecha : null)
+    const nombre = String(dia.diaSemana || '').trim()
+    return nombre ? `${nombre.slice(0, 3)}. ${fecha}` : fecha
+}
+
+export function detalleJornadasModeloB(recibo: DatosReciboLiquidacion) {
+    const jornadas = datosCalculados(recibo).diasDesglose
+        .filter(dia => numero(dia.horasTrabajadas) > 0)
+        .sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')))
+
+    if (jornadas.length === 0) return ''
+
+    const filas = jornadas.map(dia => {
+        const entrada = String(dia.entrada || '').trim()
+        const salida = String(dia.salida || '').trim()
+        const horario = entrada && salida ? `${entrada}–${salida}` : entrada || salida || '—'
+        return `<tr><td>${escaparHtml(etiquetaDiaJornada(dia))}</td><td>${escaparHtml(horario)}</td><td>${dinero(dia.horasTrabajadas)} h</td><td>${numero(dia.horasExtras) > 0 ? `${dinero(dia.horasExtras)} h` : '—'}</td></tr>`
+    }).join('')
+
+    return `<div class="detalle-jornadas"><div class="detalle-jornadas-titulo"><strong>Jornadas trabajadas</strong><span>Horario real y horas liquidadas por día</span></div><table><thead><tr><th>Día</th><th>Entrada–salida</th><th>Hs. trabajadas</th><th>Hs. extras</th></tr></thead><tbody>${filas}</tbody></table></div>`
 }
 
 export function conceptosDetallados(recibo: DatosReciboLiquidacion): ConceptoRecibo[] {
@@ -326,6 +353,7 @@ export function cuerpoModeloB(recibo: DatosReciboLiquidacion) {
         <p class="declaracion-pago">Quien suscribe, <strong>${escaparHtml(nombre)}</strong>, DNI <strong>${escaparHtml(dni)}</strong>, cuya relación laboral se inició el <strong>${escaparHtml(fechaCorta(recibo.empleado.fechaIngreso))}</strong>, deja constancia de haber recibido la suma total de <strong>$${dinero(importe)}</strong> (pesos ${formatCurrencyToWords(importe)}), correspondiente al pago por las tareas realizadas durante la semana de trabajo comprendida entre el <strong>${escaparHtml(calc.rango.desde)}</strong> y el <strong>${escaparHtml(calc.rango.hasta)}</strong>.</p>
         <p class="declaracion-pago">El importe abonado surge de los conceptos detallados en el presente recibo. La firma acredita exclusivamente la recepción del monto indicado y no implica renuncia a derechos laborales ni a diferencias que pudieran corresponder.</p>
         ${recibo.licenciaNombre ? `<p class="aviso">Incluye licencia: ${escaparHtml(recibo.licenciaNombre)}</p>` : ''}
+        ${detalleJornadasModeloB(recibo)}
         ${tablaConceptos(recibo, true)}
         <p class="en-letras">Son pesos ${formatCurrencyToWords(importe)}.</p>`
 }
@@ -448,7 +476,7 @@ function reciboHtml(recibo: DatosReciboLiquidacion, modelo: ModeloRecibo, logo: 
         : modelo === 'A'
             ? `<div class="texto">${cuerpoModeloA(recibo)}</div>`
             : cuerpoModeloB(recibo)
-    return `<section class="recibo ${contenidoFinalEspecial ? 'recibo-renuncia' : ''} ${pageBreak ? 'salto' : ''}"><img src="${watermark}" class="watermark" alt=""><header><img src="${logo}" alt="Santa Catalina"><p>Berazategui, ${fechaLarga(recibo.fechaImpresion || recibo.fechaGeneracion)}</p></header><main>${contenido}</main><footer><div class="firma">Firma</div><div>Aclaración: ${escaparHtml(nombre)}</div><div>D.N.I: ${escaparHtml(recibo.empleado.dni || '')}</div></footer></section>`
+    return `<section class="recibo ${modelo === 'B' ? 'recibo-modelo-b' : ''} ${contenidoFinalEspecial ? 'recibo-renuncia' : ''} ${pageBreak ? 'salto' : ''}"><img src="${watermark}" class="watermark" alt=""><header><img src="${logo}" alt="Santa Catalina"><p>Berazategui, ${fechaLarga(recibo.fechaImpresion || recibo.fechaGeneracion)}</p></header><main>${contenido}</main><footer><div class="firma">Firma</div><div>Aclaración: ${escaparHtml(nombre)}</div><div>D.N.I: ${escaparHtml(recibo.empleado.dni || '')}</div></footer></section>`
 }
 
 export async function imprimirRecibosLiquidacion(recibos: DatosReciboLiquidacion[], modelo: ModeloRecibo, ventanaReservada?: Window | null) {
@@ -467,6 +495,7 @@ export async function imprimirRecibosLiquidacion(recibos: DatosReciboLiquidacion
         .recibo{border:1px solid #ddd;min-height:245mm;padding:34px 38px;position:relative;overflow:hidden}.salto{page-break-after:always}.watermark{position:absolute;width:78%;max-width:500px;left:50%;top:50%;transform:translate(-50%,-50%);opacity:.3;z-index:0}.recibo>*:not(.watermark){position:relative;z-index:1}
         header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:42px}header img{height:60px;max-width:170px;object-fit:contain}header p{margin:0;text-align:right}.texto{text-align:justify;line-height:1.65;margin-top:35px}.titulo-especial{text-align:center;margin-bottom:24px}.titulo-especial h2{text-decoration:underline;margin:0 0 4px}.titulo-especial p{font-size:10pt;margin:0}
         .tabla-especial,.tabla-detalle{width:100%;border-collapse:collapse;margin:24px 0;background:rgba(255,255,255,.72)}th,td{border:1px solid #555;padding:8px;text-align:right}.tabla-especial th:first-child,.tabla-especial td:first-child,.tabla-detalle th:first-child,.tabla-detalle td:first-child{text-align:left}.tabla-detalle th{background:#222;color:#fff;text-transform:uppercase;font-size:9pt;letter-spacing:.04em}.tabla-detalle th:first-child{width:58%}.tabla-unidades th:first-child{width:46%}.tabla-detalle td small{display:block;color:#555;margin-top:3px}.tabla-detalle tfoot{font-weight:700}.tabla-detalle .neto{font-size:13pt;background:#eee}.encabezado-detalle{border-left:5px solid #dc1f3d;padding:10px 14px;margin-bottom:18px;display:flex;flex-direction:column;gap:4px}.encabezado-detalle span{color:#dc1f3d;font-size:10pt;font-weight:800;letter-spacing:.08em}.encabezado-detalle strong{font-size:15pt}.datos-laborales{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;background:rgba(243,244,246,.88);padding:14px;margin-bottom:20px}.datos-laborales div{display:flex;flex-direction:column;gap:3px}.datos-laborales span{color:#666;font-size:8pt;text-transform:uppercase;letter-spacing:.05em}.declaracion-pago{text-align:justify;line-height:1.5;margin:10px 0}.aviso{background:#f3f4f6;padding:10px 12px}.en-letras{font-family:'Times New Roman',serif;font-style:italic;margin-top:24px}
+        .detalle-jornadas{margin:14px 0;background:rgba(255,255,255,.78)}.detalle-jornadas-titulo{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:5px}.detalle-jornadas-titulo strong{font-size:9pt;text-transform:uppercase;letter-spacing:.04em}.detalle-jornadas-titulo span{color:#666;font-size:7.5pt}.detalle-jornadas table{width:100%;border-collapse:collapse;font-size:8.5pt}.detalle-jornadas th,.detalle-jornadas td{padding:4px 6px}.detalle-jornadas th{background:#f1f1f1;color:#222;font-size:7.5pt;text-transform:uppercase;letter-spacing:.03em}.detalle-jornadas th:first-child,.detalle-jornadas td:first-child{text-align:left}.detalle-jornadas th:nth-child(2),.detalle-jornadas td:nth-child(2){text-align:center}.recibo-modelo-b header{margin-bottom:24px}.recibo-modelo-b .tabla-detalle{margin:14px 0}.recibo-modelo-b footer{margin-top:38px}
         .texto-renuncia{margin-top:0}.declaracion-renuncia,.clausula-renuncia{text-align:justify}.clausula-renuncia{margin-top:28px}.recibi{font-weight:700;margin-top:28px}.recibo-renuncia footer{margin-top:48px}
         footer{display:flex;flex-direction:column;align-items:flex-end;gap:14px;margin-top:75px}footer>div{width:250px}.firma{border-top:1px solid #111;text-align:center;padding-top:5px}.detalle-observacion{font-size:10pt}@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}}
     </style></head><body>${paginas}<script>window.onload=()=>{const i=[...document.images];Promise.all(i.map(x=>x.complete?Promise.resolve():new Promise(r=>{x.onload=r;x.onerror=r}))).then(()=>window.print())}<\/script></body></html>`)
