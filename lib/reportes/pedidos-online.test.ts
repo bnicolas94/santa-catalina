@@ -118,13 +118,18 @@ test('venta rápida con sabores en Producto cuenta planchas y usa Fecha Entrega'
     assert.deepEqual(interpretarLineasPaquetes(producto, '8'), [{ clave: '8:surtidos elegidos',
         nombre: 'Surtidos Elegidos', presentacion: 8, paquetes: 1, sandwiches: 8 }])
     assert.deepEqual(interpretarSaboresVentaRapida(producto, 8), [{ codigo: 'jyq', nombre: 'Jamon Y Queso', sandwiches: 8 }])
+    const conTurno = `Turno: Mañana\n\n${producto}`
+    assert.deepEqual(interpretarLineasPaquetes(conTurno, '8'), interpretarLineasPaquetes(producto, '8'))
+    assert.deepEqual(interpretarSaboresVentaRapida(conTurno, 8), interpretarSaboresVentaRapida(producto, 8))
+    assert.equal(interpretarLineasPaquetes(conTurno, '16'), null)
     assert.equal(interpretarSaboresVentaRapida(producto, 16), null)
     assert.equal(interpretarLineasPaquetes(producto, '16'), null)
     const encabezados = `${cabecera},Cantidad`
     const columna = (valor: string | number) => `"${String(valor).replace(/"/g, '""')}"`
     const linea = (id: string, entrega: string) => [id, '20/11/2026 10:45', 'Venta rápida', 'Mostrador', '123', 'Mostrador',
         producto, 'Retiro', 'Entregado', entrega, '', '12000', 'Efectivo', 'Centro', 8].map(columna).join(',')
-    const csv = [encabezados, linea('36137', '21/11/2026'), linea('anterior', '20/11/2026')].join('\n')
+    const csv = [encabezados, linea('36137', '21/11/2026').replace(columna(producto), columna(conTurno)),
+        linea('anterior', '20/11/2026')].join('\n')
     const r = calcularReportePedidosFuentes([{ origen: 'Pedidos_comunes', csv }], { desde: '2026-11-21', hasta: '2026-11-21' })
     assert.equal(r.resumen.paquetesVendidos, 1)
     assert.equal(r.calidad.ventasRapidasPersonalizadas, 1)

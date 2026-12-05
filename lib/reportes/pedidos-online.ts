@@ -21,7 +21,7 @@ export function validarFiltrosPedidosOnline(f: FiltrosPedidosOnline) {
 
 export type LineaPaquetePedido = { clave: string; nombre: string; presentacion: number; paquetes: number; sandwiches: number }
 
-const esVentaRapidaPersonalizada = (producto: string) => /^=+\s*sabores personalizados\s*=+/i.test(normalizarTexto(producto))
+const esVentaRapidaPersonalizada = (producto: string) => /=+\s*sabores personalizados\s*=+/i.test(normalizarTexto(producto))
 
 export function interpretarSaboresVentaRapida(producto: string, cantidadEsperada: number): ReturnType<typeof interpretarSaboresElegidos> {
     const seccion = normalizarTexto(producto).split(/=+\s*sabores personalizados\s*=+/)[1]
