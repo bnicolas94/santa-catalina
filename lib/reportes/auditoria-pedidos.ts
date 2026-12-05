@@ -53,6 +53,7 @@ export function calcularAuditoriaPedidos(reporte: ReportePedidosOnline, consumo:
             const motivos = new Set(faltantesElegidos.get(clavePedido(registro.origen, registro.id)) ?? [])
             for (const linea of lineas) {
                 if (esElegido(linea.nombre)) continue
+                if (reporte.filtros.excluirCerradosUbicaciones?.includes(normalizarTexto(registro.ubicacion))) continue
                 const motivo = motivosPorTipo.get(linea.clave)
                 if (motivo && motivo !== 'Completa') motivos.add(`${linea.nombre} x${linea.presentacion}: ${motivo}`)
             }

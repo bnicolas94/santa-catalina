@@ -105,14 +105,17 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
         {cargando && <div className="empty-state"><div className="spinner" /><p>Calculando consumo de insumos...</p></div>}
         {!cargando && resultado?.error && <div className="card" style={{ padding: 20, color: 'var(--color-danger)' }}>{resultado.error}</div>}
         {data && <>
+            <p style={{ margin: '0 0 16px' }}>Consumo por venta: en Local Gutiérrez sólo se incluyen Elegidos y Personalizados. Los paquetes cerrados vendidos allí se contabilizan por producción en fábrica.
+                {data.resumen.excluidosProduccion.paquetes > 0 && <> En este período se excluyen {cantidad(data.resumen.excluidosProduccion.paquetes)} paquetes cerrados ({dinero(data.resumen.excluidosProduccion.ingresoAtribuido)} de venta atribuida). Las ventas totales siguen siendo {cantidad(data.resumen.ventasTotales.paquetesVendidos)} paquetes y {dinero(data.resumen.ventasTotales.ingresoEsperado)}.</>}
+            </p>
             {vista === 'mix' && <ProductMixTable mix={data.productMix} sabores={data.porSaborElegido}
                 sinDetalle={data.calidad.sinSaboresElegidos} ventasRapidas={data.calidad.ventasRapidasPersonalizadas}
                 filtros={{ desde: diaArgentina(rango.desde), hasta: diaArgentina(rango.hasta), origen, modalidad, ubicacionId }}
                 modo={modoMix} setModo={setModoMix} />}
             {vista === 'indicadores' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 18 }}>
                 {[
-                    ['Ingreso esperado', dinero(data.resumen.ingresoEsperado)],
-                    ['Paquetes entregados', cantidad(data.resumen.paquetesVendidos)],
+                    ['Ingreso incluido en costos', dinero(data.resumen.ingresoEsperado)],
+                    ['Paquetes incluidos en costos', cantidad(data.resumen.paquetesVendidos)],
                     ['Consumo teórico valorado', dinero(data.resumen.costoEstimado)],
                     ['Margen bruto comparable', dinero(data.resumen.margenComparable)],
                 ].map(([titulo, valor]) => <div className="card" style={{ padding: 18 }} key={titulo}>
@@ -124,7 +127,7 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
                 <p>{cantidad(data.resumen.paquetesValorados)} paquetes con receta y precio completo; {cantidad(data.resumen.paquetesSinCosto)} paquetes sin costo calculable. {data.calidad.sinPaquetes} pedidos entregados tienen Producto o Cantidad sin clasificar.</p>
                 <p>Calidad del Sheet: {data.calidad.sinPrecio} filas sin precio válido, {data.calidad.duplicados} IDs duplicados y {data.calidad.conflictos} IDs con datos contradictorios en el período. {data.calidad.sinFechaEntrega} IDs sin Fecha Entrega válida quedan fuera de los períodos.</p>
                 <p>Planchas personalizadas: {data.porSaborElegido.reduce((total, sabor) => total + sabor.planchas, 0).toLocaleString('es-AR')} con sabor identificado; {data.calidad.sinSaboresElegidos} pedidos sin detalle de sabores válido. Los pedidos se valoran cuando cada sabor tiene insumos cargados, junto con el empaque y los precios; revisá que las fichas incluyan todos los ingredientes.</p>
-                <p>De {dinero(data.resumen.ingresoEsperado)} esperados, {dinero(data.resumen.ingresoConCosto)} corresponden a paquetes con costo calculable y {dinero(data.resumen.ingresoSinCosto)} no tienen costo comparable. El margen usa sólo paquetes con precio y costo calculables; el consumo incluye además paquetes entregados sin precio.</p>
+                <p>De {dinero(data.resumen.ingresoEsperado)} incluidos en este cálculo, {dinero(data.resumen.ingresoConCosto)} corresponden a paquetes con costo calculable y {dinero(data.resumen.ingresoSinCosto)} no tienen costo comparable. El margen usa sólo paquetes con precio y costo calculables; el consumo incluye además paquetes entregados sin precio.</p>
                 <p>Período anterior equivalente: {cantidad(data.resumen.paquetesAnteriores)} paquetes clasificables y {dinero(data.resumen.costoAnterior)} de consumo valorado con las mismas recetas y precios actuales.</p>
                 <small>El costo usa la ficha técnica y el precio actual de cada insumo, incluida la merma configurada. Es una estimación de insumos asociados a los paquetes vendidos: no equivale a compras, stock consumido real ni dinero cobrado. En pedidos mixtos, el precio se atribuye por cantidad de sándwiches. Los importes históricos pueden cambiar si cambian las recetas o los precios.</small>
             </div>}

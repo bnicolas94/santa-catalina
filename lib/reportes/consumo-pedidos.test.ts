@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calcularReportePedidosOnline } from './pedidos-online'
 import { calcularConsumoPedidos, type ProductoConReceta } from './consumo-pedidos'
+import { calcularProductMix } from './product-mix'
+import { calcularAuditoriaPedidos } from './auditoria-pedidos'
 
 const cabecera = 'ID,Fecha/Hora,Nombre,Apellido,Telefono,Direccion,Producto,Modalidad,Estado,Fecha Entrega,Observaciones,Precio,Pago,Ubicacion,Cantidad'
 const fila = (id: string, producto: string, cantidad: string, precio: string, entrega = '13/11/2026') =>
@@ -65,6 +67,34 @@ test('el filtro interno de sedes admite varios textos del Sheet para una sede ER
         fila('3', '24 Jamón y Queso', '24', '100').replace(',Centro,', ',Otra,')].join('\n')
     const r = calcularReportePedidosOnline(csv, { desde: '2026-11-13', hasta: '2026-11-13', ubicaciones: ['centro', 'fabrica'] })
     assert.equal(r.resumen.ingresoEsperado, 200)
+})
+
+test('Local Gutiérrez conserva ventas cerradas pero sólo atribuye insumos a personalizados', () => {
+    const enGutierrez = (valor: string) => valor.replace(',Centro,', ',Local Gutierrez,')
+    const csv = [cabecera,
+        enGutierrez(fila('1', '24 Jamón y Queso', '24', '120')),
+        enGutierrez(fila('2', '24 Jamón y Queso + 8 Surtidos Elegidos', '32', '320')
+            .replace('13/11/2026,,320', '13/11/2026,"Sabores (8): 8x Huevo",320')),
+        fila('3', '24 Jamón y Queso', '24', '100').replace(',Centro,', ',Villa Elisa,'),
+    ].join('\n')
+    const reporte = { ...calcularReportePedidosOnline(csv, { desde: '2026-11-13', hasta: '2026-11-13',
+        excluirCerradosUbicaciones: ['local gutierrez'] }), actualizado: '' }
+    const productos: ProductoConReceta[] = [{ id: 'jq', nombre: 'Jamón y Queso', codigoInterno: 'JQ',
+        presentaciones: [{ id: 'jq24', cantidad: 24 }], fichasTecnicas: [ficha('pan', 2, .5)] }]
+    const consumo = calcularConsumoPedidos(reporte, productos)
+    const mix = calcularProductMix(reporte, productos)
+    assert.equal(reporte.resumen.ingresoEsperado, 540)
+    assert.equal(reporte.resumen.paquetesVendidos, 4)
+    assert.equal(reporte.resumen.ingresoExcluido, 360)
+    assert.equal(reporte.resumen.paquetesExcluidos, 2)
+    assert.equal(consumo.resumen.ingresoEsperado, 180)
+    assert.equal(consumo.resumen.paquetesVendidos, 2)
+    assert.equal(consumo.porInsumo.find(x => x.id === 'pan')?.cantidad, 12)
+    assert.equal(mix.filas.find(x => x.nombre === 'Jamón y Queso')?.paquetes, 1)
+    assert.equal(mix.paquetes, 2)
+    const auditoria = calcularAuditoriaPedidos(reporte, calcularConsumoPedidos(reporte, []))
+    assert.equal(auditoria.incidencias.some(x => x.id === '1' && x.impacto === 'sin_costo'), false)
+    assert.equal(auditoria.incidencias.some(x => x.id === '3' && x.impacto === 'sin_costo'), true)
 })
 
 test('el período anterior incluye tipos que ya no se vendieron en el período elegido', () => {

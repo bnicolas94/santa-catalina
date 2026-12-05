@@ -250,11 +250,15 @@ export function calcularConsumoPedidos(reporte: ReportePedidosOnline, productos:
 
     return {
         resumen: {
-            ingresoEsperado: reporte.resumen.ingresoEsperado,
-            paquetesVendidos: reporte.resumen.paquetesVendidos,
+            ingresoEsperado: reporte.resumen.ingresoEsperado - reporte.resumen.ingresoExcluido,
+            paquetesVendidos: reporte.resumen.paquetesVendidos - reporte.resumen.paquetesExcluidos,
+            ventasTotales: { ingresoEsperado: reporte.resumen.ingresoEsperado,
+                paquetesVendidos: reporte.resumen.paquetesVendidos },
+            excluidosProduccion: { ingresoAtribuido: reporte.resumen.ingresoExcluido,
+                paquetes: reporte.resumen.paquetesExcluidos },
             costoEstimado, ingresoConCosto, costoComparable,
             margenComparable: ingresoConCosto - costoComparable,
-            ingresoSinCosto: reporte.resumen.ingresoEsperado - ingresoConCosto,
+            ingresoSinCosto: reporte.resumen.ingresoEsperado - reporte.resumen.ingresoExcluido - ingresoConCosto,
             ingresoSinPaquetes: reporte.resumen.ingresoSinAsignarPaquetes,
             paquetesValorados, paquetesSinCosto,
             paquetesAnteriores, costoAnterior,

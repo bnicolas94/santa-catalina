@@ -3,7 +3,8 @@ import { normalizarTexto, parsearCsvSheetCaja, rangoDiaArgentinaSheet } from '@/
 import { interpretarSaboresElegidos, saboresSheetOnline } from '@/lib/pedidos-online-excel'
 
 export type FiltrosPedidosOnline = {
-    desde: string; hasta: string; fechaComparacion?: string; fechaReferencia?: string; origen?: string; modalidad?: string; ubicacion?: string; ubicaciones?: string[]; estado?: string; buscar?: string; pagina?: number; todos?: boolean; auditar?: boolean
+    desde: string; hasta: string; fechaComparacion?: string; fechaReferencia?: string; origen?: string; modalidad?: string; ubicacion?: string; ubicaciones?: string[]; estado?: string; buscar?: string; pagina?: number; todos?: boolean; auditar?: boolean;
+    excluirCerradosUbicaciones?: string[]
 }
 
 export function validarFiltrosPedidosOnline(f: FiltrosPedidosOnline) {
@@ -182,9 +183,17 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
     type TotalTipo = { clave: string; nombre: string; presentacion: number; paquetes: number; paquetesConPrecio: number; centavos: number }
     const tiposActual = new Map<string, TotalTipo>()
     const tiposAnterior = new Map<string, TotalTipo>()
-    const agregarTipos = (destino: Map<string, TotalTipo>, lineas: LineaPaquetePedido[], importe: number, precioValido: boolean) => {
+    const agregarTipos = (destino: Map<string, TotalTipo>, lineas: LineaPaquetePedido[], importe: number, precioValido: boolean,
+        excluirCerrados: boolean, periodo: 'actual' | 'anterior') => {
         const importes = precioValido ? distribuirImportePaquetes(lineas, importe) : lineas.map(() => 0)
         lineas.forEach((linea, i) => {
+            if (excluirCerrados && !['surtidos elegidos', 'personalizado', 'elegidos'].includes(normalizarTexto(linea.nombre))) {
+                if (periodo === 'actual') {
+                    paquetesExcluidos += linea.paquetes
+                    ingresoExcluidoCentavos += importes[i]
+                }
+                return
+            }
             const total = destino.get(linea.clave) ?? { clave: linea.clave, nombre: linea.nombre,
                 presentacion: linea.presentacion, paquetes: 0, paquetesConPrecio: 0, centavos: 0 }
             total.paquetes += linea.paquetes
@@ -200,6 +209,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         mapa.set(nombre, actual)
     }
     let entregados = 0, pendientes = 0, cancelados = 0, centavos = 0, potencialCentavos = 0, conPrecio = 0, paquetesVendidos = 0, conPaquetes = 0
+    let paquetesExcluidos = 0, ingresoExcluidoCentavos = 0
     const buscar = normalizarTexto(f.buscar)
     for (const { origen, filas: grupo, detalle } of grupos.values()) {
         const fila = grupo[0]
@@ -225,6 +235,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         const esEntregado = fila.estadoClave === 'entregado'
         const esCancelado = /^(cancelad[oa]|anulad[oa])$/.test(fila.estadoClave)
         const lineas = interpretarLineasPaquetes(detalle?.producto ?? '', detalle?.cantidad ?? '')
+        const excluirCerrados = f.excluirCerradosUbicaciones?.includes(fila.ubicacionClave) ?? false
         const paquetes = lineas?.reduce((total, linea) => total + linea.paquetes, 0) ?? null
         const lineasElegidas = lineas?.filter(linea => ['surtidos elegidos', 'personalizado', 'elegidos'].includes(normalizarTexto(linea.nombre))) ?? []
         const sandwichesElegidos = lineasElegidas
@@ -256,7 +267,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         if (fecha >= anteriorInicio && fecha < f.desde && !conflicto && !duplicado && esEntregado) {
             anteriorPedidos++
             anteriorCentavos += importe
-            if (lineas) agregarTipos(tiposAnterior, lineas, importe, precioValido)
+            if (lineas) agregarTipos(tiposAnterior, lineas, importe, precioValido, excluirCerrados, 'anterior')
         }
         if (fecha < f.desde || fecha > f.hasta) continue
         if (duplicado) calidad.duplicados += grupo.length - 1
@@ -285,7 +296,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
             if (paquetes !== null && lineas) {
                 paquetesVendidos += paquetes
                 conPaquetes++
-                agregarTipos(tiposActual, lineas, importe, precioValido)
+                agregarTipos(tiposActual, lineas, importe, precioValido, excluirCerrados, 'actual')
             }
         }
         else if (esCancelado) cancelados++
@@ -343,6 +354,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         filtros: f, opciones, calidad,
         resumen: { pedidos: entregados + pendientes + cancelados,
             entregados, pendientes, cancelados, ingresoEsperado: centavos / 100, ingresoPotencial: potencialCentavos / 100,
+            paquetesExcluidos, ingresoExcluido: ingresoExcluidoCentavos / 100,
             conPrecio, ticketPromedio: conPrecio ? centavos / 100 / conPrecio : null,
             paquetesVendidos, conPaquetes,
             ingresoAtribuidoPaquetes: ingresoAtribuidoCentavos / 100,

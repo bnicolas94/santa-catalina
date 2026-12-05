@@ -8,14 +8,14 @@ import { obtenerReportePedidosConjunto } from './reportes-pedidos-conjunto'
 export async function obtenerConsumoPedidos(input: {
     desde: string; hasta: string; origen?: string; modalidad?: string; ubicacionId?: string
 }) {
-    const ubicaciones = await resolverUbicacionesSheet(input.ubicacionId)
-    const [reporte, productos] = await Promise.all([
-        obtenerReportePedidosConjunto({
+    const [ubicaciones, excluirCerradosUbicaciones, productos] = await Promise.all([
+        resolverUbicacionesSheet(input.ubicacionId), resolverUbicacionesLocalesGutierrez(), cargarProductosReceta(),
+    ])
+    const reporte = await obtenerReportePedidosConjunto({
             desde: input.desde, hasta: input.hasta, origen: input.origen,
             modalidad: input.modalidad, ubicaciones, pagina: 1, todos: true, auditar: true,
-        }),
-        cargarProductosReceta(),
-    ])
+            excluirCerradosUbicaciones,
+        })
     const consumo = calcularConsumoPedidos(reporte, productos)
     return {
         ...consumo,
@@ -44,6 +44,16 @@ export async function resolverUbicacionesSheet(ubicacionId?: string) {
         if (!ubicaciones.length) throw new Error('Esta sede no tiene una ubicación del Sheet vinculada en la integración de Caja.')
     }
     return ubicaciones
+}
+
+export async function resolverUbicacionesLocalesGutierrez() {
+    const mapeos = await prisma.integracionSheetSucursal.findMany({
+        where: { activo: true },
+        select: { ubicacionClave: true, ubicacion: { select: { nombre: true, tipo: true } } },
+    })
+    return mapeos.filter(m => m.ubicacion.tipo === 'LOCAL' &&
+        ['local 1', 'local gutierrez'].includes(normalizarTexto(m.ubicacion.nombre)))
+        .map(m => m.ubicacionClave)
 }
 
 export function cargarProductosReceta() {
