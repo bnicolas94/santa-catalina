@@ -11,6 +11,12 @@ const premium = new Set(['salame', 'anana', 'beren', 'morron', 'palmito', 'pance
 const esCancelado = (estado: string) => /^(cancelad[oa]|anulad[oa])$/.test(normalizarTexto(estado))
 const esPersonalizado = (nombre: string) => /^(surtidos elegidos|elegidos|personalizado|box premium)$/.test(normalizarTexto(nombre))
 const esBoxPremium = (nombre: string) => normalizarTexto(nombre) === 'box premium'
+const ubicacionReporte = (valor: string) => {
+    const clave = normalizarTexto(valor)
+    if (clave.includes('villa elisa')) return 'Villa Elisa'
+    if (clave.includes('gutierrez') || clave.includes('local 1') || clave.includes('central') || clave.includes('fabrica')) return 'Gutiérrez'
+    return 'Sin clasificar'
+}
 
 function tipoEstandar(nombre: string, presentacion: number) {
     const clave = normalizarTexto(nombre)
@@ -85,10 +91,10 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
         (!filtros.ubicacion || normalizarTexto(x.ubicacion) === normalizarTexto(filtros.ubicacion)) &&
         (!filtros.estado || normalizarTexto(x.estado) === normalizarTexto(filtros.estado)))
     const porDia = new Map<string, { fecha: string; pedidos: number; paquetes: number; planchas: number; estandar: number; personalizados: number; premium: number; comunes: number; sinDesglose: number }>()
-    const porPaquete = new Map<string, { nombre: string; paquetes: number; planchas: number }>()
-    const porDiaPaquete = new Map<string, { fecha: string; nombre: string; paquetes: number; planchas: number }>()
-    const porSabor = new Map<string, { codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
-    const porDiaSabor = new Map<string, { fecha: string; codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
+    const porPaquete = new Map<string, { nombre: string; paquetes: number; planchas: number; villaElisa: number; gutierrez: number; sinClasificar: number }>()
+    const porDiaPaquete = new Map<string, { fecha: string; nombre: string; ubicacion: string; paquetes: number; planchas: number }>()
+    const porSabor = new Map<string, { codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number; villaElisa: number; gutierrez: number; sinClasificar: number }>()
+    const porDiaSabor = new Map<string, { fecha: string; codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; ubicacion: string; planchas: number }>()
     const incidencias: Array<{ id: string; fecha: string; motivo: string }> = []
     const pedidos = new Set<string>()
     let paquetes = 0, planchas = 0, estandar = 0, personalizados = 0, premiumPlanchas = 0, comunesPlanchas = 0, sinDesglose = 0
@@ -106,6 +112,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             ?? interpretarSaboresVentaRapida(registro.observaciones, sandwichesElegidos) : null
         const saboresPremium = boxes.length ? saboresBoxesPremium(registro.observaciones, boxes.reduce((total, x) => total + x.sandwiches, 0)) : { sabores: [], sinDesglose: 0 }
         const fecha = registro.fechaEntregaDia
+        const ubicacion = ubicacionReporte(registro.ubicacion)
         const dia = porDia.get(fecha) ?? { fecha, pedidos: 0, paquetes: 0, planchas: 0, estandar: 0, personalizados: 0, premium: 0, comunes: 0, sinDesglose: 0 }
         let incluido = false
         let incluyeBoxes = false, incluyeOtrosElegidos = false
@@ -121,12 +128,15 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
                 else incluyeOtrosElegidos = true
             }
             const nombre = esBoxPremium(linea.nombre) ? `Box Premium x${linea.presentacion}` : custom ? `Elegidos x${linea.presentacion}` : tipoEstandar(linea.nombre, linea.presentacion)
-            const actual = porPaquete.get(nombre) ?? { nombre, paquetes: 0, planchas: 0 }
+            const actual = porPaquete.get(nombre) ?? { nombre, paquetes: 0, planchas: 0, villaElisa: 0, gutierrez: 0, sinClasificar: 0 }
             actual.paquetes += linea.paquetes
             actual.planchas += linea.sandwiches / 8
+            if (ubicacion === 'Villa Elisa') actual.villaElisa += linea.paquetes
+            else if (ubicacion === 'Gutiérrez') actual.gutierrez += linea.paquetes
+            else actual.sinClasificar += linea.paquetes
             porPaquete.set(nombre, actual)
-            const claveDiaPaquete = `${fecha}:${nombre}`
-            const diarioPaquete = porDiaPaquete.get(claveDiaPaquete) ?? { fecha, nombre, paquetes: 0, planchas: 0 }
+            const claveDiaPaquete = JSON.stringify([fecha, nombre, ubicacion])
+            const diarioPaquete = porDiaPaquete.get(claveDiaPaquete) ?? { fecha, nombre, ubicacion, paquetes: 0, planchas: 0 }
             diarioPaquete.paquetes += linea.paquetes
             diarioPaquete.planchas += linea.sandwiches / 8
             porDiaPaquete.set(claveDiaPaquete, diarioPaquete)
@@ -150,10 +160,13 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             for (const sabor of saboresIncluidos) {
                     const esPremium = premium.has(sabor.codigo)
                     const cantidad = sabor.sandwiches / 8
-                    const actual = porSabor.get(sabor.codigo) ?? { codigo: sabor.codigo, nombre: sabor.nombre, tipo: esPremium ? 'Premium' as const : 'Elegidos comunes' as const, planchas: 0 }
+                    const actual = porSabor.get(sabor.codigo) ?? { codigo: sabor.codigo, nombre: sabor.nombre, tipo: esPremium ? 'Premium' as const : 'Elegidos comunes' as const, planchas: 0, villaElisa: 0, gutierrez: 0, sinClasificar: 0 }
                     actual.planchas += cantidad; porSabor.set(sabor.codigo, actual)
-                    const claveDiaSabor = `${fecha}:${sabor.codigo}`
-                    const diario = porDiaSabor.get(claveDiaSabor) ?? { fecha, codigo: sabor.codigo, nombre: sabor.nombre, tipo: actual.tipo, planchas: 0 }
+                    if (ubicacion === 'Villa Elisa') actual.villaElisa += cantidad
+                    else if (ubicacion === 'Gutiérrez') actual.gutierrez += cantidad
+                    else actual.sinClasificar += cantidad
+                    const claveDiaSabor = JSON.stringify([fecha, sabor.codigo, ubicacion])
+                    const diario = porDiaSabor.get(claveDiaSabor) ?? { fecha, codigo: sabor.codigo, nombre: sabor.nombre, tipo: actual.tipo, ubicacion, planchas: 0 }
                     diario.planchas += cantidad; porDiaSabor.set(claveDiaSabor, diario)
                     if (esPremium) { premiumPlanchas += cantidad; dia.premium += cantidad }
                     else { comunesPlanchas += cantidad; dia.comunes += cantidad }
@@ -166,7 +179,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
     return { filtros, opciones, resumen: { pedidos: pedidos.size, paquetes, planchas, estandar, personalizados, premiumPlanchas, comunesPlanchas, sinDesglose, incidencias: incidencias.length },
         porDia: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)),
         porPaquete: [...porPaquete.values()].sort((a, b) => b.paquetes - a.paquetes || a.nombre.localeCompare(b.nombre)),
-        porDiaPaquete: [...porDiaPaquete.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre)),
+        porDiaPaquete: [...porDiaPaquete.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre) || a.ubicacion.localeCompare(b.ubicacion)),
         porSabor: [...porSabor.values()].sort((a, b) => b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)),
-        porDiaSabor: [...porDiaSabor.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)), incidencias }
+        porDiaSabor: [...porDiaSabor.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || b.planchas - a.planchas || a.nombre.localeCompare(b.nombre) || a.ubicacion.localeCompare(b.ubicacion)), incidencias }
 }

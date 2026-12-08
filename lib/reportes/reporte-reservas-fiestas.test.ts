@@ -116,3 +116,21 @@ test('una presentación estándar agrupa el total y conserva el detalle diario',
         ['2026-12-24', 3, 18], ['2026-12-31', 1, 6],
     ])
 })
+
+test('separa paquetes y sabores por Villa Elisa y Gutiérrez sin perder totales', () => {
+    const r = calcularReporteReservasFiestas([
+        pedido('1'),
+        pedido('2', { ubicacion: 'Villa Elisa' }),
+        pedido('3', { ubicacion: 'Local Gutierrez', fechaEntregaDia: '2026-12-31' }),
+    ], filtros)
+    const jyq = r.porPaquete.find(x => x.nombre === '48 Jamón y Queso')!
+    const salame = r.porSabor.find(x => x.codigo === 'salame')!
+    assert.deepEqual([jyq.paquetes, jyq.gutierrez, jyq.villaElisa], [3, 2, 1])
+    assert.deepEqual([salame.planchas, salame.gutierrez, salame.villaElisa], [3, 2, 1])
+    assert.deepEqual(r.porDiaPaquete.filter(x => x.nombre === jyq.nombre).map(x => [x.fecha, x.ubicacion, x.paquetes]), [
+        ['2026-12-24', 'Gutiérrez', 1], ['2026-12-24', 'Villa Elisa', 1], ['2026-12-31', 'Gutiérrez', 1],
+    ])
+    assert.deepEqual(r.porDiaSabor.filter(x => x.codigo === salame.codigo).map(x => [x.fecha, x.ubicacion, x.planchas]), [
+        ['2026-12-24', 'Gutiérrez', 1], ['2026-12-24', 'Villa Elisa', 1], ['2026-12-31', 'Gutiérrez', 1],
+    ])
+})
