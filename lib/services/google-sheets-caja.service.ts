@@ -239,6 +239,7 @@ export interface FiltrosResumenSheetCaja {
     porPagina?: number
     ubicacion?: string
     pago?: string
+    modalidad?: string
     fecha?: string
 }
 
@@ -247,11 +248,16 @@ export async function resumenGoogleSheetsCaja(filtros: FiltrosResumenSheetCaja =
     const paginaSolicitada = Math.max(1, Math.trunc(filtros.pagina || 1))
     const ubicacion = String(filtros.ubicacion || '').trim().slice(0, 150)
     const pago = String(filtros.pago || '').trim().slice(0, 100)
+    const modalidad = String(filtros.modalidad || '').trim().toLocaleLowerCase('es-AR')
     const fecha = String(filtros.fecha || '').trim().slice(0, 10)
     const rangoFecha = fecha ? rangoDiaArgentinaSheet(fecha) : null
     const where: Prisma.MovimientoSheetCajaWhereInput = {
         ...(ubicacion ? { ubicacion: { equals: ubicacion, mode: 'insensitive' } } : {}),
         ...(pago ? { pago: { equals: pago, mode: 'insensitive' } } : {}),
+        ...(modalidad === 'retiro' ? { OR: [
+            { modalidad: { equals: 'Retiro', mode: 'insensitive' } },
+            { modalidad: { equals: 'Entrega', mode: 'insensitive' } },
+        ] } : modalidad ? { modalidad: { equals: modalidad, mode: 'insensitive' } } : {}),
         ...(rangoFecha ? { fechaExterna: rangoFecha } : {}),
     }
     const [config, estado, sucursales, total, totalesPorHoja, ubicaciones, pagos] = await Promise.all([
