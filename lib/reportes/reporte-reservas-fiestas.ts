@@ -84,9 +84,10 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
         (!filtros.modalidad || normalizarTexto(x.modalidad) === normalizarTexto(filtros.modalidad)) &&
         (!filtros.ubicacion || normalizarTexto(x.ubicacion) === normalizarTexto(filtros.ubicacion)) &&
         (!filtros.estado || normalizarTexto(x.estado) === normalizarTexto(filtros.estado)))
-    const porDia = new Map<string, { fecha: string; pedidos: number; paquetes: number; planchas: number; estandar: number; personalizados: number; planchasPersonalizadas: number; premium: number; comunes: number; sinDesglose: number }>()
+    const porDia = new Map<string, { fecha: string; pedidos: number; paquetes: number; planchas: number; estandar: number; personalizados: number; premium: number; comunes: number; sinDesglose: number }>()
     const porPaquete = new Map<string, { nombre: string; paquetes: number; planchas: number }>()
     const porSabor = new Map<string, { codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
+    const porDiaSabor = new Map<string, { fecha: string; codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
     const incidencias: Array<{ id: string; fecha: string; motivo: string }> = []
     const pedidos = new Set<string>()
     let paquetes = 0, planchas = 0, estandar = 0, personalizados = 0, premiumPlanchas = 0, comunesPlanchas = 0, sinDesglose = 0
@@ -104,7 +105,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             ?? interpretarSaboresVentaRapida(registro.observaciones, sandwichesElegidos) : null
         const saboresPremium = boxes.length ? saboresBoxesPremium(registro.observaciones, boxes.reduce((total, x) => total + x.sandwiches, 0)) : { sabores: [], sinDesglose: 0 }
         const fecha = registro.fechaEntregaDia
-        const dia = porDia.get(fecha) ?? { fecha, pedidos: 0, paquetes: 0, planchas: 0, estandar: 0, personalizados: 0, planchasPersonalizadas: 0, premium: 0, comunes: 0, sinDesglose: 0 }
+        const dia = porDia.get(fecha) ?? { fecha, pedidos: 0, paquetes: 0, planchas: 0, estandar: 0, personalizados: 0, premium: 0, comunes: 0, sinDesglose: 0 }
         let incluido = false
         let incluyeBoxes = false, incluyeOtrosElegidos = false
         for (const linea of lineas) {
@@ -127,7 +128,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             planchas += linea.sandwiches / 8
             dia.paquetes += linea.paquetes
             dia.planchas += linea.sandwiches / 8
-            if (custom) { personalizados += linea.paquetes; dia.personalizados += linea.paquetes; dia.planchasPersonalizadas += linea.sandwiches / 8 }
+            if (custom) { personalizados += linea.paquetes; dia.personalizados += linea.paquetes }
             else { estandar += linea.paquetes; dia.estandar += linea.paquetes }
             if (!custom && nombre.includes('Otros productos')) incidencias.push({ id, fecha, motivo: `Familia estándar sin clasificar: ${linea.nombre}` })
         }
@@ -145,6 +146,9 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
                     const cantidad = sabor.sandwiches / 8
                     const actual = porSabor.get(sabor.codigo) ?? { codigo: sabor.codigo, nombre: sabor.nombre, tipo: esPremium ? 'Premium' as const : 'Elegidos comunes' as const, planchas: 0 }
                     actual.planchas += cantidad; porSabor.set(sabor.codigo, actual)
+                    const claveDiaSabor = `${fecha}:${sabor.codigo}`
+                    const diario = porDiaSabor.get(claveDiaSabor) ?? { fecha, codigo: sabor.codigo, nombre: sabor.nombre, tipo: actual.tipo, planchas: 0 }
+                    diario.planchas += cantidad; porDiaSabor.set(claveDiaSabor, diario)
                     if (esPremium) { premiumPlanchas += cantidad; dia.premium += cantidad }
                     else { comunesPlanchas += cantidad; dia.comunes += cantidad }
             }
@@ -156,5 +160,6 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
     return { filtros, opciones, resumen: { pedidos: pedidos.size, paquetes, planchas, estandar, personalizados, premiumPlanchas, comunesPlanchas, sinDesglose, incidencias: incidencias.length },
         porDia: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)),
         porPaquete: [...porPaquete.values()].sort((a, b) => b.paquetes - a.paquetes || a.nombre.localeCompare(b.nombre)),
-        porSabor: [...porSabor.values()].sort((a, b) => b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)), incidencias }
+        porSabor: [...porSabor.values()].sort((a, b) => b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)),
+        porDiaSabor: [...porDiaSabor.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)), incidencias }
 }

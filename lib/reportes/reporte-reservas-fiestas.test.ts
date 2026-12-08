@@ -18,9 +18,9 @@ test('cuenta reservas pendientes, paquetes y planchas por sabor sin depender del
         premiumPlanchas: 1, comunesPlanchas: 2, sinDesglose: 0, incidencias: 0 })
     assert.deepEqual(r.porPaquete.map(x => [x.nombre, x.paquetes]), [['48 Jamón y Queso', 1], ['Elegidos x24', 1]])
     assert.deepEqual(r.porSabor.map(x => [x.nombre, x.planchas]), [['Tomate', 2], ['Salame', 1]])
-    assert.deepEqual([r.porDia[0].planchasPersonalizadas, r.porDia[0].comunes, r.porDia[0].premium, r.porDia[0].sinDesglose], [3, 2, 1, 0])
+    assert.deepEqual(r.porDiaSabor.map(x => [x.fecha, x.nombre, x.planchas]), [['2026-12-24', 'Tomate', 2], ['2026-12-24', 'Salame', 1]])
     const conPremium = calcularReporteReservasFiestas([pedido('1')], { ...filtros, tipo: 'premium' })
-    assert.deepEqual([conPremium.porDia[0].planchasPersonalizadas, conPremium.porDia[0].comunes, conPremium.porDia[0].premium], [3, 2, 1])
+    assert.deepEqual([conPremium.porDia[0].comunes, conPremium.porDia[0].premium], [2, 1])
 })
 
 test('los filtros por fecha, estado, ubicación y tipo se aplican antes de sumar', () => {
@@ -70,7 +70,7 @@ test('un Box con sabores incompletos conserva su volumen y muestra lo faltante',
     assert.equal(r.resumen.premiumPlanchas, 3)
     assert.equal(r.resumen.sinDesglose, 1)
     assert.equal(r.resumen.incidencias, 1)
-    assert.deepEqual([r.porDia[0].planchasPersonalizadas, r.porDia[0].premium, r.porDia[0].sinDesglose], [4, 3, 1])
+    assert.deepEqual([r.porDia[0].premium, r.porDia[0].sinDesglose], [3, 1])
 })
 
 test('excluye pedidos comunes aunque compartan la fecha', () => {
@@ -87,8 +87,17 @@ test('el filtro Premium no suma otro personalizado del mismo pedido', () => {
     const comun = calcularReporteReservasFiestas([registro], { ...filtros, tipo: 'comun' })
     assert.equal(premium.resumen.paquetes, 1)
     assert.equal(premium.resumen.premiumPlanchas, 1)
-    assert.equal(premium.porDia[0].planchasPersonalizadas, premium.porDia[0].premium + premium.porDia[0].comunes + premium.porDia[0].sinDesglose)
     assert.equal(comun.resumen.paquetes, 1)
     assert.equal(comun.resumen.comunesPlanchas, 1)
-    assert.equal(comun.porDia[0].planchasPersonalizadas, comun.porDia[0].premium + comun.porDia[0].comunes + comun.porDia[0].sinDesglose)
+})
+
+test('el mismo sabor en días distintos figura en dos filas y suma pedidos del mismo día', () => {
+    const r = calcularReporteReservasFiestas([
+        pedido('1'),
+        pedido('2'),
+        pedido('3', { fechaEntregaDia: '2026-12-31' }),
+    ], filtros)
+    assert.deepEqual(r.porDiaSabor.filter(x => x.codigo === 'salame').map(x => [x.fecha, x.planchas]), [
+        ['2026-12-24', 2], ['2026-12-31', 1],
+    ])
 })
