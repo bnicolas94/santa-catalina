@@ -84,7 +84,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
         (!filtros.modalidad || normalizarTexto(x.modalidad) === normalizarTexto(filtros.modalidad)) &&
         (!filtros.ubicacion || normalizarTexto(x.ubicacion) === normalizarTexto(filtros.ubicacion)) &&
         (!filtros.estado || normalizarTexto(x.estado) === normalizarTexto(filtros.estado)))
-    const porDia = new Map<string, { fecha: string; pedidos: number; paquetes: number; planchas: number; estandar: number; personalizados: number; premium: number; comunes: number; sinDesglose: number }>()
+    const porDia = new Map<string, { fecha: string; pedidos: number; paquetes: number; planchas: number; estandar: number; personalizados: number; planchasPersonalizadas: number; premium: number; comunes: number; sinDesglose: number }>()
     const porPaquete = new Map<string, { nombre: string; paquetes: number; planchas: number }>()
     const porSabor = new Map<string, { codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
     const incidencias: Array<{ id: string; fecha: string; motivo: string }> = []
@@ -103,10 +103,10 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             ?? interpretarSaboresVentaRapida(registro.producto, sandwichesElegidos)
             ?? interpretarSaboresVentaRapida(registro.observaciones, sandwichesElegidos) : null
         const saboresPremium = boxes.length ? saboresBoxesPremium(registro.observaciones, boxes.reduce((total, x) => total + x.sandwiches, 0)) : { sabores: [], sinDesglose: 0 }
-        const sabores = [...(saboresElegidos ?? []), ...saboresPremium.sabores]
         const fecha = registro.fechaEntregaDia
-        const dia = porDia.get(fecha) ?? { fecha, pedidos: 0, paquetes: 0, planchas: 0, estandar: 0, personalizados: 0, premium: 0, comunes: 0, sinDesglose: 0 }
+        const dia = porDia.get(fecha) ?? { fecha, pedidos: 0, paquetes: 0, planchas: 0, estandar: 0, personalizados: 0, planchasPersonalizadas: 0, premium: 0, comunes: 0, sinDesglose: 0 }
         let incluido = false
+        let incluyeBoxes = false, incluyeOtrosElegidos = false
         for (const linea of lineas) {
             const custom = esPersonalizado(linea.nombre)
             if (filtros.tipo === 'estandar' && custom) continue
@@ -114,6 +114,10 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             if (filtros.tipo === 'premium' && (!custom || !(esBoxPremium(linea.nombre) || saboresElegidos?.some(x => premium.has(x.codigo))))) continue
             if (filtros.tipo === 'comun' && (!custom || !(esBoxPremium(linea.nombre) ? saboresPremium.sabores.some(x => !premium.has(x.codigo)) : saboresElegidos?.some(x => !premium.has(x.codigo))))) continue
             incluido = true
+            if (custom) {
+                if (esBoxPremium(linea.nombre)) incluyeBoxes = true
+                else incluyeOtrosElegidos = true
+            }
             const nombre = esBoxPremium(linea.nombre) ? `Box Premium x${linea.presentacion}` : custom ? `Elegidos x${linea.presentacion}` : tipoEstandar(linea.nombre, linea.presentacion)
             const actual = porPaquete.get(nombre) ?? { nombre, paquetes: 0, planchas: 0 }
             actual.paquetes += linea.paquetes
@@ -123,21 +127,21 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             planchas += linea.sandwiches / 8
             dia.paquetes += linea.paquetes
             dia.planchas += linea.sandwiches / 8
-            if (custom) { personalizados += linea.paquetes; dia.personalizados += linea.paquetes }
+            if (custom) { personalizados += linea.paquetes; dia.personalizados += linea.paquetes; dia.planchasPersonalizadas += linea.sandwiches / 8 }
             else { estandar += linea.paquetes; dia.estandar += linea.paquetes }
             if (!custom && nombre.includes('Otros productos')) incidencias.push({ id, fecha, motivo: `Familia estándar sin clasificar: ${linea.nombre}` })
         }
         if (!incluido) continue
         if (elegidas.length && filtros.tipo !== 'estandar') {
-            const faltantes = (filtros.tipo === 'premium' || saboresElegidos ? 0 : sandwichesElegidos / 8) +
-                (filtros.tipo === 'comun' ? 0 : saboresPremium.sinDesglose)
+            const faltantes = (incluyeOtrosElegidos && !saboresElegidos ? sandwichesElegidos / 8 : 0) +
+                (incluyeBoxes ? saboresPremium.sinDesglose : 0)
             if (faltantes > 0) {
                 sinDesglose += faltantes; dia.sinDesglose += faltantes
                 incidencias.push({ id, fecha, motivo: `${faltantes} planchas personalizadas sin sabores verificables` })
             }
-            for (const sabor of sabores) {
+            const saboresIncluidos = [...(incluyeOtrosElegidos ? saboresElegidos ?? [] : []), ...(incluyeBoxes ? saboresPremium.sabores : [])]
+            for (const sabor of saboresIncluidos) {
                     const esPremium = premium.has(sabor.codigo)
-                    if (filtros.tipo === 'premium' && !esPremium || filtros.tipo === 'comun' && esPremium) continue
                     const cantidad = sabor.sandwiches / 8
                     const actual = porSabor.get(sabor.codigo) ?? { codigo: sabor.codigo, nombre: sabor.nombre, tipo: esPremium ? 'Premium' as const : 'Elegidos comunes' as const, planchas: 0 }
                     actual.planchas += cantidad; porSabor.set(sabor.codigo, actual)
