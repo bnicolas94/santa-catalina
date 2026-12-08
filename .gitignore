@@ -35,6 +35,7 @@ yarn-error.log*
 
 # database backups (may contain sensitive production data)
 /backups/backup_pre_migracion_*.json
+/backups/*.dump
 
 # env files (can opt-in for committing if needed)
 .env*
