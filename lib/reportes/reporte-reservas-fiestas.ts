@@ -1,0 +1,156 @@
+import { normalizarTexto } from '@/lib/google-sheets-caja'
+import { interpretarSaboresElegidos, saboresSheetOnline } from '@/lib/pedidos-online-excel'
+import { interpretarLineasPaquetes, interpretarSaboresVentaRapida, validarFiltrosPedidosOnline } from './pedidos-online'
+import type { RegistroReservaCandidata } from './reservas-fiestas'
+
+export type FiltrosReporteReservasFiestas = {
+    desde: string; hasta: string; modalidad?: string; ubicacion?: string; estado?: string; tipo?: string
+}
+
+const premium = new Set(['salame', 'anana', 'beren', 'morron', 'palmito', 'panceta', 'crudo', 'pollo', 'roque', 'atun'])
+const esCancelado = (estado: string) => /^(cancelad[oa]|anulad[oa])$/.test(normalizarTexto(estado))
+const esPersonalizado = (nombre: string) => /^(surtidos elegidos|elegidos|personalizado|box premium)$/.test(normalizarTexto(nombre))
+const esBoxPremium = (nombre: string) => normalizarTexto(nombre) === 'box premium'
+
+function tipoEstandar(nombre: string, presentacion: number) {
+    const clave = normalizarTexto(nombre)
+    if (clave.includes('jamon y queso')) return `${presentacion} Jamón y Queso`
+    if (clave.includes('clasico')) return `${presentacion} Clásicos`
+    if (clave.includes('especial')) return `${presentacion} Especiales`
+    return `${presentacion} Otros productos`
+}
+
+// Algunas cargas expresan Cantidad en paquetes, mientras otras la expresan en sándwiches.
+function lineasVerificadas(producto: string, cantidad: string) {
+    const directas = interpretarLineasPaquetes(producto, cantidad)
+    if (directas) return directas
+    const normalizado = producto.replace(/(\d+\s*x\s*)Box Premium\s*\(\s*(\d+)\s*\)/gi, '$1$2 Box Premium')
+    const convertidas = interpretarLineasPaquetes(normalizado, cantidad)
+    if (convertidas) return convertidas
+    const partes = normalizado.trim().split(/\s*\+\s*/)
+    const matches = partes.map(parte => parte.trim().match(/^(?:(\d+)\s*x\s*)?(\d+)\s+(.+)$/i))
+    if (!matches.length || matches.some(match => !match)) return null
+    const paquetes = matches.reduce((total, match) => total + Number(match![1] ?? 1), 0)
+    const sandwiches = matches.reduce((total, match) => total + Number(match![1] ?? 1) * Number(match![2]), 0)
+    if (!Number.isSafeInteger(Number(cantidad)) || Number(cantidad) !== paquetes) return null
+    return interpretarLineasPaquetes(normalizado, String(sandwiches))
+}
+
+function saboresBoxesPremium(observaciones: string, sandwichesEsperados: number) {
+    const lineas = observaciones.split(/\r?\n/)
+    const sabores: Array<{ codigo: string; nombre: string; sandwiches: number }> = []
+    let declarados = 0, sinDesglose = 0
+    for (let i = 0; i < lineas.length; i++) {
+        const box = lineas[i].match(/^\s*-\s*(\d+)\s*x\s*Box Surtidos Premium\s*\(\s*(\d+)\s*u\.?\s*\)/i)
+        if (!box) continue
+        const esperados = Number(box[1]) * Number(box[2])
+        declarados += esperados
+        const partes = (lineas[i + 1] ?? '').trim().split(/\s+-\s+/).filter(Boolean)
+        const saboresBox = partes.map(parte => parte.match(/^(\d+)\s+(.+)$/))
+        const suma = saboresBox.reduce((total, match) => total + Number(match?.[1] ?? 0), 0)
+        if (!partes.length || saboresBox.some(match => !match || !saboresSheetOnline[normalizarTexto(match[2])] || Number(match[1]) % 8 !== 0) || suma > esperados) {
+            sinDesglose += esperados
+            continue
+        }
+        sinDesglose += esperados - suma
+        for (const match of saboresBox) {
+            const nombre = match![2].trim()
+            sabores.push({ codigo: saboresSheetOnline[normalizarTexto(nombre)], nombre, sandwiches: Number(match![1]) })
+        }
+        i++
+    }
+    if (declarados !== sandwichesEsperados) return { sabores: [], sinDesglose: sandwichesEsperados / 8 }
+    return { sabores, sinDesglose: sinDesglose / 8 }
+}
+
+export function validarFiltrosReporteReservasFiestas(f: FiltrosReporteReservasFiestas) {
+    validarFiltrosPedidosOnline(f)
+    if (f.desde.slice(0, 4) !== f.hasta.slice(0, 4) || f.desde < `${f.desde.slice(0, 4)}-12-21` || f.hasta > `${f.desde.slice(0, 4)}-12-31`)
+        throw new Error('Elegí fechas de entrega entre el 21 y el 31 de diciembre del mismo año.')
+    if (f.tipo && !['estandar', 'personalizado', 'premium', 'comun'].includes(f.tipo)) throw new Error('Tipo de paquete inválido.')
+}
+
+export function calcularReporteReservasFiestas(registros: RegistroReservaCandidata[], filtros: FiltrosReporteReservasFiestas) {
+    validarFiltrosReporteReservasFiestas(filtros)
+    const anio = filtros.desde.slice(0, 4)
+    const campania = registros.filter(x => x.fechaEntregaDia >= `${anio}-12-21` && x.fechaEntregaDia <= `${anio}-12-31` &&
+        /reserva fiestas/i.test(normalizarTexto(x.observaciones)) && !esCancelado(x.estado))
+    const opciones = {
+        modalidades: [...new Set(campania.map(x => x.modalidad).filter(Boolean))].sort(),
+        ubicaciones: [...new Set(campania.map(x => x.ubicacion).filter(Boolean))].sort(),
+        estados: [...new Set(campania.map(x => x.estado).filter(Boolean))].sort(),
+    }
+    const seleccionados = campania.filter(x => x.fechaEntregaDia >= filtros.desde && x.fechaEntregaDia <= filtros.hasta &&
+        (!filtros.modalidad || normalizarTexto(x.modalidad) === normalizarTexto(filtros.modalidad)) &&
+        (!filtros.ubicacion || normalizarTexto(x.ubicacion) === normalizarTexto(filtros.ubicacion)) &&
+        (!filtros.estado || normalizarTexto(x.estado) === normalizarTexto(filtros.estado)))
+    const porDia = new Map<string, { fecha: string; pedidos: number; paquetes: number; planchas: number; estandar: number; personalizados: number; premium: number; comunes: number; sinDesglose: number }>()
+    const porPaquete = new Map<string, { nombre: string; paquetes: number; planchas: number }>()
+    const porSabor = new Map<string, { codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
+    const incidencias: Array<{ id: string; fecha: string; motivo: string }> = []
+    const pedidos = new Set<string>()
+    let paquetes = 0, planchas = 0, estandar = 0, personalizados = 0, premiumPlanchas = 0, comunesPlanchas = 0, sinDesglose = 0
+    for (const registro of seleccionados) {
+        const id = `${registro.origen}:${registro.id}`
+        if (registro.duplicado || registro.conflicto) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'ID duplicado o contradictorio' }); continue }
+        const lineas = lineasVerificadas(registro.producto, registro.cantidad)
+        if (!lineas) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'Producto o cantidad no interpretables' }); continue }
+        const elegidas = lineas.filter(x => esPersonalizado(x.nombre))
+        const boxes = elegidas.filter(x => esBoxPremium(x.nombre))
+        const otrosElegidos = elegidas.filter(x => !esBoxPremium(x.nombre))
+        const sandwichesElegidos = otrosElegidos.reduce((total, x) => total + x.sandwiches, 0)
+        const saboresElegidos = sandwichesElegidos ? interpretarSaboresElegidos(registro.observaciones, sandwichesElegidos)
+            ?? interpretarSaboresVentaRapida(registro.producto, sandwichesElegidos)
+            ?? interpretarSaboresVentaRapida(registro.observaciones, sandwichesElegidos) : null
+        const saboresPremium = boxes.length ? saboresBoxesPremium(registro.observaciones, boxes.reduce((total, x) => total + x.sandwiches, 0)) : { sabores: [], sinDesglose: 0 }
+        const sabores = [...(saboresElegidos ?? []), ...saboresPremium.sabores]
+        const fecha = registro.fechaEntregaDia
+        const dia = porDia.get(fecha) ?? { fecha, pedidos: 0, paquetes: 0, planchas: 0, estandar: 0, personalizados: 0, premium: 0, comunes: 0, sinDesglose: 0 }
+        let incluido = false
+        for (const linea of lineas) {
+            const custom = esPersonalizado(linea.nombre)
+            if (filtros.tipo === 'estandar' && custom) continue
+            if (filtros.tipo === 'personalizado' && !custom) continue
+            if (filtros.tipo === 'premium' && (!custom || !(esBoxPremium(linea.nombre) || saboresElegidos?.some(x => premium.has(x.codigo))))) continue
+            if (filtros.tipo === 'comun' && (!custom || !(esBoxPremium(linea.nombre) ? saboresPremium.sabores.some(x => !premium.has(x.codigo)) : saboresElegidos?.some(x => !premium.has(x.codigo))))) continue
+            incluido = true
+            const nombre = esBoxPremium(linea.nombre) ? `Box Premium x${linea.presentacion}` : custom ? `Elegidos x${linea.presentacion}` : tipoEstandar(linea.nombre, linea.presentacion)
+            const actual = porPaquete.get(nombre) ?? { nombre, paquetes: 0, planchas: 0 }
+            actual.paquetes += linea.paquetes
+            actual.planchas += linea.sandwiches / 8
+            porPaquete.set(nombre, actual)
+            paquetes += linea.paquetes
+            planchas += linea.sandwiches / 8
+            dia.paquetes += linea.paquetes
+            dia.planchas += linea.sandwiches / 8
+            if (custom) { personalizados += linea.paquetes; dia.personalizados += linea.paquetes }
+            else { estandar += linea.paquetes; dia.estandar += linea.paquetes }
+            if (!custom && nombre.includes('Otros productos')) incidencias.push({ id, fecha, motivo: `Familia estándar sin clasificar: ${linea.nombre}` })
+        }
+        if (!incluido) continue
+        if (elegidas.length && filtros.tipo !== 'estandar') {
+            const faltantes = (filtros.tipo === 'premium' || saboresElegidos ? 0 : sandwichesElegidos / 8) +
+                (filtros.tipo === 'comun' ? 0 : saboresPremium.sinDesglose)
+            if (faltantes > 0) {
+                sinDesglose += faltantes; dia.sinDesglose += faltantes
+                incidencias.push({ id, fecha, motivo: `${faltantes} planchas personalizadas sin sabores verificables` })
+            }
+            for (const sabor of sabores) {
+                    const esPremium = premium.has(sabor.codigo)
+                    if (filtros.tipo === 'premium' && !esPremium || filtros.tipo === 'comun' && esPremium) continue
+                    const cantidad = sabor.sandwiches / 8
+                    const actual = porSabor.get(sabor.codigo) ?? { codigo: sabor.codigo, nombre: sabor.nombre, tipo: esPremium ? 'Premium' as const : 'Elegidos comunes' as const, planchas: 0 }
+                    actual.planchas += cantidad; porSabor.set(sabor.codigo, actual)
+                    if (esPremium) { premiumPlanchas += cantidad; dia.premium += cantidad }
+                    else { comunesPlanchas += cantidad; dia.comunes += cantidad }
+            }
+        }
+        pedidos.add(id)
+        dia.pedidos++
+        porDia.set(fecha, dia)
+    }
+    return { filtros, opciones, resumen: { pedidos: pedidos.size, paquetes, planchas, estandar, personalizados, premiumPlanchas, comunesPlanchas, sinDesglose, incidencias: incidencias.length },
+        porDia: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)),
+        porPaquete: [...porPaquete.values()].sort((a, b) => b.paquetes - a.paquetes || a.nombre.localeCompare(b.nombre)),
+        porSabor: [...porSabor.values()].sort((a, b) => b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)), incidencias }
+}

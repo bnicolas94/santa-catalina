@@ -126,6 +126,15 @@ test('planificación de fiestas exige permiso de Reportes', () => {
     }
 })
 
+test('reservas de fiestas exige permiso de Reportes en página y API', () => {
+    for (const path of ['/reportes/reservas-fiestas', '/api/reportes/reservas-fiestas']) {
+        assert.equal(canAccessPath(path, { rol: 'ADMIN' }), true)
+        assert.equal(canAccessPath(path, { permisos: { permisoReportes: true } }), true)
+        assert.equal(canAccessPath(path, { permisos: { permisoProduccion: true } }), false)
+        assert.equal(canAccessPath(path, {}), false)
+    }
+})
+
 test('control de insumos exige permiso de Reportes', () => {
     const path = '/api/reportes/conciliacion-insumos'
     assert.equal(canAccessPath(path, { rol: 'ADMIN' }), true)

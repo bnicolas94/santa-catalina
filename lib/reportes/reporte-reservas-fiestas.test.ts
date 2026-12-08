@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { calcularReporteReservasFiestas } from './reporte-reservas-fiestas'
+import type { RegistroReservaCandidata } from './reservas-fiestas'
+
+const pedido = (id: string, cambios: Partial<RegistroReservaCandidata> = {}) => ({
+    origen: 'Pedidos_online', id, fechaEntregaDia: '2026-12-24', modalidad: 'Retiro', ubicacion: 'Local 1',
+    estado: 'Pendiente', duplicado: false, conflicto: false,
+    producto: '1x 48 Jamón y Queso + 1x 24 Surtidos Elegidos', cantidad: '2',
+    observaciones: 'RESERVA FIESTAS\nSabores (24): 8x Salame, 16x Tomate', ...cambios,
+}) as RegistroReservaCandidata
+
+const filtros = { desde: '2026-12-21', hasta: '2026-12-31' }
+
+test('cuenta reservas pendientes, paquetes y planchas por sabor sin depender del precio', () => {
+    const r = calcularReporteReservasFiestas([pedido('1')], filtros)
+    assert.deepEqual(r.resumen, { pedidos: 1, paquetes: 2, planchas: 9, estandar: 1, personalizados: 1,
+        premiumPlanchas: 1, comunesPlanchas: 2, sinDesglose: 0, incidencias: 0 })
+    assert.deepEqual(r.porPaquete.map(x => [x.nombre, x.paquetes]), [['48 Jamón y Queso', 1], ['Elegidos x24', 1]])
+    assert.deepEqual(r.porSabor.map(x => [x.nombre, x.planchas]), [['Tomate', 2], ['Salame', 1]])
+})
+
+test('los filtros por fecha, estado, ubicación y tipo se aplican antes de sumar', () => {
+    const registros = [pedido('1'), pedido('2', { fechaEntregaDia: '2026-12-31', ubicacion: 'Villa Elisa' }), pedido('3', { estado: 'Cancelado' })]
+    const r = calcularReporteReservasFiestas(registros, { desde: '2026-12-24', hasta: '2026-12-24', ubicacion: 'Local 1', estado: 'Pendiente', tipo: 'estandar' })
+    assert.equal(r.resumen.paquetes, 1)
+    assert.equal(r.resumen.planchas, 6)
+    assert.equal(r.resumen.personalizados, 0)
+    assert.equal(r.porSabor.length, 0)
+})
+
+test('mantiene el volumen personalizado sin sabores y señala pedidos ambiguos', () => {
+    const r = calcularReporteReservasFiestas([
+        pedido('1', { observaciones: 'RESERVA FIESTAS' }),
+        pedido('2', { duplicado: true }),
+        pedido('3', { cantidad: '99' }),
+    ], filtros)
+    assert.equal(r.resumen.paquetes, 2)
+    assert.equal(r.resumen.sinDesglose, 3)
+    assert.equal(r.resumen.incidencias, 3)
+})
+
+test('incluye el 25 de diciembre si el Sheet contiene un pedido para esa fecha', () => {
+    const r = calcularReporteReservasFiestas([pedido('1', { fechaEntregaDia: '2026-12-25' })], filtros)
+    assert.equal(r.resumen.paquetes, 2)
+    assert.equal(r.porDia[0].fecha, '2026-12-25')
+})
+
+test('cuenta Box Premium del PDV y desglosa sus sabores', () => {
+    const r = calcularReporteReservasFiestas([pedido('1', {
+        producto: '1x 48 Surtidos Clásicos + 1x Box Premium (24)', cantidad: '72',
+        observaciones: 'RESERVA FIESTAS\nCombos:\n- 1x Box Surtidos Premium (24 u.)\n  8 Jamón Crudo - 8 Roquefort - 8 Palmito',
+    })], filtros)
+    assert.equal(r.resumen.paquetes, 2)
+    assert.equal(r.resumen.planchas, 9)
+    assert.equal(r.resumen.premiumPlanchas, 3)
+    assert.equal(r.resumen.sinDesglose, 0)
+    assert.deepEqual(r.porPaquete.map(x => x.nombre), ['48 Clásicos', 'Box Premium x24'])
+})
+
+test('un Box con sabores incompletos conserva su volumen y muestra lo faltante', () => {
+    const r = calcularReporteReservasFiestas([pedido('1', {
+        producto: '1x Box Premium (32)', cantidad: '32',
+        observaciones: 'RESERVA FIESTAS\n- 1x Box Surtidos Premium (32 u.)\n  16 Jamón Crudo - 8 Salame',
+    })], filtros)
+    assert.equal(r.resumen.paquetes, 1)
+    assert.equal(r.resumen.premiumPlanchas, 3)
+    assert.equal(r.resumen.sinDesglose, 1)
+    assert.equal(r.resumen.incidencias, 1)
+})
+
+test('excluye pedidos comunes aunque compartan la fecha', () => {
+    const r = calcularReporteReservasFiestas([pedido('1', { observaciones: 'Turno: Mañana' })], filtros)
+    assert.equal(r.resumen.pedidos, 0)
+})
+
+test('el filtro Premium no suma otro personalizado del mismo pedido', () => {
+    const registro = pedido('1', {
+        producto: '1x Box Premium (8) + 1x 8 Surtidos Elegidos', cantidad: '16',
+        observaciones: 'RESERVA FIESTAS\nSabores (8): 8x Tomate\n- 1x Box Surtidos Premium (8 u.)\n  8 Salame',
+    })
+    const premium = calcularReporteReservasFiestas([registro], { ...filtros, tipo: 'premium' })
+    const comun = calcularReporteReservasFiestas([registro], { ...filtros, tipo: 'comun' })
+    assert.equal(premium.resumen.paquetes, 1)
+    assert.equal(premium.resumen.premiumPlanchas, 1)
+    assert.equal(comun.resumen.paquetes, 1)
+    assert.equal(comun.resumen.comunesPlanchas, 1)
+})

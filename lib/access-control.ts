@@ -122,6 +122,7 @@ const accessRules: AccessRule[] = [
     { path: '/api/reportes/capacidad-productiva', permissions: ['permisoReportes'], legacyRoles: ['ADMIN'] },
     { path: '/api/reportes/proyeccion-capacidad', permissions: ['permisoReportes'], legacyRoles: ['ADMIN'] },
     { path: '/api/reportes/planificacion-fiestas', permissions: ['permisoReportes'], legacyRoles: ['ADMIN'] },
+    { path: '/api/reportes/reservas-fiestas', permissions: ['permisoReportes'], legacyRoles: ['ADMIN'] },
     { path: '/api/reportes/productividad-laboral/equipos', legacyRoles: ['ADMIN'] },
     { path: '/api/reportes/productividad-laboral', permissions: ['permisoReportes'], legacyRoles: ['ADMIN'] },
     { path: '/api/reportes/whatsapp/conexiones', legacyRoles: ['ADMIN'] },

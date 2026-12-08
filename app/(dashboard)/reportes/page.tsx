@@ -306,6 +306,7 @@ export default function ReportesPage() {
                 <Link href="/reportes/pedidos-online">Pedidos online →</Link>
                 <Link href="/reportes/pedidos-local">Pedidos de local →</Link>
                 <Link href="/reportes/pedidos-conjunto">Pedidos de local + online →</Link>
+                <Link href="/reportes/reservas-fiestas">Reservas de fiestas →</Link>
                 <Link href="/reportes/whatsapp">Estadísticas de WhatsApp →</Link>
             </div>
             <PeriodoSelector
