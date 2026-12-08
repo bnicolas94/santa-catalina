@@ -17,6 +17,9 @@ test('cuenta reservas pendientes, paquetes y planchas por sabor sin depender del
     assert.deepEqual(r.resumen, { pedidos: 1, paquetes: 2, planchas: 9, estandar: 1, personalizados: 1,
         premiumPlanchas: 1, comunesPlanchas: 2, sinDesglose: 0, incidencias: 0 })
     assert.deepEqual(r.porPaquete.map(x => [x.nombre, x.paquetes]), [['48 Jamón y Queso', 1], ['Elegidos x24', 1]])
+    assert.deepEqual(r.porDiaPaquete.map(x => [x.fecha, x.nombre, x.paquetes, x.planchas]), [
+        ['2026-12-24', '48 Jamón y Queso', 1, 6], ['2026-12-24', 'Elegidos x24', 1, 3],
+    ])
     assert.deepEqual(r.porSabor.map(x => [x.nombre, x.planchas]), [['Tomate', 2], ['Salame', 1]])
     assert.deepEqual(r.porDiaSabor.map(x => [x.fecha, x.nombre, x.planchas]), [['2026-12-24', 'Tomate', 2], ['2026-12-24', 'Salame', 1]])
     const conPremium = calcularReporteReservasFiestas([pedido('1')], { ...filtros, tipo: 'premium' })
@@ -99,5 +102,17 @@ test('el mismo sabor en días distintos figura en dos filas y suma pedidos del m
     ], filtros)
     assert.deepEqual(r.porDiaSabor.filter(x => x.codigo === 'salame').map(x => [x.fecha, x.planchas]), [
         ['2026-12-24', 2], ['2026-12-31', 1],
+    ])
+})
+
+test('una presentación estándar agrupa el total y conserva el detalle diario', () => {
+    const r = calcularReporteReservasFiestas([
+        pedido('1', { producto: '1x 48 Jamón y Queso', cantidad: '48' }),
+        pedido('2', { producto: '2x 48 Jamón y Queso', cantidad: '96' }),
+        pedido('3', { fechaEntregaDia: '2026-12-31', producto: '1x 48 Jamón y Queso', cantidad: '48' }),
+    ], filtros)
+    assert.deepEqual([r.porPaquete[0].paquetes, r.porPaquete[0].planchas], [4, 24])
+    assert.deepEqual(r.porDiaPaquete.map(x => [x.fecha, x.paquetes, x.planchas]), [
+        ['2026-12-24', 3, 18], ['2026-12-31', 1, 6],
     ])
 })

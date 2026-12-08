@@ -86,6 +86,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
         (!filtros.estado || normalizarTexto(x.estado) === normalizarTexto(filtros.estado)))
     const porDia = new Map<string, { fecha: string; pedidos: number; paquetes: number; planchas: number; estandar: number; personalizados: number; premium: number; comunes: number; sinDesglose: number }>()
     const porPaquete = new Map<string, { nombre: string; paquetes: number; planchas: number }>()
+    const porDiaPaquete = new Map<string, { fecha: string; nombre: string; paquetes: number; planchas: number }>()
     const porSabor = new Map<string, { codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
     const porDiaSabor = new Map<string, { fecha: string; codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number }>()
     const incidencias: Array<{ id: string; fecha: string; motivo: string }> = []
@@ -124,6 +125,11 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
             actual.paquetes += linea.paquetes
             actual.planchas += linea.sandwiches / 8
             porPaquete.set(nombre, actual)
+            const claveDiaPaquete = `${fecha}:${nombre}`
+            const diarioPaquete = porDiaPaquete.get(claveDiaPaquete) ?? { fecha, nombre, paquetes: 0, planchas: 0 }
+            diarioPaquete.paquetes += linea.paquetes
+            diarioPaquete.planchas += linea.sandwiches / 8
+            porDiaPaquete.set(claveDiaPaquete, diarioPaquete)
             paquetes += linea.paquetes
             planchas += linea.sandwiches / 8
             dia.paquetes += linea.paquetes
@@ -160,6 +166,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
     return { filtros, opciones, resumen: { pedidos: pedidos.size, paquetes, planchas, estandar, personalizados, premiumPlanchas, comunesPlanchas, sinDesglose, incidencias: incidencias.length },
         porDia: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)),
         porPaquete: [...porPaquete.values()].sort((a, b) => b.paquetes - a.paquetes || a.nombre.localeCompare(b.nombre)),
+        porDiaPaquete: [...porDiaPaquete.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre)),
         porSabor: [...porSabor.values()].sort((a, b) => b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)),
         porDiaSabor: [...porDiaSabor.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || b.planchas - a.planchas || a.nombre.localeCompare(b.nombre)), incidencias }
 }
