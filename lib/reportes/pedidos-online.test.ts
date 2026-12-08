@@ -88,6 +88,26 @@ test('el reporte conjunto suma las dos hojas y separa IDs iguales por origen', (
     assert.equal(soloLocal.resumen.ingresoEsperado, 1500)
 })
 
+test('el método de pago filtra ambas hojas, los totales, la comparación y el desglose', () => {
+    const local = 'ID,Fecha/Hora,Precio,Pago,Ubicación,Estado,Modalidad,Producto,Fecha Entrega\n' +
+        'a,13/11/2026 10:00,1500,Transferencia,Centro,Entregado,Retiro,Mixto,13/11/2026\n' +
+        'b,12/11/2026 10:00,500,Transferencia,Centro,Entregado,Retiro,Mixto,12/11/2026'
+    const online = [cabecera, fila('c', '13/11/2026 11:00', 'Delivery', 'Entregado', '2500')].join('\n')
+    const fuentes = [{ origen: 'Pedidos_comunes', csv: local }, { origen: 'Pedidos_online', csv: online }]
+    const filtros = { desde: '2026-11-13', hasta: '2026-11-13', fechaComparacion: '2026-11-13', fechaReferencia: '2026-11-12' }
+    const ambos = calcularReportePedidosFuentes(fuentes, filtros)
+    assert.deepEqual(ambos.opciones.pagos, ['Efectivo', 'Transferencia'])
+    assert.deepEqual(ambos.porPago.map(x => [x.nombre, x.pedidos, x.importeEsperado]), [
+        ['Transferencia', 1, 1500], ['Efectivo', 1, 2500],
+    ])
+    const transferencia = calcularReportePedidosFuentes(fuentes, { ...filtros, pago: 'transferencia' })
+    assert.equal(transferencia.resumen.ingresoEsperado, 1500)
+    assert.equal(transferencia.comparacionFechas.actual.ingresoEsperado, 1500)
+    assert.equal(transferencia.comparacionFechas.referencia.ingresoEsperado, 500)
+    assert.equal(transferencia.totalFilas, 1)
+    assert.deepEqual(transferencia.porPago.map(x => x.nombre), ['Transferencia'])
+})
+
 test('el detalle muestra diez pedidos por página sin recortar los totales', () => {
     const csv = [cabecera, ...Array.from({ length: 11 }, (_, i) =>
         fila(String(i + 1), `13/11/2026 ${String(i + 8).padStart(2, '0')}:00`, 'Delivery', 'Entregado', '100'))].join('\n')

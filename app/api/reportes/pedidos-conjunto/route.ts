@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const filtros = {
         desde: params.get('desde') ?? '', hasta: params.get('hasta') ?? '', fechaComparacion: params.get('fechaComparacion') ?? '', fechaReferencia: params.get('fechaReferencia') ?? undefined, origen: params.get('origen') ?? '',
         modalidad: params.get('modalidad') ?? '', ubicacion: params.get('ubicacion') ?? '',
-        estado: params.get('estado') ?? '', buscar: params.get('buscar') ?? '',
+        estado: params.get('estado') ?? '', pago: params.get('pago') ?? '', buscar: params.get('buscar') ?? '',
         pagina: Number(params.get('pagina') ?? 1),
     }
     const exportar = params.get('formato') === 'csv'

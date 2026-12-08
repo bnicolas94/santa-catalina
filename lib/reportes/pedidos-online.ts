@@ -3,7 +3,7 @@ import { normalizarTexto, parsearCsvSheetCaja, rangoDiaArgentinaSheet } from '@/
 import { interpretarSaboresElegidos, saboresSheetOnline } from '@/lib/pedidos-online-excel'
 
 export type FiltrosPedidosOnline = {
-    desde: string; hasta: string; fechaComparacion?: string; fechaReferencia?: string; origen?: string; modalidad?: string; ubicacion?: string; ubicaciones?: string[]; estado?: string; buscar?: string; pagina?: number; todos?: boolean; auditar?: boolean;
+    desde: string; hasta: string; fechaComparacion?: string; fechaReferencia?: string; origen?: string; modalidad?: string; ubicacion?: string; ubicaciones?: string[]; estado?: string; pago?: string; buscar?: string; pagina?: number; todos?: boolean; auditar?: boolean;
     excluirCerradosUbicaciones?: string[]
 }
 
@@ -139,7 +139,7 @@ function detallesOpcionales(csv: string) {
 export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedidosOnline) {
     const { dias } = validarFiltrosPedidosOnline(f)
     const grupos = new Map<string, { origen: string; filas: ReturnType<typeof parsearCsvSheetCaja>; detalle: ReturnType<typeof detallesOpcionales> extends Map<string, infer T> ? T | undefined : never }>()
-    const modalidades = new Set<string>(), ubicaciones = new Set<string>(), estados = new Set<string>()
+    const modalidades = new Set<string>(), ubicaciones = new Set<string>(), estados = new Set<string>(), pagos = new Set<string>()
     for (const fuente of fuentes) {
         const financieras = parsearCsvSheetCaja(fuente.csv)
         const detalles = detallesOpcionales(fuente.csv)
@@ -147,6 +147,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         for (const fila of financieras) {
             if (fila.ubicacion) ubicaciones.add(fila.ubicacion)
             if (fila.estado) estados.add(fila.estado)
+            pagos.add(fila.pago || 'Sin medio')
             const clave = JSON.stringify([fuente.origen, fila.externalId])
             const anterior = grupos.get(clave)
             grupos.set(clave, { origen: fuente.origen, filas: [...(anterior?.filas ?? []), fila], detalle: detalles.get(fila.externalId) })
@@ -154,7 +155,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
     }
     const opciones = {
         origenes: fuentes.map(x => x.origen), modalidades: [...modalidades].sort(),
-        ubicaciones: [...ubicaciones].sort(), estados: [...estados].sort(),
+        ubicaciones: [...ubicaciones].sort(), estados: [...estados].sort(), pagos: [...pagos].sort(),
     }
     const registros = [] as Array<{
         origen: string; id: string; fecha: string; fechaEntrega: string; fechaEntregaDia: string; nombre: string; apellido: string; telefono: string;
@@ -221,6 +222,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         if (f.ubicacion && fila.ubicacionClave !== normalizarTexto(f.ubicacion)) continue
         if (f.ubicaciones && !f.ubicaciones.includes(fila.ubicacionClave)) continue
         if (f.estado && fila.estadoClave !== normalizarTexto(f.estado)) continue
+        if (f.pago && normalizarTexto(fila.pago || 'Sin medio') !== normalizarTexto(f.pago)) continue
         if (buscar && !normalizarTexto([id, detalle?.nombre, detalle?.apellido, detalle?.telefono, detalle?.direccion, detalle?.producto].join(' ')).includes(buscar)) continue
         const fecha = fechaEntregaIso(detalle?.fechaEntrega ?? '')
         if (!fecha) {
