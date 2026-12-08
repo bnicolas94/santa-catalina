@@ -20,6 +20,12 @@ type PermissionKey =
     | 'permisoDiarioErrores'
     | 'permisoAtencion'
     | 'permisoAtencionAdmin'
+    | 'permisoVozVer'
+    | 'permisoVozCasos'
+    | 'permisoVozOportunidades'
+    | 'permisoVozEstadisticas'
+    | 'permisoVozInvitaciones'
+    | 'permisoVozConfiguracion'
 
 interface Role {
     id: string
@@ -42,6 +48,12 @@ interface Role {
     permisoDiarioErrores: boolean
     permisoAtencion: boolean
     permisoAtencionAdmin: boolean
+    permisoVozVer: boolean
+    permisoVozCasos: boolean
+    permisoVozOportunidades: boolean
+    permisoVozEstadisticas: boolean
+    permisoVozInvitaciones: boolean
+    permisoVozConfiguracion: boolean
     limitarCajas: boolean
     cajasPermitidas: RoleCashbox[]
     jornal: number
@@ -88,6 +100,12 @@ const PERMISSIONS: Array<{ id: PermissionKey; title: string; description: string
     { id: 'permisoDiarioErrores', title: 'Diario de errores', description: 'Registrar, consultar y reportar errores diarios.', icon: '▤' },
     { id: 'permisoAtencion', title: 'Atención', description: 'Bandeja, conversaciones y respuesta a clientes.', icon: '@' },
     { id: 'permisoAtencionAdmin', title: 'Supervisión de atención', description: 'Configuración, reasignaciones y métricas del equipo.', icon: '★' },
+    { id: 'permisoVozVer', title: 'Voz: reseñas', description: 'Consultar las respuestas de clientes.', icon: '★' },
+    { id: 'permisoVozCasos', title: 'Voz: casos', description: 'Gestionar contactos y soluciones.', icon: '★' },
+    { id: 'permisoVozOportunidades', title: 'Voz: mejoras', description: 'Gestionar acciones de mejora.', icon: '★' },
+    { id: 'permisoVozEstadisticas', title: 'Voz: estadísticas', description: 'Consultar indicadores agregados.', icon: '★' },
+    { id: 'permisoVozInvitaciones', title: 'Voz: invitaciones', description: 'Gestionar enlaces para clientes.', icon: '★' },
+    { id: 'permisoVozConfiguracion', title: 'Voz: configuración', description: 'Administrar formularios y reglas.', icon: '★' },
 ]
 
 const EMPTY_ROLE: Partial<Role> = {
@@ -110,6 +128,12 @@ const EMPTY_ROLE: Partial<Role> = {
     permisoDiarioErrores: false,
     permisoAtencion: false,
     permisoAtencionAdmin: false,
+    permisoVozVer: false,
+    permisoVozCasos: false,
+    permisoVozOportunidades: false,
+    permisoVozEstadisticas: false,
+    permisoVozInvitaciones: false,
+    permisoVozConfiguracion: false,
     limitarCajas: false,
     cajasPermitidas: [],
     jornal: 0,

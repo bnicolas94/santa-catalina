@@ -450,6 +450,10 @@ model Ubicacion {
   cajas                 SaldoCaja[]
   integracionesSheet    IntegracionSheetSucursal[]
   movimientosSheetStock MovimientoSheetStock[]
+  pedidosVoz            VozPedidoExterno[]
+  opinionesVoz          VozOpinion[]
+  enlacesVoz            VozEnlaceGeneral[]
+  oportunidadesVoz      VozOportunidad[]
 
   @@map("ubicaciones")
 }
@@ -1487,6 +1491,12 @@ model RolEmpleado {
   permisoReportes           Boolean             @default(false) @map("permiso_reportes")
   permisoAtencion           Boolean             @default(false) @map("permiso_atencion")
   permisoAtencionAdmin      Boolean             @default(false) @map("permiso_atencion_admin")
+  permisoVozVer             Boolean             @default(false) @map("permiso_voz_ver")
+  permisoVozCasos           Boolean             @default(false) @map("permiso_voz_casos")
+  permisoVozOportunidades   Boolean             @default(false) @map("permiso_voz_oportunidades")
+  permisoVozEstadisticas    Boolean             @default(false) @map("permiso_voz_estadisticas")
+  permisoVozInvitaciones    Boolean             @default(false) @map("permiso_voz_invitaciones")
+  permisoVozConfiguracion   Boolean             @default(false) @map("permiso_voz_configuracion")
   limitarCajas              Boolean             @default(false) @map("limitar_cajas")
   jornal                    Float               @default(0)
   valorHoraExtra            Float               @default(0) @map("valor_hora_extra")
@@ -2050,8 +2060,333 @@ model RegistroError {
   creadoPorNombre String
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+  opinionVoz      VozOpinion?
 
   @@index([fecha, createdAt])
   @@index([areaId, fecha])
   @@map("registros_error")
+}
+
+enum VozTipoOpinion {
+  LIBRE
+  VINCULADA
+}
+
+enum VozEstadoCaso {
+  NUEVA
+  REVISADA
+  PENDIENTE_CONTACTO
+  EN_GESTION
+  RESUELTA
+  CERRADA_SIN_INTERVENCION
+}
+
+enum VozEstadoOportunidad {
+  DETECTADA
+  EN_ANALISIS
+  ACCION_PLANIFICADA
+  EN_EJECUCION
+  EN_SEGUIMIENTO
+  CERRADA
+}
+
+enum VozPrioridad {
+  BAJA
+  MEDIA
+  ALTA
+  CRITICA
+}
+
+model VozFormularioVersion {
+  id          String              @id @default(uuid())
+  numero      Int                 @unique
+  publicadaAt DateTime?           @map("publicada_at")
+  creadaPorId String?             @map("creada_por_id")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  preguntas   VozPregunta[]
+  categorias  VozCategoria[]
+  opiniones   VozOpinion[]
+  invitaciones VozInvitacion[]
+
+  @@map("voz_formulario_versiones")
+}
+
+model VozPregunta {
+  id                String               @id @default(uuid())
+  formularioId      String               @map("formulario_id")
+  codigo            String               @db.VarChar(80)
+  texto             String               @db.VarChar(500)
+  tipo              String               @db.VarChar(40)
+  orden             Int
+  obligatoria       Boolean              @default(false)
+  activa            Boolean              @default(true)
+  opciones          Json?
+  condiciones       Json?
+  formulario        VozFormularioVersion @relation(fields: [formularioId], references: [id], onDelete: Restrict)
+  respuestas        VozRespuestaPregunta[]
+
+  @@unique([formularioId, codigo])
+  @@unique([formularioId, orden])
+  @@map("voz_preguntas")
+}
+
+model VozCategoria {
+  id               String               @id @default(uuid())
+  formularioId     String               @map("formulario_id")
+  codigo           String               @db.VarChar(80)
+  nombre           String               @db.VarChar(150)
+  padreId          String?              @map("padre_id")
+  orden            Int
+  activa           Boolean              @default(true)
+  formulario       VozFormularioVersion @relation(fields: [formularioId], references: [id], onDelete: Restrict)
+  padre            VozCategoria?        @relation("VozCategoriaArbol", fields: [padreId, formularioId], references: [id, formularioId], onDelete: Restrict)
+  hijas            VozCategoria[]       @relation("VozCategoriaArbol")
+  opiniones        VozOpinionCategoria[]
+  oportunidades    VozOportunidad[]
+
+  @@unique([formularioId, codigo])
+  @@unique([id, formularioId])
+  @@index([padreId])
+  @@map("voz_categorias")
+}
+
+model VozPedidoExterno {
+  id               String          @id @default(uuid())
+  spreadsheetId    String          @map("spreadsheet_id")
+  hoja             String          @db.VarChar(80)
+  externalId       String          @map("external_id")
+  filaOrigen       Int?            @map("fila_origen")
+  fechaCompra      String?         @map("fecha_compra") @db.VarChar(10)
+  fechaEntrega     String?         @map("fecha_entrega") @db.VarChar(10)
+  ubicacionId      String?         @map("ubicacion_id")
+  ubicacionTexto   String?         @map("ubicacion_texto")
+  modalidad        String?
+  canal            String?
+  productos        Json?
+  estadoFuente     String?         @map("estado_fuente")
+  nombreCliente    String?         @map("nombre_cliente") @db.VarChar(150)
+  telefonoCliente  String?         @map("telefono_cliente") @db.VarChar(50)
+  huellaFuente     String?         @map("huella_fuente")
+  fotografiadoAt   DateTime        @default(now()) @map("fotografiado_at")
+  ubicacion        Ubicacion?      @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
+  invitaciones     VozInvitacion[]
+  opinion          VozOpinion?
+
+  @@unique([spreadsheetId, hoja, externalId])
+  @@index([fechaEntrega, ubicacionId])
+  @@map("voz_pedidos_externos")
+}
+
+model VozInvitacion {
+  id               String           @id @default(uuid())
+  pedidoExternoId  String           @map("pedido_externo_id")
+  formularioId     String           @map("formulario_id")
+  tokenHash        String           @unique @map("token_hash") @db.VarChar(64)
+  venceAt          DateTime         @map("vence_at")
+  enviadaAt        DateTime?        @map("enviada_at")
+  respondidaAt     DateTime?        @map("respondida_at")
+  revocadaAt       DateTime?        @map("revocada_at")
+  creadaPorId      String           @map("creada_por_id")
+  enviadaPorId     String?          @map("enviada_por_id")
+  revocadaPorId    String?          @map("revocada_por_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  pedidoExterno    VozPedidoExterno @relation(fields: [pedidoExternoId], references: [id], onDelete: Restrict)
+  formulario       VozFormularioVersion @relation(fields: [formularioId], references: [id], onDelete: Restrict)
+  opinion          VozOpinion?
+
+  @@index([pedidoExternoId, createdAt])
+  @@index([venceAt, respondidaAt, revocadaAt])
+  @@map("voz_invitaciones")
+}
+
+model VozEnlaceGeneral {
+  id          String    @id @default(uuid())
+  codigo      String    @unique @db.VarChar(64)
+  ubicacionId String?   @map("ubicacion_id")
+  activo      Boolean   @default(true)
+  venceAt     DateTime? @map("vence_at")
+  creadoPorId String    @map("creado_por_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  ubicacion   Ubicacion? @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
+  opiniones   VozOpinion[]
+
+  @@index([ubicacionId, activo])
+  @@map("voz_enlaces_generales")
+}
+
+model VozOpinion {
+  id                  String                @id @default(uuid())
+  tipo                VozTipoOpinion
+  formularioId        String                @map("formulario_id")
+  invitacionId        String?               @unique @map("invitacion_id")
+  pedidoExternoId     String?               @unique @map("pedido_externo_id")
+  ubicacionId         String?               @map("ubicacion_id")
+  enlaceGeneralId     String?               @map("enlace_general_id")
+  calificacion        Int
+  recompra            String?               @db.VarChar(10)
+  comentario          String?               @db.VarChar(4000)
+  deseaContacto       Boolean               @default(false) @map("desea_contacto")
+  usarContactoPedido  Boolean               @default(false) @map("usar_contacto_pedido")
+  contactoNombre      String?               @map("contacto_nombre") @db.VarChar(150)
+  contactoTelefono    String?               @map("contacto_telefono") @db.VarChar(50)
+  prioridad           VozPrioridad          @default(BAJA)
+  riesgoAlimentario   Boolean               @default(false) @map("riesgo_alimentario")
+  revisadaAt          DateTime?             @map("revisada_at")
+  registroErrorId     String?               @unique @map("registro_error_id")
+  createdAt           DateTime              @default(now()) @map("created_at")
+  formulario          VozFormularioVersion @relation(fields: [formularioId], references: [id], onDelete: Restrict)
+  invitacion          VozInvitacion?        @relation(fields: [invitacionId], references: [id], onDelete: Restrict)
+  pedidoExterno       VozPedidoExterno?     @relation(fields: [pedidoExternoId], references: [id], onDelete: Restrict)
+  ubicacion           Ubicacion?           @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
+  enlaceGeneral       VozEnlaceGeneral?     @relation(fields: [enlaceGeneralId], references: [id], onDelete: Restrict)
+  registroError       RegistroError?       @relation(fields: [registroErrorId], references: [id], onDelete: Restrict)
+  respuestas          VozRespuestaPregunta[]
+  categorias          VozOpinionCategoria[]
+  caso                VozCaso?
+  oportunidades       VozOportunidadOpinion[]
+
+  @@index([createdAt, calificacion])
+  @@index([ubicacionId, createdAt])
+  @@index([enlaceGeneralId, createdAt])
+  @@index([prioridad, revisadaAt])
+  @@map("voz_opiniones")
+}
+
+model VozRespuestaPregunta {
+  id         String      @id @default(uuid())
+  opinionId  String      @map("opinion_id")
+  preguntaId String      @map("pregunta_id")
+  valor      Json
+  opinion    VozOpinion  @relation(fields: [opinionId], references: [id], onDelete: Restrict)
+  pregunta   VozPregunta @relation(fields: [preguntaId], references: [id], onDelete: Restrict)
+
+  @@unique([opinionId, preguntaId])
+  @@index([preguntaId])
+  @@map("voz_respuestas_pregunta")
+}
+
+model VozOpinionCategoria {
+  opinionId   String       @map("opinion_id")
+  categoriaId String       @map("categoria_id")
+  opinion     VozOpinion   @relation(fields: [opinionId], references: [id], onDelete: Restrict)
+  categoria   VozCategoria @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+
+  @@id([opinionId, categoriaId])
+  @@index([categoriaId])
+  @@map("voz_opinion_categorias")
+}
+
+model VozCaso {
+  id                 String         @id @default(uuid())
+  opinionId          String         @unique @map("opinion_id")
+  estado             VozEstadoCaso  @default(NUEVA)
+  prioridad          VozPrioridad   @default(BAJA)
+  responsableId      String?        @map("responsable_id")
+  observacionInterna String?        @map("observacion_interna") @db.VarChar(4000)
+  contactoAt         DateTime?      @map("contacto_at")
+  solucion           String?        @db.VarChar(4000)
+  compensacionTipo   String?        @map("compensacion_tipo") @db.VarChar(40)
+  compensacionDetalle String?       @map("compensacion_detalle") @db.VarChar(1000)
+  resueltaAt         DateTime?      @map("resuelta_at")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+  opinion            VozOpinion     @relation(fields: [opinionId], references: [id], onDelete: Restrict)
+  eventos            VozEventoCaso[]
+
+  @@index([estado, prioridad, createdAt])
+  @@index([responsableId, estado])
+  @@map("voz_casos")
+}
+
+model VozEventoCaso {
+  id          String   @id @default(uuid())
+  casoId      String   @map("caso_id")
+  accion      String   @db.VarChar(60)
+  estadoAntes VozEstadoCaso? @map("estado_antes")
+  estadoDespues VozEstadoCaso? @map("estado_despues")
+  detalle     Json?
+  actorId     String   @map("actor_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  caso        VozCaso  @relation(fields: [casoId], references: [id], onDelete: Restrict)
+
+  @@index([casoId, createdAt])
+  @@map("voz_eventos_caso")
+}
+
+model VozOportunidad {
+  id                    String                 @id @default(uuid())
+  titulo                String                 @db.VarChar(200)
+  descripcion           String?                @db.VarChar(4000)
+  categoriaId           String?                @map("categoria_id")
+  ubicacionId           String?                @map("ubicacion_id")
+  modalidad             String?                @db.VarChar(80)
+  productoClave         String?                @map("producto_clave") @db.VarChar(150)
+  claveProblema         String?                @map("clave_problema") @db.VarChar(500)
+  claveActiva           String?                @unique @map("clave_activa") @db.VarChar(500)
+  casosDetectados       Int                    @default(0) @map("casos_detectados")
+  areaResponsable       String?                @map("area_responsable") @db.VarChar(150)
+  responsableId         String?                @map("responsable_id")
+  prioridad             VozPrioridad           @default(MEDIA)
+  estado                VozEstadoOportunidad   @default(DETECTADA)
+  causaRaiz             String?                @map("causa_raiz") @db.VarChar(4000)
+  accionCorrectiva      String?                @map("accion_correctiva") @db.VarChar(4000)
+  accionPreventiva      String?                @map("accion_preventiva") @db.VarChar(4000)
+  fechaLimite           String?                @map("fecha_limite") @db.VarChar(10)
+  fechaSeguimiento      String?                @map("fecha_seguimiento") @db.VarChar(10)
+  resultado             String?                @db.VarChar(4000)
+  efectividadVerificada Boolean                @default(false) @map("efectividad_verificada")
+  creadaPorId           String                 @map("creada_por_id")
+  createdAt             DateTime               @default(now()) @map("created_at")
+  updatedAt             DateTime               @updatedAt @map("updated_at")
+  categoria             VozCategoria?          @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  ubicacion             Ubicacion?             @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
+  opiniones             VozOportunidadOpinion[]
+
+  @@index([estado, prioridad, createdAt])
+  @@index([categoriaId, ubicacionId, modalidad])
+  @@map("voz_oportunidades")
+}
+
+model VozOportunidadOpinion {
+  oportunidadId String         @map("oportunidad_id")
+  opinionId     String         @map("opinion_id")
+  oportunidad  VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
+  opinion      VozOpinion     @relation(fields: [opinionId], references: [id], onDelete: Restrict)
+
+  @@id([oportunidadId, opinionId])
+  @@index([opinionId])
+  @@map("voz_oportunidad_opiniones")
+}
+
+model VozConfiguracion {
+  clave             String   @id @db.VarChar(80)
+  valor             Json
+  version           Int      @default(1)
+  actualizadoPorId  String?  @map("actualizado_por_id")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("voz_configuracion")
+}
+
+model VozAuditoria {
+  id        String   @id @default(uuid())
+  entidad   String   @db.VarChar(80)
+  entidadId String   @map("entidad_id")
+  accion    String   @db.VarChar(80)
+  actorId   String   @map("actor_id")
+  detalle   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([entidad, entidadId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("voz_auditoria")
+}
+
+model VozLimitePublico {
+  claveHash String   @map("clave_hash") @db.VarChar(64)
+  ventanaAt DateTime @map("ventana_at")
+  intentos  Int      @default(0)
+
+  @@id([claveHash, ventanaAt])
+  @@map("voz_limites_publicos")
 }

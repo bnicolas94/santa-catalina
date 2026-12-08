@@ -27,6 +27,12 @@ test('construye todos los permisos dinámicos desde el tipo de empleado', () => 
         permisoDiarioErrores: false,
         permisoAtencion: true,
         permisoAtencionAdmin: false,
+        permisoVozVer: false,
+        permisoVozCasos: false,
+        permisoVozOportunidades: false,
+        permisoVozEstadisticas: false,
+        permisoVozInvitaciones: false,
+        permisoVozConfiguracion: false,
     })
 })
 
@@ -55,5 +61,11 @@ test('el acceso operativo del local agrega Caja sin perder permisos del tipo', (
         permisoDiarioErrores: false,
         permisoAtencion: false,
         permisoAtencionAdmin: false,
+        permisoVozVer: false,
+        permisoVozCasos: false,
+        permisoVozOportunidades: false,
+        permisoVozEstadisticas: false,
+        permisoVozInvitaciones: false,
+        permisoVozConfiguracion: false,
     })
 })

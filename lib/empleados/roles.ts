@@ -22,6 +22,12 @@ export interface RolEmpleadoInput {
     permisoDiarioErrores?: unknown
     permisoAtencion?: unknown
     permisoAtencionAdmin?: unknown
+    permisoVozVer?: unknown
+    permisoVozCasos?: unknown
+    permisoVozOportunidades?: unknown
+    permisoVozEstadisticas?: unknown
+    permisoVozInvitaciones?: unknown
+    permisoVozConfiguracion?: unknown
     limitarCajas?: unknown
     cajasPermitidas?: unknown
     jornal?: unknown
@@ -93,6 +99,12 @@ export function normalizarRolEmpleado(input: RolEmpleadoInput) {
         permisoDiarioErrores: input.permisoDiarioErrores === true,
         permisoAtencion: input.permisoAtencion === true,
         permisoAtencionAdmin: input.permisoAtencionAdmin === true,
+        permisoVozVer: input.permisoVozVer === true,
+        permisoVozCasos: input.permisoVozCasos === true,
+        permisoVozOportunidades: input.permisoVozOportunidades === true,
+        permisoVozEstadisticas: input.permisoVozEstadisticas === true,
+        permisoVozInvitaciones: input.permisoVozInvitaciones === true,
+        permisoVozConfiguracion: input.permisoVozConfiguracion === true,
         limitarCajas: input.limitarCajas === true,
         jornal: montoNoNegativo(input.jornal, 'El monto base'),
         valorHoraExtra: montoNoNegativo(input.valorHoraExtra, 'El valor de hora extra'),

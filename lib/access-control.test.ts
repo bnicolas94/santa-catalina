@@ -2,6 +2,25 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canAccessPath, getAccessRule } from './access-control'
 
+test('Voz del cliente restringe cada área y API a su permiso específico', () => {
+    const casos = [
+        ['/voz-cliente/resenas', '/api/voz-cliente/opiniones', 'permisoVozVer'],
+        ['/voz-cliente/casos', '/api/voz-cliente/casos', 'permisoVozCasos'],
+        ['/voz-cliente/oportunidades', '/api/voz-cliente/oportunidades', 'permisoVozOportunidades'],
+        ['/voz-cliente/resumen', '/api/voz-cliente/resumen', 'permisoVozEstadisticas'],
+        ['/voz-cliente/invitaciones', '/api/voz-cliente/invitaciones', 'permisoVozInvitaciones'],
+        ['/voz-cliente/configuracion', '/api/voz-cliente/configuracion', 'permisoVozConfiguracion'],
+    ] as const
+    for (const [pagina, api, permiso] of casos) {
+        for (const ruta of [pagina, api]) {
+            assert.equal(canAccessPath(ruta, { rol: 'ADMIN' }), true)
+            assert.equal(canAccessPath(ruta, { permisos: { [permiso]: true } }), true)
+            assert.equal(canAccessPath(ruta, { permisos: { permisoVozVer: permiso !== 'permisoVozVer' } }), false)
+            assert.equal(canAccessPath(ruta, {}), false)
+        }
+    }
+})
+
 test('el fichado personal no hereda el permiso de RR. HH.', () => {
     for (const path of ['/mi-fichado', '/api/mi-fichado']) {
         assert.equal(canAccessPath(path, { rol: 'OPERARIO', permisos: {} }), true)

@@ -28,6 +28,12 @@ export function permisosDesdeRol(rol: RolConPermisos): Record<PermissionKey, boo
         permisoDiarioErrores: rol.permisoDiarioErrores === true,
         permisoAtencion: rol.permisoAtencion === true,
         permisoAtencionAdmin: rol.permisoAtencionAdmin === true,
+        permisoVozVer: rol.permisoVozVer === true,
+        permisoVozCasos: rol.permisoVozCasos === true,
+        permisoVozOportunidades: rol.permisoVozOportunidades === true,
+        permisoVozEstadisticas: rol.permisoVozEstadisticas === true,
+        permisoVozInvitaciones: rol.permisoVozInvitaciones === true,
+        permisoVozConfiguracion: rol.permisoVozConfiguracion === true,
     }
 }
 

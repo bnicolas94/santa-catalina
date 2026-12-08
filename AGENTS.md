@@ -57,6 +57,7 @@ Alias TypeScript: `@/*` apunta a la raíz. El `tsconfig.json` raíz excluye `app
 | Acceso y permisos | `app/(auth)/login`, layouts, `components/layout` | `lib/auth.ts`, `middleware.ts`, `lib/access-control.ts`, `lib/auth/` | `Empleado`, `RolEmpleado`, `Ubicacion` |
 | Sedes | `app/(dashboard)/sedes` | `app/api/sedes`, `lib/sedes.ts` | `Ubicacion`; administración exclusiva de ADMIN, baja lógica y reactivación. No se cambia el tipo con registros asociados. |
 | Diario de errores | `app/(dashboard)/diario-errores` | `app/api/diario-errores`, `lib/diario-errores.ts`, `lib/diario-errores-api.ts` | `AreaError`, `RegistroError`; permiso propio `permisoDiarioErrores`, reportes CSV y áreas configurables. |
+| Voz del cliente | UI pública y panel pendientes | `app/api/voz-cliente`, `lib/voz-cliente`, `scripts/init_voz_cliente.ts` | modelos `Voz*` en Prisma; seis permisos propios; fotografía de pedidos externos sin FK a `Pedido`; `docs/modules/voz-cliente.md`. Etapa 1: fundamentos sin formulario público habilitado. |
 | Producción | `app/(dashboard)/produccion*`, `components/produccion` | `app/api/produccion`, `app/api/lotes`, `lib/produccion`, `lib/services/produccion-insumos.ts`, `planificacion.service.ts` | `Producto`, `Presentacion`, `FichaTecnica`, `Lote`, `RequerimientoProduccion`, `docs/modules/produccion.md` |
 | Stock e insumos | `insumos`, `conteos-insumos`, `productos` | APIs homónimas, `lib/insumos`, `lib/pedidos/stockPedido.ts` | `Insumo`, `InsumoProveedor`, `StockInsumo`, `MovimientoStock`, `StockProducto`, `MovimientoProducto`, `docs/modules/insumos.md` |
 | Reporte de stock de sucursales | `app/(dashboard)/stock-sucursales` | `app/api/stock-sucursales`, `lib/stock-sucursales.ts` | `ReporteStockSucursal`, `ReporteStockSucursalDetalle`, `EstadoReposicionSucursal`; `docs/modules/insumos.md` |
@@ -90,6 +91,8 @@ La navegación visible del ERP se define en `components/layout/Sidebar.tsx`. Ant
 - `/sedes` y `/api/sedes` administran fábricas y locales, exclusivamente para ADMIN. `/api/ubicaciones` conserva la consulta operativa de activas; sus escrituras requieren ADMIN y DELETE desactiva sin borrar relaciones. La desactivación conserva historial y asignaciones existentes; no cancela operaciones pendientes. El tipo no puede cambiar cuando existen registros asociados.
 
 ### Datos y migraciones
+
+- Voz del cliente conserva opiniones y fotografías de pedidos externos en PostgreSQL. El ID externo se identifica por spreadsheet, hoja e ID; no requiere un `Pedido` del ERP. Su migración `20261208120000_voz_cliente_fundamentos` se aplicó a la base configurada el 2026-12-08 después de verificar un respaldo completo; la inicialización idempotente cargó el formulario y catálogos. Los seis permisos nuevos comienzan en `false` para roles no ADMIN. Los formularios públicos quedan deshabilitados hasta la Etapa 2. Ver `docs/modules/voz-cliente.md`.
 
 - El diario `/diario-errores` y sus APIs requieren `permisoDiarioErrores` o ADMIN. Los usuarios habilitados consultan y reportan todo el diario; sólo el autor o ADMIN puede editar un registro, con control de versión. Sólo ADMIN configura áreas (nombre y estado); desactivarlas conserva el historial. Los registros guardan fecha local `YYYY-MM-DD`, responsable libre y autor de la carga. `nombreCliente` es texto opcional para incidentes de atención, visible en el historial, buscador y CSV; está disponible sin depender del nombre configurable del área. Omitirlo conserva el valor al editar desde clientes anteriores; enviarlo vacío lo borra. El check `solucionado` guarda explícitamente si se pudo resolver el incidente, independientemente del texto opcional de solución. Los históricos sin check quedan `null` (sin confirmar); nunca se infiere el resultado del texto. Clientes anteriores que omiten el campo conservan el estado al editar. El resumen agrega total, solucionados, no solucionados y sin confirmar en la base con los mismos filtros del listado, sin limitarse a la página visible. El CSV incluye el estado, respeta los filtros y neutraliza fórmulas; rechaza exportaciones de más de 10.000 registros para solicitar un rango menor.
 
@@ -216,6 +219,7 @@ npx prisma validate     # valida el schema principal
 npx prisma generate     # regenera el cliente principal
 npm run db:backup       # respaldo previo a operaciones de datos/migraciones
 npm run db:deploy       # aplica migraciones pendientes
+npx tsx scripts/init_voz_cliente.ts # inicializa Voz del cliente tras su migración; idempotente
 ```
 
 Para el CRM, desde la raíz:

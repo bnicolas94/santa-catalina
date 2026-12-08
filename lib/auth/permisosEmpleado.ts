@@ -33,6 +33,12 @@ export const PERMISOS_MODULO: ReadonlyArray<{
     { clave: 'permisoCostos', nombre: 'Costos', descripcion: 'Costeo y rentabilidad.' },
     { clave: 'permisoReportes', nombre: 'Reportes', descripcion: 'Indicadores y reportes generales de gestión.' },
     { clave: 'permisoDiarioErrores', nombre: 'Diario de errores', descripcion: 'Registro y seguimiento de errores diarios.' },
+    { clave: 'permisoVozVer', nombre: 'Voz del cliente: reseñas', descripcion: 'Consulta de opiniones y sus detalles.' },
+    { clave: 'permisoVozCasos', nombre: 'Voz del cliente: casos', descripcion: 'Gestión de casos y contacto con clientes.' },
+    { clave: 'permisoVozOportunidades', nombre: 'Voz del cliente: mejoras', descripcion: 'Gestión de oportunidades y acciones correctivas.' },
+    { clave: 'permisoVozEstadisticas', nombre: 'Voz del cliente: estadísticas', descripcion: 'Indicadores y tendencias agregadas.' },
+    { clave: 'permisoVozInvitaciones', nombre: 'Voz del cliente: invitaciones', descripcion: 'Consulta de pedidos y gestión de enlaces.' },
+    { clave: 'permisoVozConfiguracion', nombre: 'Voz del cliente: configuración', descripcion: 'Formularios y reglas del módulo.' },
     { clave: 'permisoAtencion', nombre: 'Atención', descripcion: 'Bandeja, conversaciones y respuesta a clientes.' },
     { clave: 'permisoAtencionAdmin', nombre: 'Supervisión de atención', descripcion: 'Configuración, reasignaciones y métricas del equipo.' },
 ]

@@ -21,6 +21,12 @@ export type PermissionKey =
     | 'permisoDiarioErrores'
     | 'permisoAtencion'
     | 'permisoAtencionAdmin'
+    | 'permisoVozVer'
+    | 'permisoVozCasos'
+    | 'permisoVozOportunidades'
+    | 'permisoVozEstadisticas'
+    | 'permisoVozInvitaciones'
+    | 'permisoVozConfiguracion'
 
 export type AccessToken = {
     rol?: string | null
@@ -54,6 +60,21 @@ const accessRules: AccessRule[] = [
     { path: '/api/postulaciones', permissions: ['permisoPersonalSeleccion'], legacyRoles: ['ADMIN'] },
     { path: '/diario-errores', permissions: ['permisoDiarioErrores'], legacyRoles: ['ADMIN'] },
     { path: '/api/diario-errores', permissions: ['permisoDiarioErrores'], legacyRoles: ['ADMIN'] },
+    { path: '/voz-cliente/configuracion', permissions: ['permisoVozConfiguracion'], legacyRoles: ['ADMIN'] },
+    { path: '/voz-cliente/invitaciones', permissions: ['permisoVozInvitaciones'], legacyRoles: ['ADMIN'] },
+    { path: '/voz-cliente/oportunidades', permissions: ['permisoVozOportunidades'], legacyRoles: ['ADMIN'] },
+    { path: '/voz-cliente/resumen', permissions: ['permisoVozEstadisticas'], legacyRoles: ['ADMIN'] },
+    { path: '/voz-cliente/casos', permissions: ['permisoVozCasos'], legacyRoles: ['ADMIN'] },
+    { path: '/voz-cliente/resenas', permissions: ['permisoVozVer'], legacyRoles: ['ADMIN'] },
+    { path: '/voz-cliente', permissions: ['permisoVozVer', 'permisoVozCasos', 'permisoVozOportunidades', 'permisoVozEstadisticas', 'permisoVozInvitaciones', 'permisoVozConfiguracion'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/configuracion', permissions: ['permisoVozConfiguracion'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/formularios', permissions: ['permisoVozConfiguracion'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/invitaciones', permissions: ['permisoVozInvitaciones'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/oportunidades', permissions: ['permisoVozOportunidades'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/resumen', permissions: ['permisoVozEstadisticas'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/casos', permissions: ['permisoVozCasos'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/opiniones', permissions: ['permisoVozVer'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente', permissions: ['permisoVozVer', 'permisoVozCasos', 'permisoVozOportunidades', 'permisoVozEstadisticas', 'permisoVozInvitaciones', 'permisoVozConfiguracion'], legacyRoles: ['ADMIN'] },
     { path: '/api/caja/google-sheets', legacyRoles: ['ADMIN'] },
     { path: '/api/pedidos-online-excel', legacyRoles: ['ADMIN'] },
     { path: '/pedidos-online-excel', legacyRoles: ['ADMIN'] },

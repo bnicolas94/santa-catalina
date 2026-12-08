@@ -30,6 +30,12 @@ interface EmployeeRole {
     permisoDiarioErrores: boolean
     permisoAtencion: boolean
     permisoAtencionAdmin: boolean
+    permisoVozVer: boolean
+    permisoVozCasos: boolean
+    permisoVozOportunidades: boolean
+    permisoVozEstadisticas: boolean
+    permisoVozInvitaciones: boolean
+    permisoVozConfiguracion: boolean
     jornal: number
     valorHoraExtra: number
     horasTrabajoDiarias: number

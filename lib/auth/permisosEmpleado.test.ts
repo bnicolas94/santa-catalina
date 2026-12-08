@@ -29,6 +29,12 @@ test('los permisos individuales permiten y deniegan sobre el rol', () => {
             permisoDiarioErrores: false,
             permisoAtencion: false,
             permisoAtencionAdmin: false,
+            permisoVozVer: false,
+            permisoVozCasos: false,
+            permisoVozOportunidades: false,
+            permisoVozEstadisticas: false,
+            permisoVozInvitaciones: false,
+            permisoVozConfiguracion: false,
         },
         [
             { clave: 'permisoStock', permitido: false },
