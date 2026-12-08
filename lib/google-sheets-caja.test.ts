@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { construirUrlDescargaSheet, elegirCajaSheet, evaluarFilaSheet, normalizarImporte, normalizarTexto, parsearCsvSheetCaja, parsearFechaArgentina, rangoDiaArgentinaSheet } from './google-sheets-caja'
+import { construirUrlDescargaSheet, elegirCajaSheet, evaluarFilaSheet, fechaMovimientoSheetCaja, normalizarImporte, normalizarTexto, parsearCsvSheetCaja, parsearFechaArgentina, parsearFechaEntregaArgentina, rangoDiaArgentinaSheet } from './google-sheets-caja'
 
 test('descarga el CSV compacto y evita respuestas cacheadas de Google', () => {
     assert.equal(
@@ -34,6 +34,23 @@ test('el filtro por fecha cubre el día civil completo de Argentina', () => {
     assert.equal(rango.gte.toISOString(), '2026-09-17T03:00:00.000Z')
     assert.equal(rango.lt.toISOString(), '2026-09-18T03:00:00.000Z')
     assert.throws(() => rangoDiaArgentinaSheet('2026-02-31'), /fecha válida/)
+})
+
+test('delivery registra el ingreso en Fecha Entrega y exige una fecha válida', () => {
+    const csv = 'ID,Fecha/Hora,Fecha Entrega,Precio,Pago,Modalidad,Ubicación,Estado\n' +
+        '1,04/12/2026 09:30,07/12/2026,28000,Efectivo,Delivery,Local 1,Entregado'
+    const [fila] = parsearCsvSheetCaja(csv)
+    assert.equal(fila.fecha?.toISOString(), '2026-12-04T12:30:00.000Z')
+    assert.equal(fechaMovimientoSheetCaja(fila)?.toISOString(), '2026-12-07T15:00:00.000Z')
+    assert.equal(evaluarFilaSheet({ fila, fechaInicio: new Date('2026-12-01T03:00:00Z') }).accion, 'REGISTRAR')
+    const sinEntrega = { ...fila, fechaEntrega: null }
+    assert.equal(evaluarFilaSheet({ fila: sinEntrega, fechaInicio: new Date('2026-12-01T03:00:00Z') }).accion, 'PENDIENTE')
+    assert.equal(parsearFechaEntregaArgentina('31/02/2026'), null)
+    assert.equal(parsearFechaEntregaArgentina('2026-12-07')?.toISOString(), '2026-12-07T15:00:00.000Z')
+    const existente = { estadoFuente: 'entregado', huellaFinanciera: fila.huellaFinanciera, movimientoCajaId: 'mov-1', estadoProcesamiento: 'REGISTRADO', modalidad: 'Delivery', movimientoCaja: { fecha: fila.fecha! } }
+    assert.equal(evaluarFilaSheet({ fila, fechaInicio: new Date(0), existente }).accion, 'REVISION')
+    assert.equal(evaluarFilaSheet({ fila, fechaInicio: new Date(0), existente: { ...existente, movimientoCaja: { fecha: new Date('2026-12-07T11:00:00Z') } } }).accion, 'NINGUNA')
+    assert.equal(evaluarFilaSheet({ fila: { ...fila, fechaEntrega: parsearFechaEntregaArgentina('08/12/2026') }, fechaInicio: new Date(0), existente: { ...existente, movimientoCaja: { fecha: fila.fechaEntrega! } } }).accion, 'REVISION')
 })
 
 test('sólo registra pedidos entregados desde la activación', () => {

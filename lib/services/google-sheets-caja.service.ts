@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { construirUrlDescargaSheet, elegirCajaSheet, evaluarFilaSheet, normalizarTexto, parsearCsvSheetCaja, rangoDiaArgentinaSheet, type FilaSheetCaja } from '@/lib/google-sheets-caja'
+import { construirUrlDescargaSheet, diaArgentinaSheet, elegirCajaSheet, evaluarFilaSheet, fechaMovimientoSheetCaja, normalizarTexto, parsearCsvSheetCaja, rangoDiaArgentinaSheet, type FilaSheetCaja } from '@/lib/google-sheets-caja'
 import { CajaService } from '@/lib/services/caja.service'
 
 const CONFIG_KEY = 'google-sheets:caja:config:v1'
@@ -121,7 +121,7 @@ export async function descargarHoja(spreadsheetId: string, gid: string) {
 function datosRegistro(config: ConfiguracionSheetCaja, hoja: string, fila: FilaSheetCaja, estadoProcesamiento: string, detalle: string | null) {
     return {
         spreadsheetId: config.spreadsheetId, hoja, externalId: fila.externalId, fila: fila.fila,
-        fechaExterna: fila.fecha, precio: Number.isFinite(fila.precio) ? fila.precio : 0, pago: fila.pago, modalidad: fila.modalidad,
+        fechaExterna: fechaMovimientoSheetCaja(fila), precio: Number.isFinite(fila.precio) ? fila.precio : 0, pago: fila.pago, modalidad: fila.modalidad,
         ubicacion: fila.ubicacion, estadoFuente: fila.estadoClave, huellaFinanciera: fila.huellaFinanciera,
         estadoProcesamiento, detalle,
     }
@@ -134,7 +134,7 @@ async function registrarFila(config: ConfiguracionSheetCaja, hoja: string, fila:
     const clave = { spreadsheetId_hoja_externalId: { spreadsheetId: config.spreadsheetId, hoja, externalId: fila.externalId } }
     return prisma.$transaction(async tx => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sheet-caja:${config.spreadsheetId}:${hoja}:${fila.externalId}`}))`
-        const existente = await tx.movimientoSheetCaja.findUnique({ where: clave })
+        const existente = await tx.movimientoSheetCaja.findUnique({ where: clave, include: { movimientoCaja: { select: { fecha: true } } } })
         const evaluacion = evaluarFilaSheet({ fila, fechaInicio: new Date(config.fechaInicio!), existente })
         if (evaluacion.accion === 'NINGUNA') return 'NINGUNA'
         if (evaluacion.accion === 'REVISION') {
@@ -156,7 +156,7 @@ async function registrarFila(config: ConfiguracionSheetCaja, hoja: string, fila:
             tipo: 'ingreso', concepto: 'Venta externa entregada', monto: fila.precio,
             medioPago: fila.pagoClave, cajaOrigen: caja.tipo,
             descripcion: `Google Sheets · ${hoja} · Pedido #${fila.externalId} · ${fila.ubicacion} · ${fila.modalidad}`,
-            fecha: fila.fecha,
+            fecha: fechaMovimientoSheetCaja(fila),
         }, tx)
         await tx.movimientoSheetCaja.upsert({
             where: clave,
@@ -195,7 +195,7 @@ export async function sincronizarGoogleSheetsCaja(forzar = false) {
             estado.filasLeidas += filas.length
             const observadas = await prisma.movimientoSheetCaja.findMany({
                 where: { spreadsheetId: config.spreadsheetId, hoja: hoja.nombre, externalId: { in: filas.map(f => f.externalId) } },
-                select: { externalId: true, estadoFuente: true, huellaFinanciera: true, estadoProcesamiento: true, modalidad: true },
+                select: { externalId: true, estadoFuente: true, huellaFinanciera: true, estadoProcesamiento: true, modalidad: true, fechaExterna: true, movimientoCaja: { select: { fecha: true } } },
             })
             const porId = new Map(observadas.map(o => [o.externalId, o]))
             const baselined = new Set<string>()
@@ -215,7 +215,13 @@ export async function sincronizarGoogleSheetsCaja(forzar = false) {
                 if (baselined.has(fila.externalId)) continue
                 const observada = porId.get(fila.externalId)
                 const reintentar = observada && ['PENDIENTE_CONFIGURACION', 'PENDIENTE_DATOS'].includes(observada.estadoProcesamiento)
-                if (observada && !reintentar && observada.estadoFuente === fila.estadoClave && observada.huellaFinanciera === fila.huellaFinanciera && (!observada.modalidad || normalizarTexto(observada.modalidad) === fila.modalidadClave)) continue
+                const fechaEsperada = diaArgentinaSheet(fechaMovimientoSheetCaja(fila))
+                const fechaObservada = diaArgentinaSheet(observada?.fechaExterna)
+                const fechaRegistrada = diaArgentinaSheet(observada?.movimientoCaja?.fecha)
+                if (observada && !reintentar && observada.estadoFuente === fila.estadoClave && observada.huellaFinanciera === fila.huellaFinanciera &&
+                    (!observada.modalidad || normalizarTexto(observada.modalidad) === fila.modalidadClave) &&
+                    fechaObservada === fechaEsperada &&
+                    (!observada.movimientoCaja || observada.estadoProcesamiento === 'REQUIERE_REVISION' || fechaRegistrada === fechaEsperada)) continue
                 const resultado = await registrarFila(config, hoja.nombre, fila, mapeos)
                 if (resultado === 'REGISTRADO') estado.incorporados++
                 if (String(resultado).startsWith('PENDIENTE')) estado.pendientes++

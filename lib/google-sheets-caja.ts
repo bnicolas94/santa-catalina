@@ -6,6 +6,8 @@ export interface FilaSheetCaja {
     fila: number
     fechaTexto: string
     fecha: Date | null
+    fechaEntregaTexto: string
+    fechaEntrega: Date | null
     precio: number
     pago: string
     pagoClave: string
@@ -43,6 +45,35 @@ export function parsearFechaArgentina(valor: unknown): Date | null {
     const [, d, m, y, hh = '12', mm = '00', ss = '00'] = match
     const fecha = new Date(`${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}T${hh.padStart(2, '0')}:${mm}:${ss}-03:00`)
     return Number.isNaN(fecha.getTime()) ? null : fecha
+}
+
+export function parsearFechaEntregaArgentina(valor: unknown): Date | null {
+    const texto = String(valor ?? '').trim()
+    const partes = texto.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/)
+        ?? texto.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/)
+    if (!partes) return null
+    const iso = texto.includes('/')
+        ? `${partes[3]}-${partes[2].padStart(2, '0')}-${partes[1].padStart(2, '0')}`
+        : `${partes[1]}-${partes[2].padStart(2, '0')}-${partes[3].padStart(2, '0')}`
+    try { rangoDiaArgentinaSheet(iso) } catch { return null }
+    const hora = partes[4] ?? '12'
+    const minuto = partes[5] ?? '00'
+    const segundo = partes[6] ?? '00'
+    if (Number(hora) > 23 || Number(minuto) > 59 || Number(segundo) > 59) return null
+    return new Date(`${iso}T${hora.padStart(2, '0')}:${minuto}:${segundo}-03:00`)
+}
+
+export function fechaMovimientoSheetCaja(fila: Pick<FilaSheetCaja, 'modalidadClave' | 'fecha' | 'fechaEntrega'>) {
+    return fila.modalidadClave === 'delivery' ? fila.fechaEntrega : fila.fecha
+}
+
+const formateadorDiaArgentina = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+export function diaArgentinaSheet(fecha: Date | null | undefined) {
+    if (!fecha) return null
+    return formateadorDiaArgentina.format(fecha)
 }
 
 export function rangoDiaArgentinaSheet(valor: string): { gte: Date; lt: Date } {
@@ -86,8 +117,10 @@ export function parsearCsvSheetCaja(csv: string): FilaSheetCaja[] {
         const ubicacion = String(obtener('ubicacion') ?? '').trim()
         const estado = String(obtener('estado') ?? '').trim()
         const fechaTexto = String(obtener('fechahora') ?? '').trim()
+        const fechaEntregaTexto = String(indices.has('fechaentrega') ? obtener('fechaentrega') ?? '' : '').trim()
         const datos = {
-            externalId, fila: offset + 2, fechaTexto, fecha: parsearFechaArgentina(fechaTexto), precio,
+            externalId, fila: offset + 2, fechaTexto, fecha: parsearFechaArgentina(fechaTexto),
+            fechaEntregaTexto, fechaEntrega: parsearFechaEntregaArgentina(fechaEntregaTexto), precio,
             pago, pagoClave: normalizarTexto(pago), modalidad, modalidadClave: normalizarTexto(modalidad), ubicacion, ubicacionClave: normalizarTexto(ubicacion),
             estado, estadoClave: normalizarTexto(estado),
         }
@@ -117,7 +150,7 @@ export function elegirCajaSheet<T extends { id: string; activo: boolean }>(fila:
 export function evaluarFilaSheet(input: {
     fila: FilaSheetCaja
     fechaInicio: Date
-    existente?: { estadoFuente: string; huellaFinanciera: string; movimientoCajaId: string | null; estadoProcesamiento: string; modalidad?: string } | null
+    existente?: { estadoFuente: string; huellaFinanciera: string; movimientoCajaId: string | null; estadoProcesamiento: string; modalidad?: string; movimientoCaja?: { fecha: Date } | null } | null
 }) {
     const { fila, existente } = input
     if (!Number.isFinite(fila.precio) || fila.precio <= 0) return { accion: 'PENDIENTE' as const, detalle: 'Precio inválido.' }
@@ -127,9 +160,14 @@ export function evaluarFilaSheet(input: {
     if (existente?.movimientoCajaId && (existente.huellaFinanciera !== fila.huellaFinanciera || fila.estadoClave !== 'entregado' || (existente.modalidad && normalizarTexto(existente.modalidad) !== fila.modalidadClave))) {
         return { accion: 'REVISION' as const, detalle: 'La fila cambió después de haberse registrado en Caja.' }
     }
+    if (existente?.movimientoCaja && fila.modalidadClave === 'delivery' &&
+        diaArgentinaSheet(existente.movimientoCaja.fecha) !== diaArgentinaSheet(fila.fechaEntrega)) {
+        return { accion: 'REVISION' as const, detalle: 'La Fecha Entrega no coincide con la fecha del movimiento registrado en Caja.' }
+    }
     if (existente?.movimientoCajaId) return { accion: 'NINGUNA' as const, detalle: null }
     if (!['retiro', 'entrega', 'delivery'].includes(fila.modalidadClave)) return { accion: 'PENDIENTE' as const, detalle: 'Modalidad inválida o vacía.' }
     if (fila.estadoClave !== 'entregado') return { accion: 'OBSERVAR' as const, detalle: null }
     if (fila.fecha < input.fechaInicio) return { accion: 'OBSERVAR' as const, detalle: 'Anterior al inicio de la integración.' }
+    if (fila.modalidadClave === 'delivery' && !fila.fechaEntrega) return { accion: 'PENDIENTE' as const, detalle: 'Fecha Entrega inválida o vacía.' }
     return { accion: 'REGISTRAR' as const, detalle: null }
 }
