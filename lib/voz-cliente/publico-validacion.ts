@@ -52,12 +52,15 @@ export function validarEnvio(input: unknown, contexto: ContextoPublico) {
     if (!/^[a-f0-9]{32,64}$/.test(claveEnvio)) throw new VozClienteError('Clave de envío inválida.')
     const calificacion = data.calificacion
     if (!Number.isSafeInteger(calificacion) || Number(calificacion) < 1 || Number(calificacion) > 5) throw new VozClienteError('Elegí una calificación de una a cinco estrellas.')
-    const ubicacionId = contexto.sucursal?.id ?? (contexto.sucursalTexto ? null : (data.ubicacionId == null || data.ubicacionId === '' ? null : texto(data.ubicacionId, 'Sucursal', 100)))
-    if ((contexto.sucursal || contexto.sucursalTexto) && data.ubicacionId != null && data.ubicacionId !== contexto.sucursal?.id) throw new VozClienteError('No se puede cambiar la sucursal asociada al pedido.')
-    if (ubicacionId && !contexto.sucursal && !contexto.sucursales.some(s => s.id === ubicacionId)) throw new VozClienteError('La sucursal elegida no está disponible.')
     const modalidad = contexto.modalidad ?? (data.modalidad === 'RETIRO' || data.modalidad === 'DELIVERY' ? data.modalidad : null)
     if (contexto.modalidad && data.modalidad != null && data.modalidad !== contexto.modalidad) throw new VozClienteError('No se puede cambiar la modalidad asociada al pedido.')
     if (!modalidad) throw new VozClienteError('Elegí cómo recibiste tu pedido.')
+    if (modalidad === 'DELIVERY' && !contexto.sucursal && !contexto.sucursalTexto && data.ubicacionId != null) {
+        throw new VozClienteError('No se puede indicar una sucursal para un envío a domicilio.')
+    }
+    const ubicacionId = contexto.sucursal?.id ?? (contexto.sucursalTexto || modalidad === 'DELIVERY' ? null : (data.ubicacionId == null || data.ubicacionId === '' ? null : texto(data.ubicacionId, 'Sucursal', 100)))
+    if ((contexto.sucursal || contexto.sucursalTexto) && data.ubicacionId != null && data.ubicacionId !== contexto.sucursal?.id) throw new VozClienteError('No se puede cambiar la sucursal asociada al pedido.')
+    if (ubicacionId && !contexto.sucursal && !contexto.sucursales.some(s => s.id === ubicacionId)) throw new VozClienteError('La sucursal elegida no está disponible.')
     const rawAspectos = data.aspectos == null ? {} : objeto(data.aspectos)
     const preguntas = new Map(contexto.preguntas.filter(p => p.tipo === 'ASPECTO').map(p => [p.codigo, p]))
     const aspectos: Array<{ preguntaId: string; valor: number | 'NO_APLICA' }> = []

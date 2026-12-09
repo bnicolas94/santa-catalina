@@ -50,7 +50,7 @@ async function main() {
         categorias: ['sabor_producto', 'demora_retiro'], detalle: 'Sabor mejorable' })
     const cincoRespuesta = await post(cinco)
     assert.equal(cincoRespuesta.status, 200)
-    assert.equal(cincoRespuesta.body.positiva, false)
+    assert.equal(cincoRespuesta.body.positiva, true)
     const cincoHash = createHash('sha256').update(cinco.claveEnvio).digest('hex')
     const guardada = await prisma.vozOpinion.findUniqueOrThrow({ where: { envioClaveHash: cincoHash }, include: { respuestas: true, categorias: true } })
     assert.equal(guardada.formularioId, (await prisma.vozFormularioVersion.findFirstOrThrow({ orderBy: { numero: 'desc' } })).id)

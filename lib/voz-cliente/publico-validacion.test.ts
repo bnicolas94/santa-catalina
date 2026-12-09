@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prioridadInicial } from './reglas'
 import { type ContextoPublico, normalizarModalidad, validarAcceso, validarEnvio } from './publico-validacion'
+import { esConfirmacionPositiva } from './resultado'
 
 const base: ContextoPublico = {
     tipo: 'libre', preguntas: [{ id: 'calidad-id', codigo: 'calidad', texto: 'Calidad', tipo: 'ASPECTO', obligatoria: false, opciones: null, condiciones: null }],
@@ -38,7 +39,7 @@ test('reseña vinculada fija sucursal y modalidad del pedido sin revelar contact
     assert.equal(resultado.ubicacionId, 'local-1')
     assert.equal(resultado.usarContactoPedido, true)
     assert.equal(resultado.contactoNombre, null)
-    assert.throws(() => validarEnvio({ ...envio, ubicacionId: 'otro', contacto: { desea: false } }, vinculada), /No se puede cambiar la sucursal/)
+    assert.throws(() => validarEnvio({ ...envio, ubicacionId: 'otro', modalidad: 'DELIVERY', contacto: { desea: false } }, vinculada), /No se puede cambiar la sucursal/)
     assert.throws(() => validarEnvio({ ...envio, modalidad: 'RETIRO' }, vinculada), /No se puede cambiar la modalidad/)
 })
 
@@ -53,6 +54,14 @@ test('no aplica y selección múltiple permanecen explícitos; nada es excluyent
 test('calificación positiva puede informar inocuidad y conservar prioridad crítica', () => {
     const resultado = validarEnvio({ ...envio, calificacion: 5, categorias: ['inocuidad'] }, base)
     assert.equal(prioridadInicial(resultado.calificacion, resultado.categorias), 'CRITICA')
+    assert.equal(esConfirmacionPositiva(resultado.calificacion), true)
+    assert.equal(esConfirmacionPositiva(2), false)
+})
+
+test('el envío libre no solicita ni acepta sucursal; el retiro conserva la elección', () => {
+    assert.equal(validarEnvio({ ...envio, modalidad: 'DELIVERY', ubicacionId: null }, base).ubicacionId, null)
+    assert.throws(() => validarEnvio({ ...envio, modalidad: 'DELIVERY', ubicacionId: 'local-1' }, base), /No se puede indicar una sucursal/)
+    assert.equal(validarEnvio({ ...envio, modalidad: 'RETIRO', ubicacionId: 'local-1' }, base).ubicacionId, 'local-1')
 })
 
 test('el servidor rechaza manipulación de versión, pedido, aspectos y categorías', () => {

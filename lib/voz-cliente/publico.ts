@@ -6,6 +6,7 @@ import { formularioVigente } from './formularios'
 import { CONFIG_INICIAL } from './inicial'
 import { estadoInvitacion, hashToken, objeto, prioridadInicial, texto, validarConfiguracion, VozClienteError } from './reglas'
 import { type AccesoPublico, type ContextoPublico, normalizarModalidad, validarAcceso, validarEnvio } from './publico-validacion'
+import { esConfirmacionPositiva } from './resultado'
 
 type ContextoInterno = {
     publico: ContextoPublico
@@ -92,7 +93,7 @@ export async function enviarOpinionPublica(input: unknown) {
             categorias: { include: { categoria: { select: { codigo: true } } } } } })
     if (existente) {
         if (!mismaSolicitudExistente(existente, acceso)) throw new VozClienteError('Clave de envío ya utilizada.', 409)
-        return { positiva: existente.calificacion >= 4 && !existente.categorias.some(c => c.categoria.codigo !== 'ninguno'), deseaContacto: existente.deseaContacto, yaEnviada: true }
+        return { positiva: esConfirmacionPositiva(existente.calificacion), deseaContacto: existente.deseaContacto, yaEnviada: true }
     }
     const contexto = await obtenerContextoPublico(acceso)
     const envio = validarEnvio(data, contexto.publico)
@@ -147,14 +148,14 @@ export async function enviarOpinionPublica(input: unknown) {
                 if (contexto.invitacionId) await tx.vozInvitacion.update({ where: { id: contexto.invitacionId }, data: { respondidaAt: new Date() } })
                 await tx.vozAuditoria.create({ data: { entidad: 'OPINION', entidadId: opinion.id, accion: 'RECIBIR', actorId: 'PUBLICO',
                     detalle: { tipo: opinion.tipo, formularioId: contexto.formularioId, deseaContacto: envio.deseaContacto } } })
-                return { positiva: opinion.calificacion >= 4 && !envio.categorias.some(c => c !== 'ninguno'), deseaContacto: opinion.deseaContacto, yaEnviada: false }
+                return { positiva: esConfirmacionPositiva(opinion.calificacion), deseaContacto: opinion.deseaContacto, yaEnviada: false }
             }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 })
         } catch (error) {
             if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
                 const repetida = await prisma.vozOpinion.findUnique({ where: { envioClaveHash: hash },
                     include: { invitacion: { select: { tokenHash: true } }, enlaceGeneral: { select: { codigo: true } },
                         categorias: { include: { categoria: { select: { codigo: true } } } } } })
-                if (repetida && mismaSolicitudExistente(repetida, acceso)) return { positiva: repetida.calificacion >= 4 && !repetida.categorias.some(c => c.categoria.codigo !== 'ninguno'), deseaContacto: repetida.deseaContacto, yaEnviada: true }
+                if (repetida && mismaSolicitudExistente(repetida, acceso)) return { positiva: esConfirmacionPositiva(repetida.calificacion), deseaContacto: repetida.deseaContacto, yaEnviada: true }
                 throw new VozClienteError('Esta opinión ya fue enviada.', 409)
             }
             if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034' && intento < 2) continue

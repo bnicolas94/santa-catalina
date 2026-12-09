@@ -3,6 +3,7 @@
 import Image from 'next/image'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AccesoPublico, ContextoPublico, ModalidadOpinion } from '@/lib/voz-cliente/publico-validacion'
+import { esConfirmacionPositiva } from '@/lib/voz-cliente/resultado'
 import styles from './opinion.module.css'
 
 type ErrorVista = { titulo: string; mensaje: string; codigo: string }
@@ -103,8 +104,8 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
         setErrorEnvio('')
         if (paso === 1) {
             if (!respuestas.calificacion) { setErrorEnvio('Elegí de una a cinco estrellas para continuar.'); return }
-            if (!sucursalDefinida && respuestas.ubicacionId === undefined) { setErrorEnvio('Elegí una sucursal o indicá que no la recordás.'); return }
             if (!modalidad) { setErrorEnvio('Elegí cómo recibiste tu pedido.'); return }
+            if (modalidad === 'RETIRO' && !sucursalDefinida && respuestas.ubicacionId === undefined) { setErrorEnvio('Elegí una sucursal o indicá que no la recordás.'); return }
         }
         setPaso(p => Math.min(4, p + 1))
     }
@@ -118,11 +119,11 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
         if (!claveEnvio.current) claveEnvio.current = crypto.randomUUID().replace(/-/g, '')
         setEnviando(true)
         setErrorEnvio('')
-        if (vistaPrevia) { setConfirmacion({ positiva: respuestas.calificacion >= 4 && !respuestas.categorias.some(c => c !== 'ninguno'), deseaContacto: respuestas.deseaContacto }); setEnviando(false); return }
+        if (vistaPrevia) { setConfirmacion({ positiva: esConfirmacionPositiva(respuestas.calificacion), deseaContacto: respuestas.deseaContacto }); setEnviando(false); return }
         try {
             const response = await fetch('/api/voz-cliente/publico/enviar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ acceso, claveEnvio: claveEnvio.current, calificacion: respuestas.calificacion,
-                    ubicacionId: contexto.sucursal?.id ?? (contexto.sucursalTexto ? null : respuestas.ubicacionId), modalidad,
+                    ubicacionId: contexto.sucursal?.id ?? (contexto.sucursalTexto || modalidad === 'DELIVERY' ? null : respuestas.ubicacionId), modalidad,
                     aspectos: respuestas.aspectos, categorias: respuestas.categorias.filter(c => categoriasVisibles.some(v => v.codigo === c)),
                     detalle: respuestas.categorias.some(c => c !== 'ninguno' && categoriasVisibles.some(v => v.codigo === c)) ? respuestas.detalle : '',
                     comentario: respuestas.comentario, recompra: respuestas.recompra,
@@ -181,20 +182,20 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
                                         <Estrellas valor={respuestas.calificacion} cambiar={valor => setRespuestas(r => ({ ...r, calificacion: valor }))} etiqueta="Calificación general" />
                                         <span className={styles.descripcionEstrella} aria-live="polite">{descripciones[respuestas.calificacion] || 'Elegí entre una y cinco estrellas'}</span>
                                     </fieldset>
-                                    <div className={styles.dosCampos}>
-                                        <fieldset className={styles.campo}><legend>¿En qué sucursal realizaste tu compra?</legend>
-                                            {sucursalDefinida ? <div className={styles.datoFijo}>{contexto.sucursal?.nombre ?? contexto.sucursalTexto}</div>
-                                                : <div className={styles.opcionesVertical}>
-                                                    {contexto.sucursales.map(s => <button key={s.id} type="button" className={`${styles.opcion} ${respuestas.ubicacionId === s.id ? styles.elegida : ''}`} aria-pressed={respuestas.ubicacionId === s.id} onClick={() => setRespuestas(r => ({ ...r, ubicacionId: s.id }))}>{s.nombre}</button>)}
-                                                    <button type="button" className={`${styles.opcion} ${respuestas.ubicacionId === null ? styles.elegida : ''}`} aria-pressed={respuestas.ubicacionId === null} onClick={() => setRespuestas(r => ({ ...r, ubicacionId: null }))}>No recuerdo</button>
-                                                </div>}
-                                        </fieldset>
-                                        <fieldset className={styles.campo}><legend>¿Cómo recibiste tu pedido?</legend>
-                                            {contexto.modalidad ? <div className={styles.datoFijo}>{contexto.modalidad === 'RETIRO' ? 'Retiro en el local' : 'Envío a domicilio'}</div>
-                                                : <div className={styles.opcionesVertical}>{([['RETIRO', 'Retiro en el local'], ['DELIVERY', 'Envío a domicilio']] as const).map(([valor, etiqueta]) =>
-                                                    <button key={valor} type="button" className={`${styles.opcion} ${respuestas.modalidad === valor ? styles.elegida : ''}`} aria-pressed={respuestas.modalidad === valor} onClick={() => setRespuestas(r => ({ ...r, modalidad: valor }))}>{etiqueta}</button>)}</div>}
-                                        </fieldset>
-                                    </div>
+                                    <fieldset className={styles.campo}><legend>¿Retiraste tu pedido o pediste envío? <span className={styles.requerido}>*</span></legend>
+                                        {contexto.modalidad ? <div className={styles.datoFijo}>{contexto.modalidad === 'RETIRO' ? 'Retiré en el local' : 'Pedí envío a domicilio'}</div>
+                                            : <div className={styles.opcionesEnLinea}>{([['RETIRO', 'Retiré en el local'], ['DELIVERY', 'Pedí envío a domicilio']] as const).map(([valor, etiqueta]) =>
+                                                <button key={valor} type="button" className={`${styles.opcion} ${respuestas.modalidad === valor ? styles.elegida : ''}`} aria-pressed={respuestas.modalidad === valor} onClick={() => setRespuestas(r => ({ ...r, modalidad: valor,
+                                                    ubicacionId: valor === 'DELIVERY' ? undefined : r.ubicacionId,
+                                                    categorias: r.categorias.filter(c => c !== (valor === 'DELIVERY' ? 'demora_retiro' : 'demora_entrega')) }))}>{etiqueta}</button>)}</div>}
+                                    </fieldset>
+                                    {modalidad === 'RETIRO' && <fieldset className={styles.campo}><legend>¿En qué sucursal retiraste tu pedido?</legend>
+                                        {sucursalDefinida ? <div className={styles.datoFijo}>{contexto.sucursal?.nombre ?? contexto.sucursalTexto}</div>
+                                            : <div className={styles.opcionesVertical}>
+                                                {contexto.sucursales.map(s => <button key={s.id} type="button" className={`${styles.opcion} ${respuestas.ubicacionId === s.id ? styles.elegida : ''}`} aria-pressed={respuestas.ubicacionId === s.id} onClick={() => setRespuestas(r => ({ ...r, ubicacionId: s.id }))}>{s.nombre}</button>)}
+                                                <button type="button" className={`${styles.opcion} ${respuestas.ubicacionId === null ? styles.elegida : ''}`} aria-pressed={respuestas.ubicacionId === null} onClick={() => setRespuestas(r => ({ ...r, ubicacionId: null }))}>No recuerdo</button>
+                                            </div>}
+                                    </fieldset>}
                                 </>}
                                 {paso === 2 && <>
                                     <p className={styles.sobreTitulo}>UN POCO MÁS DE DETALLE</p>
