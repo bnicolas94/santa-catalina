@@ -84,6 +84,6 @@ export default withAuth(
 
 export const config = {
     matcher: [
-        '/((?!api/auth|api/webhooks|api/cron|api/pedidos-online-excel/device|api/prueba/|prueba/|api/evaluacion/|evaluacion/|office-pedidos/|_next/static|_next/image|favicon.ico|images|fonts|login).*)',
+        '/((?!api/auth|api/webhooks|api/cron|api/pedidos-online-excel/device|api/prueba/|prueba/|api/evaluacion/|evaluacion/|api/voz-cliente/publico/|opinion(?:/|$)|office-pedidos/|_next/static|_next/image|favicon.ico|images|fonts|login).*)',
     ],
 }

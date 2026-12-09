@@ -2221,6 +2221,8 @@ model VozOpinion {
   invitacionId        String?               @unique @map("invitacion_id")
   pedidoExternoId     String?               @unique @map("pedido_externo_id")
   ubicacionId         String?               @map("ubicacion_id")
+  modalidad           String?               @db.VarChar(20)
+  envioClaveHash      String?               @unique @map("envio_clave_hash") @db.VarChar(64)
   enlaceGeneralId     String?               @map("enlace_general_id")
   calificacion        Int
   recompra            String?               @db.VarChar(10)
