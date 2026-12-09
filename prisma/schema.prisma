@@ -2285,8 +2285,14 @@ model VozCaso {
   prioridad          VozPrioridad   @default(BAJA)
   responsableId      String?        @map("responsable_id")
   observacionInterna String?        @map("observacion_interna") @db.VarChar(4000)
+  inconveniente      String?        @db.VarChar(4000)
+  errorConfirmado    Boolean?       @map("error_confirmado")
   contactoAt         DateTime?      @map("contacto_at")
   solucion           String?        @db.VarChar(4000)
+  solucionAceptada   Boolean?       @map("solucion_aceptada")
+  seguimientoAt      DateTime?      @map("seguimiento_at")
+  cierreMotivo       String?        @map("cierre_motivo") @db.VarChar(1000)
+  version            Int            @default(1)
   compensacionTipo   String?        @map("compensacion_tipo") @db.VarChar(40)
   compensacionDetalle String?       @map("compensacion_detalle") @db.VarChar(1000)
   resueltaAt         DateTime?      @map("resuelta_at")
@@ -2294,10 +2300,28 @@ model VozCaso {
   updatedAt          DateTime       @updatedAt @map("updated_at")
   opinion            VozOpinion     @relation(fields: [opinionId], references: [id], onDelete: Restrict)
   eventos            VozEventoCaso[]
+  compensaciones     VozCompensacion[]
 
   @@index([estado, prioridad, createdAt])
   @@index([responsableId, estado])
+  @@index([seguimientoAt, estado])
   @@map("voz_casos")
+}
+
+model VozCompensacion {
+  id          String   @id @default(uuid())
+  casoId      String   @map("caso_id")
+  tipo        String   @db.VarChar(30)
+  estado      String   @db.VarChar(20)
+  importe     Decimal? @db.Decimal(14, 2)
+  descripcion String   @db.VarChar(1000)
+  observacion String?  @db.VarChar(2000)
+  actorId     String   @map("actor_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  caso        VozCaso  @relation(fields: [casoId], references: [id], onDelete: Restrict)
+
+  @@index([casoId, createdAt])
+  @@map("voz_compensaciones")
 }
 
 model VozEventoCaso {

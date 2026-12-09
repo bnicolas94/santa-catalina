@@ -14,6 +14,14 @@ export async function autorizarVoz(permiso: PermissionKey) {
     return { user }
 }
 
+export async function autorizarVozAlguno(permisos: PermissionKey[]) {
+    const session = await getServerSession(authOptions)
+    const user = session?.user as { id?: string; rol?: string } | undefined
+    if (!user?.id) return { rechazo: NextResponse.json({ error: 'Sesión requerida.' }, { status: 401 }) }
+    if (!permisos.some(permiso => tienePermisoEnSesion(session, permiso))) return { rechazo: NextResponse.json({ error: 'No tenés permiso para esta acción.' }, { status: 403 }) }
+    return { user, session }
+}
+
 export function errorVoz(error: unknown) {
     if (error instanceof VozClienteError) return NextResponse.json({ error: error.message }, { status: error.status })
     if (error instanceof SyntaxError) return NextResponse.json({ error: 'JSON inválido.' }, { status: 400 })

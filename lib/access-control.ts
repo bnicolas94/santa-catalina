@@ -73,7 +73,7 @@ const accessRules: AccessRule[] = [
     { path: '/api/voz-cliente/oportunidades', permissions: ['permisoVozOportunidades'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente/resumen', permissions: ['permisoVozEstadisticas'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente/casos', permissions: ['permisoVozCasos'], legacyRoles: ['ADMIN'] },
-    { path: '/api/voz-cliente/opiniones', permissions: ['permisoVozVer'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/opiniones', permissions: ['permisoVozVer', 'permisoVozCasos'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente', permissions: ['permisoVozVer', 'permisoVozCasos', 'permisoVozOportunidades', 'permisoVozEstadisticas', 'permisoVozInvitaciones', 'permisoVozConfiguracion'], legacyRoles: ['ADMIN'] },
     { path: '/api/caja/google-sheets', legacyRoles: ['ADMIN'] },
     { path: '/api/pedidos-online-excel', legacyRoles: ['ADMIN'] },

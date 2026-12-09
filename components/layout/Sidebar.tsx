@@ -21,6 +21,7 @@ const menuItems: MenuItem[] = [
     { label: 'Evaluación de candidatos', href: '/evaluaciones-candidatos', icon: '📋', roles: ['ADMIN'], permissionKey: 'permisoPersonalSeleccion' },
     { label: 'Postulaciones', href: process.env.NODE_ENV === 'production' ? 'https://app.santacatalina.online/postulaciones' : '/postulaciones', icon: '📝', roles: ['ADMIN'], permissionKey: 'permisoPersonalSeleccion' },
     { label: 'Diario de errores', href: '/diario-errores', icon: '📓', roles: ['ADMIN'], permissionKey: 'permisoDiarioErrores' },
+    { label: 'Voz del cliente', href: '/voz-cliente', icon: '💬', roles: ['ADMIN'], permissionKey: 'permisoVozVer' },
     { label: 'Sedes', href: '/sedes', icon: '📍', roles: ['ADMIN'] },
     { label: 'Cajas por sede', href: '/cajas', icon: '💰', roles: ['ADMIN'] },
     { label: 'Entregas y stock', href: '/cajas/google-sheets/stock', icon: '📦', roles: ['ADMIN'] },
@@ -189,18 +190,20 @@ export default function Sidebar() {
             console.log('Sidebar received toggleSidebar event');
             setMobileOpen(prev => !prev);
         }
-        window.addEventListener('toggleSidebar', handleToggle as any)
-        return () => window.removeEventListener('toggleSidebar', handleToggle as any)
+        window.addEventListener('toggleSidebar', handleToggle)
+        return () => window.removeEventListener('toggleSidebar', handleToggle)
     }, [])
 
     // Cerrar el menú en mobile al cambiar de ruta
     useEffect(() => {
-        setMobileOpen(false)
+        const frame = requestAnimationFrame(() => setMobileOpen(false))
+        return () => cancelAnimationFrame(frame)
     }, [pathname])
 
-    const userRol = (session?.user as any)?.rol
-    const ubicacionTipo = (session?.user as any)?.ubicacionTipo?.toUpperCase()
-    const permisos = (session?.user as any)?.permisos as Record<string, boolean> | null | undefined
+    const usuario = session?.user as { rol?: string; ubicacionTipo?: string; permisos?: Record<string, boolean> | null; fichadoRemotoHabilitado?: boolean } | undefined
+    const userRol = usuario?.rol
+    const ubicacionTipo = usuario?.ubicacionTipo?.toUpperCase()
+    const permisos = usuario?.permisos
 
     const filteredItems = menuItems.filter(item => {
         if (item.href === '/mi-fichado') return (session?.user as { fichadoRemotoHabilitado?: boolean } | undefined)?.fichadoRemotoHabilitado === true
@@ -209,6 +212,7 @@ export default function Sidebar() {
         if (userRol === 'ADMIN') return true
 
         if (item.href === '/stock-sucursales/central') return permisos?.permisoCompras === true || permisos?.permisoStock === true
+        if (item.href === '/voz-cliente') return ['permisoVozVer', 'permisoVozCasos', 'permisoVozOportunidades', 'permisoVozEstadisticas', 'permisoVozInvitaciones', 'permisoVozConfiguracion'].some(p => permisos?.[p] === true)
 
         if (ubicacionTipo === 'LOCAL') {
             // Las operaciones de Producción pertenecen a Fábrica; la pantalla de stock es de consulta.
@@ -224,7 +228,7 @@ export default function Sidebar() {
         }
 
         // Fallback a los roles hardcodeados antiguos si no hay permiso dinámico seteado
-        return item.roles.includes(userRol)
+        return item.roles.includes(userRol ?? '')
     })
 
     return (
