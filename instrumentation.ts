@@ -16,5 +16,9 @@ export async function register() {
             const { iniciarPedidosOnlineExcel } = await import('./lib/pedidos-online-excel-worker')
             iniciarPedidosOnlineExcel()
         }
+        if (process.env.VOZ_RECURRENCIAS_AUTO !== 'false') {
+            const { iniciarDetectorVoz } = await import('./lib/voz-cliente/recurrencias')
+            iniciarDetectorVoz()
+        }
     }
 }

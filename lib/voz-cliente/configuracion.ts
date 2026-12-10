@@ -5,7 +5,7 @@ import { validarConfiguracion, VozClienteError } from './reglas'
 
 export async function obtenerConfiguracionVoz() {
     const registro = await prisma.vozConfiguracion.findUnique({ where: { clave: 'general' } })
-    return registro ?? { clave: 'general', valor: CONFIG_INICIAL, version: 0, actualizadoPorId: null, updatedAt: null }
+    return registro ? { ...registro, valor: { ...CONFIG_INICIAL, ...(registro.valor as Record<string, unknown>) } } : { clave: 'general', valor: CONFIG_INICIAL, version: 0, actualizadoPorId: null, updatedAt: null }
 }
 
 export async function actualizarConfiguracionVoz(input: unknown, version: number, actorId: string) {
@@ -18,7 +18,7 @@ export async function actualizarConfiguracionVoz(input: unknown, version: number
             data: { valor, version: { increment: 1 }, actualizadoPorId: actorId } })
         if (!cambio.count) throw new VozClienteError('La configuración cambió. Volvé a cargarla.', 409)
         await tx.vozAuditoria.create({ data: { entidad: 'CONFIGURACION', entidadId: 'general', accion: 'ACTUALIZAR', actorId,
-            detalle: { versionAnterior: version, versionNueva: version + 1 } } })
+            detalle: { versionAnterior: version, versionNueva: version + 1, antes: actual.valor, despues: valor } } })
         return { ...valor, version: version + 1 }
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
 }

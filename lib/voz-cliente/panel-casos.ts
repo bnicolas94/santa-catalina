@@ -17,7 +17,7 @@ const campoOpcional = (input: unknown, nombre: string, max = 4000) => input === 
 export function validarCambioCaso(input: unknown, estadoActual: VozEstadoCaso, prioridadActual: VozPrioridad) {
     const d = objeto(input)
     if (!Number.isSafeInteger(d.version) || Number(d.version) < 1) throw new VozClienteError('Versión de caso inválida.')
-    const permitidas = new Set(['version', 'estado', 'prioridad', 'responsableId', 'observacionInterna', 'inconveniente', 'errorConfirmado', 'solucion', 'solucionAceptada', 'seguimiento', 'cierreMotivo', 'contacto', 'justificacion'])
+    const permitidas = new Set(['version', 'estado', 'prioridad', 'responsableId', 'observacionInterna', 'inconveniente', 'productoAfectado', 'errorConfirmado', 'solucion', 'solucionAceptada', 'seguimiento', 'cierreMotivo', 'contacto', 'justificacion'])
     if (Object.keys(d).some(k => !permitidas.has(k))) throw new VozClienteError('Hay datos no permitidos.')
     const data: Prisma.VozCasoUpdateManyMutationInput = { version: { increment: 1 } }
     const anterior = estadoActual
@@ -35,6 +35,7 @@ export function validarCambioCaso(input: unknown, estadoActual: VozEstadoCaso, p
     }
     if ('responsableId' in d) data.responsableId = campoOpcional(d.responsableId, 'Responsable', 100)
     for (const campo of ['observacionInterna', 'inconveniente', 'solucion'] as const) if (campo in d) data[campo] = campoOpcional(d[campo], campo)
+    if ('productoAfectado' in d) data.productoAfectado = campoOpcional(d.productoAfectado, 'Producto afectado', 150)
     if ('errorConfirmado' in d) { if (d.errorConfirmado !== null && typeof d.errorConfirmado !== 'boolean') throw new VozClienteError('Confirmación inválida.'); data.errorConfirmado = d.errorConfirmado }
     if ('solucionAceptada' in d) { if (d.solucionAceptada !== null && typeof d.solucionAceptada !== 'boolean') throw new VozClienteError('Aceptación inválida.'); data.solucionAceptada = d.solucionAceptada }
     if ('seguimiento' in d) data.seguimientoAt = fechaSeguimiento(d.seguimiento)
@@ -82,7 +83,7 @@ export async function cambiarCaso(casoId: string, input: unknown, actorId: strin
             if (!responsable?.activo) throw new VozClienteError('Responsable no disponible.')
         }
         if (cambio.data.prioridad) cambio.detalle.prioridad = { antes: actual.prioridad, despues: cambio.data.prioridad }
-        for (const campo of ['responsableId', 'observacionInterna', 'inconveniente', 'errorConfirmado', 'solucion', 'solucionAceptada', 'seguimientoAt', 'cierreMotivo'] as const) {
+        for (const campo of ['responsableId', 'observacionInterna', 'inconveniente', 'productoAfectado', 'errorConfirmado', 'solucion', 'solucionAceptada', 'seguimientoAt', 'cierreMotivo'] as const) {
             if (campo in cambio.data) cambio.detalle[campo] = { antes: actual[campo], despues: cambio.data[campo] }
         }
         if (cambio.contacto) cambio.detalle.contacto = true

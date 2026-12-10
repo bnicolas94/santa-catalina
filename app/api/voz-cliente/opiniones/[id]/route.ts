@@ -19,7 +19,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             respuestas: { select: { valor: true, pregunta: { select: { codigo: true, texto: true, tipo: true } } } },
             categorias: { select: { categoria: { select: { id: true, nombre: true } } } },
             caso: { select: { id: true, estado: true, prioridad: true, responsableId: true, version: true,
-                observacionInterna: true, inconveniente: true, errorConfirmado: true, solucion: true,
+                observacionInterna: true, inconveniente: true, productoAfectado: true, errorConfirmado: true, solucion: true,
                 solucionAceptada: true, seguimientoAt: true, cierreMotivo: true, contactoAt: true,
                 eventos: { select: { id: true, accion: true, estadoAntes: true, estadoDespues: true, actorId: true, createdAt: true, detalle: true }, orderBy: { createdAt: 'asc' } },
                 compensaciones: { select: { id: true, tipo: true, estado: true, importe: true, descripcion: true, observacion: true, actorId: true, createdAt: true }, orderBy: { createdAt: 'asc' } } } },

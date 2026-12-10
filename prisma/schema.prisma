@@ -422,6 +422,7 @@ model Lote {
   ubicacion            Ubicacion            @relation(fields: [ubicacionId], references: [id])
   movimientosProducto  MovimientoProducto[]
   movimientosStock     MovimientoStock[]
+  oportunidadesVoz     VozOportunidad[]
 
   @@map("lotes")
 }
@@ -2061,6 +2062,7 @@ model RegistroError {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   opinionVoz      VozOpinion?
+  oportunidadesVoz VozOportunidadError[]
 
   @@index([fecha, createdAt])
   @@index([areaId, fecha])
@@ -2143,6 +2145,7 @@ model VozCategoria {
   hijas            VozCategoria[]       @relation("VozCategoriaArbol")
   opiniones        VozOpinionCategoria[]
   oportunidades    VozOportunidad[]
+  identidadSemantica String? @map("identidad_semantica") @db.VarChar(160)
 
   @@unique([formularioId, codigo])
   @@unique([id, formularioId])
@@ -2286,6 +2289,7 @@ model VozCaso {
   responsableId      String?        @map("responsable_id")
   observacionInterna String?        @map("observacion_interna") @db.VarChar(4000)
   inconveniente      String?        @db.VarChar(4000)
+  productoAfectado   String?        @map("producto_afectado") @db.VarChar(150)
   errorConfirmado    Boolean?       @map("error_confirmado")
   contactoAt         DateTime?      @map("contacto_at")
   solucion           String?        @db.VarChar(4000)
@@ -2367,9 +2371,35 @@ model VozOportunidad {
   categoria             VozCategoria?          @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
   ubicacion             Ubicacion?             @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
   opiniones             VozOportunidadOpinion[]
+  version               Int                    @default(1)
+  origen                String                 @default("MANUAL") @db.VarChar(20)
+  dimension             String?                @db.VarChar(30)
+  canal                 String?                @db.VarChar(80)
+  primeraDeteccionAt    DateTime?              @map("primera_deteccion_at")
+  ultimaIncidenciaAt    DateTime?              @map("ultima_incidencia_at")
+  cerradaAt             DateTime?              @map("cerrada_at")
+  reincideDeId          String?                @map("reincide_de_id")
+  reincideDe            VozOportunidad?        @relation("VozReincidencias", fields: [reincideDeId], references: [id], onDelete: Restrict)
+  reincidencias         VozOportunidad[]       @relation("VozReincidencias")
+  problema              String?                @db.VarChar(4000)
+  causaPreliminar       String?                @map("causa_preliminar") @db.VarChar(4000)
+  investigacion         String?                @db.VarChar(4000)
+  factores              String?                @db.VarChar(4000)
+  evidenciaCausa        String?                @map("evidencia_causa") @db.VarChar(4000)
+  cincoPorques          Json?                  @map("cinco_porques")
+  riesgoAlimentario     Boolean                @default(false) @map("riesgo_alimentario")
+  loteConfirmadoId      String?                @map("lote_confirmado_id")
+  loteConfirmado        Lote?                  @relation(fields: [loteConfirmadoId], references: [id], onDelete: Restrict)
+  acciones              VozAccionOportunidad[]
+  evaluaciones          VozEvaluacionOportunidad[]
+  eventos               VozEventoOportunidad[]
+  errores               VozOportunidadError[]
 
   @@index([estado, prioridad, createdAt])
   @@index([categoriaId, ubicacionId, modalidad])
+  @@index([estado, fechaLimite])
+  @@index([reincideDeId])
+  @@index([loteConfirmadoId])
   @@map("voz_oportunidades")
 }
 
@@ -2382,6 +2412,103 @@ model VozOportunidadOpinion {
   @@id([oportunidadId, opinionId])
   @@index([opinionId])
   @@map("voz_oportunidad_opiniones")
+}
+
+model VozAccionOportunidad {
+  id             String         @id @default(uuid())
+  oportunidadId  String         @map("oportunidad_id")
+  tipo           String         @db.VarChar(20)
+  descripcion    String         @db.VarChar(4000)
+  responsableId  String?        @map("responsable_id")
+  area           String?        @db.VarChar(150)
+  inicioPrevisto String?        @map("inicio_previsto") @db.VarChar(10)
+  fechaLimite    String?        @map("fecha_limite") @db.VarChar(10)
+  ejecutadaAt    DateTime?      @map("ejecutada_at")
+  estado         String         @default("PENDIENTE") @db.VarChar(20)
+  evidencia      String?        @db.VarChar(4000)
+  observaciones  String?        @db.VarChar(4000)
+  cancelacionMotivo String?     @map("cancelacion_motivo") @db.VarChar(1000)
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  oportunidad    VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
+
+  @@index([oportunidadId, estado])
+  @@index([fechaLimite, estado])
+  @@map("voz_acciones_oportunidad")
+}
+
+model VozEvaluacionOportunidad {
+  id                  String         @id @default(uuid())
+  oportunidadId       String         @map("oportunidad_id")
+  indicador           String         @db.VarChar(500)
+  anteriorDesde       String         @map("anterior_desde") @db.VarChar(10)
+  anteriorHasta       String         @map("anterior_hasta") @db.VarChar(10)
+  posteriorDesde      String         @map("posterior_desde") @db.VarChar(10)
+  posteriorHasta      String         @map("posterior_hasta") @db.VarChar(10)
+  intervencionAt      DateTime       @map("intervencion_at")
+  opinionesAntes      Int            @map("opiniones_antes")
+  incidenciasAntes    Int            @map("incidencias_antes")
+  opinionesDespues    Int            @map("opiniones_despues")
+  incidenciasDespues  Int            @map("incidencias_despues")
+  tasaAntes           Float?         @map("tasa_antes")
+  tasaDespues         Float?         @map("tasa_despues")
+  variacionRelativa   Float?         @map("variacion_relativa")
+  variacionPuntos     Float?         @map("variacion_puntos")
+  resultado           String         @db.VarChar(30)
+  esperado            String?        @db.VarChar(2000)
+  observado           String?        @db.VarChar(2000)
+  evaluacionResponsable String?      @map("evaluacion_responsable") @db.VarChar(4000)
+  evidencia           String?        @db.VarChar(4000)
+  conclusion          String         @db.VarChar(4000)
+  actorId             String         @map("actor_id")
+  createdAt           DateTime       @default(now()) @map("created_at")
+  oportunidad         VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
+
+  @@index([oportunidadId, createdAt])
+  @@map("voz_evaluaciones_oportunidad")
+}
+
+model VozEventoOportunidad {
+  id             String         @id @default(uuid())
+  oportunidadId  String         @map("oportunidad_id")
+  accion         String         @db.VarChar(80)
+  actorId        String         @map("actor_id")
+  antes          Json?
+  despues        Json?
+  justificacion  String?        @db.VarChar(1000)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  oportunidad    VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
+
+  @@index([oportunidadId, createdAt])
+  @@map("voz_eventos_oportunidad")
+}
+
+model VozOportunidadError {
+  oportunidadId String         @map("oportunidad_id")
+  registroId    String         @map("registro_id")
+  oportunidad   VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
+  registro      RegistroError  @relation(fields: [registroId], references: [id], onDelete: Restrict)
+
+  @@id([oportunidadId, registroId])
+  @@index([registroId])
+  @@map("voz_oportunidad_errores")
+}
+
+model VozEjecucionRecurrencia {
+  id                  String    @id @default(uuid())
+  inicioAt            DateTime  @default(now()) @map("inicio_at")
+  finAt               DateTime? @map("fin_at")
+  estado              String    @default("EN_CURSO") @db.VarChar(20)
+  origen              String    @db.VarChar(20)
+  actorId             String?   @map("actor_id")
+  opinionesAnalizadas Int       @default(0) @map("opiniones_analizadas")
+  creadas             Int       @default(0)
+  actualizadas        Int       @default(0)
+  error               String?   @db.VarChar(1000)
+
+  @@index([inicioAt])
+  @@map("voz_ejecuciones_recurrencia")
 }
 
 model VozConfiguracion {

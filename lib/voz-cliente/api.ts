@@ -11,7 +11,7 @@ export async function autorizarVoz(permiso: PermissionKey) {
     const user = session?.user as { id?: string; rol?: string } | undefined
     if (!user?.id) return { rechazo: NextResponse.json({ error: 'Sesión requerida.' }, { status: 401 }) }
     if (!tienePermisoEnSesion(session, permiso)) return { rechazo: NextResponse.json({ error: 'No tenés permiso para esta acción.' }, { status: 403 }) }
-    return { user }
+    return { user, session }
 }
 
 export async function autorizarVozAlguno(permisos: PermissionKey[]) {

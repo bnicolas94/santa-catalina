@@ -1,0 +1,7 @@
+import { NextResponse } from 'next/server'
+import { autorizarVoz, errorVoz } from '@/lib/voz-cliente/api'
+import { evaluarOportunidad } from '@/lib/voz-cliente/oportunidades'
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+    const auth = await autorizarVoz('permisoVozOportunidades'); if (auth.rechazo) return auth.rechazo
+    try { return NextResponse.json(await evaluarOportunidad((await params).id, await request.json(), auth.user.id!), { headers: { 'Cache-Control': 'no-store' } }) } catch (e) { return errorVoz(e) }
+}

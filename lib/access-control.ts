@@ -71,6 +71,7 @@ const accessRules: AccessRule[] = [
     { path: '/api/voz-cliente/formularios', permissions: ['permisoVozConfiguracion'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente/invitaciones', permissions: ['permisoVozInvitaciones'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente/oportunidades', permissions: ['permisoVozOportunidades'], legacyRoles: ['ADMIN'] },
+    { path: '/api/voz-cliente/recurrencias', permissions: ['permisoVozOportunidades'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente/resumen', permissions: ['permisoVozEstadisticas'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente/casos', permissions: ['permisoVozCasos'], legacyRoles: ['ADMIN'] },
     { path: '/api/voz-cliente/opiniones', permissions: ['permisoVozVer', 'permisoVozCasos'], legacyRoles: ['ADMIN'] },
