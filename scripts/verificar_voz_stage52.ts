@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
-import { crearInvitacionParaPedido } from '@/lib/voz-cliente/invitaciones'
+import { crearInvitacionParaPedido, gestionarInvitacion } from '@/lib/voz-cliente/invitaciones'
 import { enviarOpinionPublica, obtenerContextoPublico } from '@/lib/voz-cliente/publico'
 import { CONFIG_INICIAL } from '@/lib/voz-cliente/inicial'
 import { estadoInvitacion, hashToken } from '@/lib/voz-cliente/reglas'
@@ -15,7 +15,7 @@ async function main() {
     const anterior = await prisma.vozConfiguracion.findUniqueOrThrow({ where })
     await prisma.vozConfiguracion.update({ where, data: { valor: { ...CONFIG_INICIAL, formularioVinculadoHabilitado: true } } })
     try {
-        const referencia = { spreadsheetId: 'sintetico', hoja: 'Pedidos_online', externalId: randomUUID(), estadoFuente: 'Entregado' }
+        const referencia = { spreadsheetId: 'sintetico', hoja: 'Pedidos_online', externalId: randomUUID(), estadoFuente: 'Entregado', huellaFuente: 'a'.repeat(64) }
         const crear = (reemitir = false) => crearInvitacionParaPedido(referencia, 'prueba', 7, prisma, { reemitir, confirmarEntrega: false, productos: ['Prueba'] })
         const resultados = await Promise.allSettled([crear(), crear()])
         const exitos = resultados.filter(r => r.status === 'fulfilled')
@@ -29,9 +29,25 @@ async function main() {
         await prisma.vozInvitacion.update({ where: { id }, data: { venceAt: new Date(0) } })
         assert.equal(estadoInvitacion({ ...guardada, venceAt: new Date(0) }), 'VENCIDA')
         await assert.rejects(crear(), /reemisión/)
+        await assert.rejects(crearInvitacionParaPedido({ ...referencia, fechaCompra: '2026-12-10', huellaFuente: 'b'.repeat(64) },
+            'prueba', 7, prisma, { reemitir: true, confirmarEntrega: false, productos: ['Otro'] }), /FOTOGRAFIA_NO_COINCIDE/)
+        assert.deepEqual(await prisma.vozPedidoExterno.findUniqueOrThrow({ where: { id: guardada.pedidoExternoId } }), guardada.pedidoExterno)
         const segunda = await crear(true)
         assert.notEqual(segunda.token, primera.token)
         assert.ok((await prisma.vozInvitacion.findUniqueOrThrow({ where: { id } })).revocadaAt)
+        const sinEstado = { ...referencia, externalId: randomUUID(), estadoFuente: null }
+        const manual = (confirmarEntrega: boolean) => crearInvitacionParaPedido(sinEstado, 'prueba', 7, prisma,
+            { reemitir: false, confirmarEntrega, productos: [] })
+        await assert.rejects(manual(false), /no figura como entregado/)
+        const confirmada = await manual(true)
+        const evento = await prisma.vozAuditoria.findFirstOrThrow({ where: { entidadId: confirmada.invitacionId } })
+        assert.equal((evento.detalle as { confirmacionManual: boolean }).confirmacionManual, true)
+        const accesoRevocado = { tipo: 'invitacion', token: confirmada.token }
+        const contextoRevocado = await obtenerContextoPublico(accesoRevocado)
+        await gestionarInvitacion(confirmada.invitacionId, 'prueba', true, 'Revocación de prueba')
+        await assert.rejects(enviarOpinionPublica({ acceso: accesoRevocado, contextoFirmado: contextoRevocado.publico.contextoFirmado,
+            claveEnvio: randomUUID().replaceAll('-', ''), calificacion: 5 }), { status: 410, message: /revocada/ })
+        assert.equal(await prisma.vozOpinion.count({ where: { invitacionId: confirmada.invitacionId } }), 0)
         const acceso = { tipo: 'invitacion', token: segunda.token }
         const contexto = await obtenerContextoPublico(acceso)
         const enviar = () => enviarOpinionPublica({ acceso, contextoFirmado: contexto.publico.contextoFirmado,
@@ -42,7 +58,7 @@ async function main() {
         const opinion = await prisma.vozOpinion.findUniqueOrThrow({ where: { invitacionId: segunda.invitacionId } })
         assert.equal(opinion.pedidoExternoId, guardada.pedidoExternoId)
         await assert.rejects(crear(true), /opinión vinculada/)
-        console.log('OK: concurrencia, hash, fotografía, vencimiento, reemisión y respuesta previa')
+        console.log('OK: concurrencia, hash, fotografía intacta, pedido modificado, vencimiento, reemisión, entrega manual, revocación y consumo único')
     } finally {
         await prisma.vozConfiguracion.update({ where, data: { valor: anterior.valor as object } })
     }

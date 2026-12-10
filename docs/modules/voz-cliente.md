@@ -219,3 +219,15 @@ Sólo Entregado es evidencia positiva de la fuente. Para un estado ausente o exp
 La integración aislada usa pedidos sintéticos y verifica generación concurrente, hash, fotografía, vencimiento, reemisión y consumo concurrente del formulario. No se dispone de capturas autenticadas de esta etapa.
 
 Validaciones locales: 51 pruebas de Voz del cliente, lint dirigido, TypeScript, build Webpack e integración PostgreSQL aislada.
+
+### Cierre de observaciones de la etapa 5.2
+
+La reemisión compara, dentro de la transacción, la huella existente y los datos de la primera fotografía contra el pedido revalidado. Si la huella falta o hay diferencias en fechas, ubicación, canal, modalidad, estado o productos, devuelve HTTP 409 con FOTOGRAFIA_NO_COINCIDE y solicita revisión administrativa. La fotografía y el enlace anterior conservan su estado. Un ID reutilizado con diferencias observables se bloquea. Si la fuente reutiliza un ID con los mismos datos comparados, no hay forma de distinguirlo; la fotografía no conserva datos de contacto.
+
+La asociación de Caja se usa únicamente cuando hay una correspondencia exacta con un local activo. Si hay cero o más de una, el ID de ubicación queda vacío. El texto original no se usa para inferir la sede comercial, de retiro ni de producción.
+
+El panel asocia enlace, mensaje editable y teléfono autorizado al ID de invitación. Limpia el conjunto al revocarla o vencer y lo reemplaza al emitir otro enlace. Al recuperar el foco, comprueba el estado de la invitación y retira el conjunto si ya no figura vigente.
+
+Lint dirigido y las 54 pruebas del módulo pasaron. La integración PostgreSQL aislada verificó reemisión bloqueada por cambios, fotografía intacta, confirmación manual auditada, revocación administrativa y rechazo 410 del token revocado, además de emisión y consumo concurrentes. Los conflictos de serialización de las pruebas concurrentes fueron manejados por el flujo existente. No se requiere migración.
+
+TypeScript (tsc --noEmit) y build de producción con Webpack completados correctamente.

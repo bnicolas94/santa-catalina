@@ -15,6 +15,7 @@ const motivos: Record<string, string> = {
     FECHA_INVALIDA: 'La fecha del pedido es inválida.',
     ESTADO_NO_ENTREGADO: 'La fuente no registra el pedido como entregado.',
     PEDIDO_CANCELADO: 'El pedido está cancelado.',
+    FOTOGRAFIA_NO_COINCIDE: 'El pedido difiere de la fotografía histórica. Solicitá una revisión administrativa.',
     PEDIDO_MODIFICADO: 'El pedido cambió. Volvé a consultarlo y revisar los datos.',
     IDENTIDAD_NO_VERIFICABLE: 'El pedido ya no puede identificarse en la fuente.',
 }
@@ -36,9 +37,8 @@ export default function InvitacionesPanel() {
     const [confirmarEntrega, setConfirmarEntrega] = useState(false)
     const [reemitir, setReemitir] = useState(false)
     const [contactoAutorizado, setContactoAutorizado] = useState(false)
-    const [telefonoWhatsApp, setTelefonoWhatsApp] = useState<string | null>(null)
-    const [mensaje, setMensaje] = useState('')
-    const [enlace, setEnlace] = useState('')
+    const [compartir, setCompartir] = useState<{ id: string; venceAt: string; enlace: string; telefono: string | null; mensaje: string }>()
+    const { enlace, telefono: telefonoWhatsApp, mensaje } = compartir ?? { enlace: '', telefono: null, mensaje: '' }
     const [error, setError] = useState('')
     const [estado, setEstado] = useState('')
     const [busy, setBusy] = useState(false)
@@ -46,6 +46,22 @@ export default function InvitacionesPanel() {
     const [motivo, setMotivo] = useState('')
 
     useEffect(() => { void peticion('').then(setInvitaciones).catch(e => setError(e.message)) }, [])
+
+    useEffect(() => {
+        if (!compartir) return
+        const { id, venceAt } = compartir
+        const limpiar = () => setCompartir(actual => actual?.id === id ? undefined : actual)
+        const timer = window.setInterval(() => { if (Date.parse(venceAt) <= Date.now()) limpiar() }, 1000)
+        const revisar = () => {
+            if (Date.parse(venceAt) <= Date.now()) limpiar()
+            void peticion('').then((filas: Invitacion[]) => {
+                setInvitaciones(filas)
+                if (!filas.some(i => i.id === id && ['GENERADA', 'ENVIADA'].includes(i.estado))) limpiar()
+            }).catch(() => {})
+        }
+        window.addEventListener('focus', revisar)
+        return () => { window.clearInterval(timer); window.removeEventListener('focus', revisar) }
+    }, [compartir])
 
     async function ejecutar(fn: () => Promise<void>) {
         setBusy(true)
@@ -102,9 +118,7 @@ export default function InvitacionesPanel() {
                 const r = await peticion('', 'POST', { spreadsheetId: seleccion.spreadsheetId, hoja: seleccion.hoja,
                     externalId: seleccion.externalId, version: seleccion.version, confirmarEntrega, reemitir, contactoAutorizado })
                 const url = new URL(r.enlace, window.location.origin).href
-                setEnlace(url)
-                setTelefonoWhatsApp(r.telefonoWhatsApp)
-                setMensaje('¡Hola! 👋❤️\n\nMuchas gracias por elegir Santa Catalina.\n\nNos gustaría conocer cómo fue tu experiencia con tu pedido. Tu opinión es muy importante para nosotros y nos ayuda a seguir mejorando.\n\n¿Nos regalás un minuto para responder una breve encuesta?\n\n' + url + '\n\n¡Muchas gracias por acompañarnos! 🥪')
+                setCompartir({ id: r.invitacionId, venceAt: r.venceAt, enlace: url, telefono: r.telefonoWhatsApp, mensaje: '¡Hola! 👋❤️\n\nMuchas gracias por elegir Santa Catalina.\n\nNos gustaría conocer cómo fue tu experiencia con tu pedido. Tu opinión es muy importante para nosotros y nos ayuda a seguir mejorando.\n\n¿Nos regalás un minuto para responder una breve encuesta?\n\n' + url + '\n\n¡Muchas gracias por acompañarnos! 🥪' })
                 setSeleccion(undefined)
                 setInvitaciones(await peticion(''))
             })}>Confirmar y generar enlace</button>
@@ -112,7 +126,7 @@ export default function InvitacionesPanel() {
         {enlace && <div className={styles.group}>
             <label>Enlace individual<input value={enlace} readOnly /></label>
             {telefonoWhatsApp && <a href={`https://wa.me/${telefonoWhatsApp}?text=${encodeURIComponent(mensaje)}`} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>}
-            <label>Mensaje editable<textarea rows={9} value={mensaje} onChange={e => setMensaje(e.target.value)} /></label>
+            <label>Mensaje editable<textarea rows={9} value={mensaje} onChange={e => setCompartir({ ...compartir!, mensaje: e.target.value })} /></label>
             <button className={styles.secondary} disabled={busy} onClick={() => ejecutar(async () => {
                 await navigator.clipboard.writeText(mensaje)
                 setEstado('Mensaje copiado.')
@@ -132,6 +146,7 @@ export default function InvitacionesPanel() {
                 <label>Motivo<input value={motivo} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label>
                 <button className={styles.primary} disabled={busy || !motivo.trim()} onClick={() => ejecutar(async () => {
                     await peticion('', 'PATCH', { id: i.id, motivo, accion: 'REVOCAR' })
+                    setCompartir(actual => actual?.id === i.id ? undefined : actual)
                     setRevocacion('')
                     setInvitaciones(await peticion(''))
                 })}>Confirmar revocación</button>

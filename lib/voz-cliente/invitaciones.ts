@@ -1,3 +1,4 @@
+import { fotografiaCoincide } from './invitaciones-reglas'
 import { obtenerConfiguracionVoz } from './configuracion'
 import { normalizarTexto } from '@/lib/google-sheets-caja'
 import { Prisma, type PrismaClient } from '@prisma/client'
@@ -41,6 +42,12 @@ export async function crearInvitacionParaPedido(referencia: unknown, actorId: st
                     throw new VozClienteError('Confirmá expresamente una reemisión si ya existe un enlace anterior.', 409)
                 }
                 if (previa) {
+                    const campos = ['fechaCompra', 'fechaEntrega', 'ubicacionId', 'ubicacionTexto', 'modalidad', 'canal', 'estadoFuente'] as const
+                    if (!fotografiaCoincide(externo, pedido,
+                        [...campos.map(c => externo[c]), externo.productos],
+                        [...campos.map(c => pedido[c]), opciones?.productos ?? pedido.productos])) {
+                        throw new VozClienteError('FOTOGRAFIA_NO_COINCIDE', 409)
+                    }
                     const respondida = await tx.vozInvitacion.count({ where: { pedidoExternoId: externo.id, respondidaAt: { not: null } } })
                     if (respondida) throw new VozClienteError('Ya existe una invitación respondida.', 409)
                     await tx.vozInvitacion.updateMany({ where: { pedidoExternoId: externo.id, revocadaAt: null, respondidaAt: null },
@@ -60,4 +67,18 @@ export async function crearInvitacionParaPedido(referencia: unknown, actorId: st
         }
     }
     throw new VozClienteError('No se pudo generar la invitación por cambios simultáneos.', 409)
+}
+
+export async function gestionarInvitacion(id: string, actorId: string, revocar: boolean, motivo: string | null) {
+    if (revocar && !motivo?.trim()) throw new VozClienteError('Indicá un motivo de revocación.')
+    await prisma.$transaction(async tx => {
+        const ahora = new Date()
+        const cambio = await tx.vozInvitacion.updateMany({
+            where: { id, revocadaAt: null, respondidaAt: null, ...(revocar ? {} : { enviadaAt: null, venceAt: { gt: ahora } }) },
+            data: revocar ? { revocadaAt: ahora, revocadaPorId: actorId } : { enviadaAt: ahora, enviadaPorId: actorId },
+        })
+        if (!cambio.count) throw new VozClienteError('No se puede aplicar la acción al estado actual.', 409)
+        await tx.vozAuditoria.create({ data: { entidad: 'INVITACION', entidadId: id, accion: revocar ? 'REVOCAR' : 'MARCAR_ENVIADA',
+            actorId, detalle: { motivo } } })
+    })
 }
