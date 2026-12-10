@@ -17,7 +17,8 @@ export async function GET() {
                 responsableId: true, reincideDeId: true, riesgoAlimentario: true, createdAt: true, cerradaAt: true,
                 ultimaIncidenciaAt: true, version: true, evaluaciones: { orderBy: { createdAt: 'desc' }, take: 1,
                     select: { resultado: true, oportunidadVersion: true } } } }),
-            prisma.vozAccionOportunidad.findMany({ where: { estado: { in: ['PENDIENTE', 'EN_EJECUCION'] }, oportunidad: { estado: { not: 'CERRADA' }, principalId: null } },
+            prisma.vozAccionOportunidad.findMany({ where: { estado: { in: ['PENDIENTE', 'EN_EJECUCION'] },
+                OR: [{ oportunidad: { estado: { not: 'CERRADA' }, principalId: null } }, { oportunidad: { principal: { estado: { not: 'CERRADA' } } } }] },
                 select: { fechaLimite: true } }),
         ])
         const abiertas = oportunidades.filter(o => o.estado !== 'CERRADA')
@@ -28,6 +29,8 @@ export async function GET() {
         const cierres = oportunidades.filter(o => o.cerradaAt && o.cerradaAt >= o.createdAt)
         const diasCierre = cierres.length ? cierres.reduce((n, o) => n + (o.cerradaAt!.getTime() - o.createdAt.getTime()) / 86400000, 0) / cierres.length : null
         const ultimaIncidencia = oportunidades.reduce<Date | null>((max, o) => o.ultimaIncidenciaAt && (!max || o.ultimaIncidenciaAt > max) ? o.ultimaIncidenciaAt : max, null)
+        const evaluacionesDesactualizadas = abiertas.filter(o => o.evaluaciones.length > 0 && !vigente(o)).length
+        const evaluacionesInsuficientes = abiertas.filter(o => o.evaluaciones.length > 0 && vigente(o) && o.evaluaciones[0].resultado === 'EVIDENCIA_INSUFICIENTE').length
         return NextResponse.json({
             activas: abiertas.length, detectadas: abiertas.filter(o => o.estado === 'DETECTADA').length,
             analisis: abiertas.filter(o => o.estado === 'EN_ANALISIS').length,
@@ -42,6 +45,7 @@ export async function GET() {
             horizonteAccionesDias: config.accionesProximasDias,
             seguimientosVencidos: abiertas.filter(o => o.estado === 'EN_SEGUIMIENTO' && o.fechaSeguimiento && o.fechaSeguimiento < hoy).length,
             evaluacionesPendientes: abiertas.filter(o => !o.evaluaciones.length || !vigente(o) || ['PENDIENTE', 'EVIDENCIA_INSUFICIENTE'].includes(o.evaluaciones[0].resultado)).length,
+            evaluacionesDesactualizadas, evaluacionesInsuficientes,
             riesgosPendientes: abiertas.filter(o => o.riesgoAlimentario).length,
             efectivas, totalEvaluaciones: evaluadas.length, porcentajeEfectivas: evaluadas.length ? efectivas / evaluadas.length * 100 : null,
             ultimaIncidenciaAt: ultimaIncidencia, diasCierre, cierresMedidos: cierres.length, corte: hoy,

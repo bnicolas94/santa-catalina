@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { obtenerConfiguracionVoz } from './configuracion'
-import { identidadCategoria } from './oportunidades-reglas'
+import { identidadAspecto, identidadCategoria } from './oportunidades-reglas'
 import { VozClienteError } from './reglas'
 
 export type ConfigMotor = { recurrenciaCasos: number; recurrenciaDias: number; recurrenciaDimensiones: string[]; aspectosDisconformidad: string[]; reincidenciaDias: number; frecuenciaDeteccionMinutos: number }
@@ -22,7 +22,7 @@ export function señalesOpinion(o: OpinionMotor, config: ConfigMotor) {
         señales.set(key, { titulo: c.nombre, categoriaId: c.id, origen: 'CATEGORIA' })
     }
     for (const r of o.respuestas) if (config.aspectosDisconformidad.includes(r.pregunta.codigo) && (r.valor === 1 || r.valor === 2)) {
-        señales.set(`A:${r.pregunta.codigo}:${r.pregunta.texto.normalize('NFD').toLowerCase()}`, { titulo: `Aspecto: ${r.pregunta.texto}`, categoriaId: null, origen: 'ASPECTO' })
+        señales.set(identidadAspecto(r.pregunta.codigo, r.pregunta.texto), { titulo: `Aspecto: ${r.pregunta.texto}`, categoriaId: null, origen: 'ASPECTO' })
     }
     if (o.caso?.inconveniente?.trim()) {
         const nombre = o.caso.inconveniente.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ')
@@ -56,74 +56,105 @@ export function agruparRecurrencias(opiniones: OpinionMotor[], config: ConfigMot
     return [...grupos.values()].filter(g => !exigirUmbral || g.opinionIds.size >= (g.senal === 'R:INOCUIDAD' ? 1 : config.recurrenciaCasos))
 }
 
+const PRECEDENCIA_DIMENSION: Record<string, number> = { GENERAL: 0, SUCURSAL: 1, MODALIDAD: 2, CANAL: 3, PRODUCTO: 4 }
+
 export function consolidarDetecciones(grupos: ReturnType<typeof agruparRecurrencias>) {
-    const porSenal = new Map<string, typeof grupos>()
-    for (const grupo of grupos) porSenal.set(grupo.senal, [...(porSenal.get(grupo.senal) ?? []), grupo])
-    return [...porSenal.values()].map(relacionadas => ({
-        principal: relacionadas.find(g => g.dimension === 'GENERAL') ?? relacionadas.sort((a, b) => b.opinionIds.size - a.opinionIds.size)[0],
-        relacionadas,
-    }))
+    // Regla de selección principal: se consolidan únicamente duplicados técnicos con idéntica señal y exactamente
+    // el mismo conjunto de opiniones; precedencia: GENERAL > SUCURSAL > MODALIDAD > CANAL > PRODUCTO.
+    const porFirma = new Map<string, typeof grupos>()
+    for (const grupo of grupos) {
+        const firma = `${grupo.senal}\0${[...grupo.opinionIds].sort().join(',')}`
+        porFirma.set(firma, [...(porFirma.get(firma) ?? []), grupo])
+    }
+    return [...porFirma.values()].map(relacionadas => {
+        const ordenadas = [...relacionadas].sort((a, b) =>
+            (PRECEDENCIA_DIMENSION[a.dimension] ?? 99) - (PRECEDENCIA_DIMENSION[b.dimension] ?? 99)
+            || b.opinionIds.size - a.opinionIds.size
+            || a.clave.localeCompare(b.clave))
+        return { principal: ordenadas[0], relacionadas }
+    }).sort((a, b) => (PRECEDENCIA_DIMENSION[a.principal.dimension] ?? 99) - (PRECEDENCIA_DIMENSION[b.principal.dimension] ?? 99)
+        || b.principal.opinionIds.size - a.principal.opinionIds.size)
 }
 
 export async function ejecutarRecurrencias(origen: 'MANUAL' | 'PROGRAMADO', actorId?: string) {
-    const configuracion = (await obtenerConfiguracionVoz()).valor as ConfigMotor
     const inicio = new Date()
-    await prisma.vozEjecucionRecurrencia.updateMany({ where: { estado: 'EN_CURSO', inicioAt: { lt: new Date(inicio.getTime() - 10 * 60000) } },
-        data: { estado: 'INTERRUMPIDA', finAt: inicio, error: 'La ejecución no finalizó antes del reinicio o plazo esperado.' } })
     const ejecucion = await prisma.vozEjecucionRecurrencia.create({ data: { origen, actorId } })
     try {
         const resultado = await prisma.$transaction(async tx => {
             const lock = await tx.$queryRaw<Array<{ obtenido: boolean }>>`SELECT pg_try_advisory_xact_lock(91234761) AS obtenido`
             if (!lock[0]?.obtenido) throw new VozClienteError('El detector ya está en ejecución.', 409)
+            await tx.vozEjecucionRecurrencia.updateMany({ where: { id: { not: ejecucion.id }, estado: 'EN_CURSO', inicioAt: { lt: new Date(inicio.getTime() - 10 * 60000) } },
+                data: { estado: 'INTERRUMPIDA', finAt: inicio, error: 'La ejecución no finalizó antes del reinicio o plazo esperado.' } })
+            const configuracion = (await obtenerConfiguracionVoz(tx)).valor as ConfigMotor
             const desde = new Date(inicio.getTime() - Math.max(configuracion.recurrenciaDias, configuracion.reincidenciaDias) * 86400000)
             const opiniones = await cargarOpiniones(desde, tx)
             const ventanaGeneral = new Date(inicio.getTime() - configuracion.recurrenciaDias * 86400000)
-            const grupos = consolidarDetecciones(agruparRecurrencias(opiniones, configuracion, false))
+            const ventanaReincidencia = new Date(inicio.getTime() - configuracion.reincidenciaDias * 86400000)
+            const todosGrupos = agruparRecurrencias(opiniones, configuracion, false)
+            const grupos = consolidarDetecciones(todosGrupos)
+            const slicesPorSenalDimension = new Map<string, number>()
+            for (const item of todosGrupos) {
+                const umbralItem = item.riesgo ? 1 : configuracion.recurrenciaCasos
+                const recientes = opiniones.filter(o => o.createdAt >= ventanaGeneral && item.opinionIds.has(o.id)).length
+                if (recientes >= umbralItem) {
+                    const k = `${item.senal}\0${item.dimension}`
+                    slicesPorSenalDimension.set(k, (slicesPorSenalDimension.get(k) ?? 0) + 1)
+                }
+            }
             let creadas = 0, actualizadas = 0
             for (const conjunto of grupos) {
                 const g = conjunto.principal
                 const claves = conjunto.relacionadas.map(x => x.clave)
-                const coincidente = await tx.vozOportunidad.findFirst({ where: { estado: { not: 'CERRADA' }, principalId: null, OR: [{ senalClave: g.senal, origen: 'AUTOMATICA' }, { claveActiva: { in: claves } },
-                    { relacionadas: { some: { senalClave: g.senal } } }] },
+                const coincidente = await tx.vozOportunidad.findFirst({ where: { estado: { not: 'CERRADA' }, principalId: null,
+                    OR: [{ claveActiva: { in: claves } }, { relacionadas: { some: { claveProblema: { in: claves } } } }] },
                     orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true, casosDetectados: true, riesgoAlimentario: true, ultimaIncidenciaAt: true,
-                        principalId: true,
                         exclusiones: { where: { revertidaAt: null }, select: { opinionId: true } } } })
-                const activa = coincidente?.principalId ? await tx.vozOportunidad.findUnique({ where: { id: coincidente.principalId }, select: { id: true, createdAt: true, casosDetectados: true,
-                    riesgoAlimentario: true, ultimaIncidenciaAt: true, principalId: true, exclusiones: { where: { revertidaAt: null }, select: { opinionId: true } } } }) : coincidente
-                if (activa) {
-                    const excluidas = new Set(activa.exclusiones.map(x => x.opinionId))
-                    const nuevasOpiniones = opiniones.filter(o => o.createdAt > activa.createdAt && o.createdAt >= ventanaGeneral && g.opinionIds.has(o.id) && !excluidas.has(o.id))
+                if (coincidente) {
+                    const excluidas = new Set(coincidente.exclusiones.map(x => x.opinionId))
+                    const nuevasOpiniones = opiniones.filter(o => o.createdAt > coincidente.createdAt && o.createdAt >= ventanaGeneral && g.opinionIds.has(o.id) && !excluidas.has(o.id))
                     const opinionIds = nuevasOpiniones.map(o => o.id)
                     const riesgoNuevo = nuevasOpiniones.some(o => o.riesgoAlimentario)
-                    const nuevas = await tx.vozOportunidadOpinion.createMany({ data: opinionIds.map(opinionId => ({ oportunidadId: activa.id, opinionId })), skipDuplicates: true })
-                    if (nuevas.count || (riesgoNuevo && !activa.riesgoAlimentario)) {
-                        const total = await tx.vozOportunidadOpinion.count({ where: { oportunidadId: activa.id } })
-                        await tx.vozOportunidad.update({ where: { id: activa.id }, data: { casosDetectados: total,
-                            ultimaIncidenciaAt: nuevasOpiniones.reduce((max, o) => !max || o.createdAt > max ? o.createdAt : max, activa.ultimaIncidenciaAt),
-                            riesgoAlimentario: activa.riesgoAlimentario || riesgoNuevo, prioridad: g.riesgo ? 'CRITICA' : undefined, version: { increment: 1 } } })
-                        await tx.vozEventoOportunidad.create({ data: { oportunidadId: activa.id, accion: 'NUEVA_EVIDENCIA', actorId: actorId ?? 'MOTOR', despues: { opinionIds, total, dimensiones: conjunto.relacionadas.map(x => x.dimension) } } })
+                    const nuevas = await tx.vozOportunidadOpinion.createMany({ data: opinionIds.map(opinionId => ({ oportunidadId: coincidente.id, opinionId })), skipDuplicates: true })
+                    if (nuevas.count || (riesgoNuevo && !coincidente.riesgoAlimentario)) {
+                        const total = await tx.vozOportunidadOpinion.count({ where: { oportunidadId: coincidente.id } })
+                        await tx.vozOportunidad.update({ where: { id: coincidente.id }, data: { casosDetectados: total,
+                            ultimaIncidenciaAt: nuevasOpiniones.reduce((max, o) => !max || o.createdAt > max ? o.createdAt : max, coincidente.ultimaIncidenciaAt),
+                            riesgoAlimentario: coincidente.riesgoAlimentario || riesgoNuevo, prioridad: g.riesgo ? 'CRITICA' : undefined, version: { increment: 1 } } })
+                        await tx.vozEventoOportunidad.create({ data: { oportunidadId: coincidente.id, accion: 'NUEVA_EVIDENCIA', actorId: actorId ?? 'MOTOR', despues: { opinionIds, total, dimensiones: conjunto.relacionadas.map(x => x.dimension) } } })
                         actualizadas++
                     }
                     continue
                 }
-                const anterior = await tx.vozOportunidad.findFirst({ where: { estado: 'CERRADA', principalId: null, OR: [{ senalClave: g.senal, origen: 'AUTOMATICA' }, { claveProblema: { in: claves } },
-                    { relacionadas: { some: { senalClave: g.senal } } }] }, orderBy: { cerradaAt: 'desc' }, select: { id: true, cerradaAt: true } })
+                const anterior = await tx.vozOportunidad.findFirst({ where: { estado: 'CERRADA', principalId: null,
+                    OR: [{ claveProblema: { in: claves } }, { relacionadas: { some: { claveProblema: { in: claves } } } }] },
+                    orderBy: { cerradaAt: 'desc' }, select: { id: true, cerradaAt: true } })
                 const umbral = g.riesgo ? 1 : configuracion.recurrenciaCasos
-                if (anterior?.cerradaAt) {
-                    const posteriores = opiniones.filter(o => o.createdAt > anterior.cerradaAt! && o.createdAt.getTime() >= inicio.getTime() - configuracion.reincidenciaDias * 86400000 && g.opinionIds.has(o.id))
-                    if (posteriores.length < umbral) continue
+                const filtradas = anterior?.cerradaAt
+                    ? opiniones.filter(o => o.createdAt > anterior.cerradaAt! && o.createdAt >= ventanaReincidencia && g.opinionIds.has(o.id))
+                    : opiniones.filter(o => o.createdAt >= ventanaGeneral && g.opinionIds.has(o.id))
+                if (filtradas.length < umbral) continue
+                const evidencias = filtradas.map(o => o.id)
+                if (g.dimension !== 'GENERAL' && configuracion.recurrenciaDimensiones.includes('GENERAL')) {
+                    const generalActiva = await tx.vozOportunidad.findFirst({ where: { estado: { not: 'CERRADA' }, principalId: null, dimension: 'GENERAL', senalClave: g.senal },
+                        select: { opiniones: { select: { opinionId: true } } } })
+                    if (generalActiva) {
+                        if (g.riesgo) continue
+                        const yaCubiertas = new Set(generalActiva.opiniones.map(x => x.opinionId))
+                        const todasCubiertas = evidencias.every(id => yaCubiertas.has(id))
+                        const slicesActivos = slicesPorSenalDimension.get(`${g.senal}\0${g.dimension}`) ?? 0
+                        if (todasCubiertas && slicesActivos < 2) continue
+                    }
                 }
-                if (!anterior && opiniones.filter(o => o.createdAt >= ventanaGeneral && g.opinionIds.has(o.id)).length < umbral) continue
-                const evidencias = anterior?.cerradaAt ? opiniones.filter(o => o.createdAt > anterior.cerradaAt! && g.opinionIds.has(o.id)).map(o => o.id) : opiniones.filter(o => o.createdAt >= ventanaGeneral && g.opinionIds.has(o.id)).map(o => o.id)
+                const ultimaEvidencia = filtradas.reduce((max, o) => o.createdAt > max ? o.createdAt : max, filtradas[0].createdAt)
                 const o = await tx.vozOportunidad.create({ data: { titulo: g.titulo, origen: 'AUTOMATICA', dimension: g.dimension, categoriaId: g.categoriaId,
                     ubicacionId: g.ubicacionId, modalidad: g.modalidad, canal: g.canal, productoClave: g.productoClave, claveProblema: g.clave, claveActiva: g.clave,
                     senalClave: g.senal, criterioMedicion: { tipo: 'SENAL', clave: g.senal, aspectosDisconformidad: configuracion.aspectosDisconformidad },
-                    casosDetectados: evidencias.length, primeraDeteccionAt: inicio, ultimaIncidenciaAt: g.ultima,
-                    riesgoAlimentario: opiniones.some(x => evidencias.includes(x.id) && x.riesgoAlimentario),
+                    casosDetectados: evidencias.length, primeraDeteccionAt: inicio, ultimaIncidenciaAt: ultimaEvidencia,
+                    riesgoAlimentario: filtradas.some(x => x.riesgoAlimentario),
                     prioridad: g.riesgo ? 'CRITICA' : 'MEDIA', creadaPorId: actorId ?? 'MOTOR', reincideDeId: anterior?.id,
                     opiniones: { create: evidencias.map(opinionId => ({ opinionId })) } } })
                 await tx.vozEventoOportunidad.create({ data: { oportunidadId: o.id, accion: anterior ? 'REINCIDENCIA' : 'DETECCION_AUTOMATICA', actorId: actorId ?? 'MOTOR',
-                    despues: { opinionIds: evidencias, dimension: g.dimension, dimensionesRelacionadas: conjunto.relacionadas.map(x => ({ dimension: x.dimension, valor: x.ubicacionId ?? x.modalidad ?? x.canal })), senalOrigen: g.senalOrigen, ventanaDias: configuracion.recurrenciaDias, umbral, reincideDeId: anterior?.id ?? null } } })
+                    despues: { opinionIds: evidencias, dimension: g.dimension, dimensionesRelacionadas: conjunto.relacionadas.map(x => ({ dimension: x.dimension, valor: x.ubicacionId ?? x.modalidad ?? x.canal })), senalOrigen: g.senalOrigen, ventanaDias: anterior?.cerradaAt ? configuracion.reincidenciaDias : configuracion.recurrenciaDias, umbral, reincideDeId: anterior?.id ?? null } } })
                 creadas++
             }
             await tx.vozEjecucionRecurrencia.update({ where: { id: ejecucion.id }, data: { estado: 'COMPLETADA', finAt: new Date(), opinionesAnalizadas: opiniones.length, creadas, actualizadas } })
@@ -141,6 +172,8 @@ export function iniciarDetectorVoz() {
     if (worker || process.env.VOZ_RECURRENCIAS_AUTO === 'false') return
     const comprobar = async () => {
         try {
+            const enCurso = await prisma.vozEjecucionRecurrencia.findFirst({ where: { estado: 'EN_CURSO', inicioAt: { gte: new Date(Date.now() - 10 * 60000) } }, select: { id: true } })
+            if (enCurso) return
             const config = (await obtenerConfiguracionVoz()).valor as ConfigMotor
             const ultima = await prisma.vozEjecucionRecurrencia.findFirst({ where: { estado: { in: ['COMPLETADA', 'ERROR', 'INTERRUMPIDA'] } }, orderBy: { inicioAt: 'desc' }, select: { inicioAt: true } })
             if (!ultima || Date.now() - ultima.inicioAt.getTime() >= config.frecuenciaDeteccionMinutos * 60000) await ejecutarRecurrencias('PROGRAMADO')

@@ -3,8 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { CONFIG_INICIAL } from './inicial'
 import { validarConfiguracion, VozClienteError } from './reglas'
 
-export async function obtenerConfiguracionVoz() {
-    const registro = await prisma.vozConfiguracion.findUnique({ where: { clave: 'general' } })
+export async function obtenerConfiguracionVoz(db: Prisma.TransactionClient | typeof prisma = prisma) {
+    const registro = await db.vozConfiguracion.findUnique({ where: { clave: 'general' } })
     return registro ? { ...registro, valor: { ...CONFIG_INICIAL, ...(registro.valor as Record<string, unknown>) } } : { clave: 'general', valor: CONFIG_INICIAL, version: 0, actualizadoPorId: null, updatedAt: null }
 }
 

@@ -16,10 +16,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
                 categorias: { select: { categoria: { select: { nombre: true } } } }, respuestas: { select: { pregunta: { select: { texto: true, tipo: true } }, valor: true } },
                 caso: { select: { id: true, estado: true, errorConfirmado: true } } } } } },
             acciones: { orderBy: { createdAt: 'asc' } }, evaluaciones: { orderBy: { createdAt: 'desc' } }, eventos: { orderBy: { createdAt: 'desc' } },
-            errores: { select: { registro: { select: { id: true, fecha: true } } } }, reincideDe: { select: { id: true, titulo: true } },
+            errores: { select: { registro: { select: { id: true, fecha: true, error: true, area: { select: { nombre: true } } } } } }, reincideDe: { select: { id: true, titulo: true } },
             exclusiones: { select: { opinionId: true, motivo: true, actorId: true, creadaAt: true, revertidaAt: true, reversionMotivo: true } },
-            relacionadas: { select: { id: true, titulo: true, estado: true, acciones: { select: { id: true, descripcion: true, estado: true } },
-                evaluaciones: { select: { id: true, resultado: true } } } },
+            relacionadas: { select: { id: true, titulo: true, estado: true, prioridad: true, origen: true, dimension: true, responsableId: true, areaResponsable: true, fechaLimite: true, ultimaIncidenciaAt: true,
+                acciones: { orderBy: { createdAt: 'asc' } },
+                evaluaciones: { orderBy: { createdAt: 'desc' } },
+                errores: { select: { registro: { select: { id: true, fecha: true, error: true, area: { select: { nombre: true } } } } } },
+                eventos: { orderBy: { createdAt: 'desc' }, take: 20 } } },
             principal: { select: { id: true, titulo: true } },
         } })
         if (!oportunidad) throw new VozClienteError('Oportunidad inexistente.', 404)

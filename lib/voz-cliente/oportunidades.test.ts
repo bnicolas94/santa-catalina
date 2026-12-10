@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { agruparRecurrencias, consolidarDetecciones, medirSenal, señalesOpinion } from './recurrencias'
-import { identidadCategoria, tasasEfectividad, TRANSICIONES_OPORTUNIDAD, validarAccion, validarCierreOportunidad } from './oportunidades-reglas'
+import { identidadAspecto, identidadCategoria, tasasEfectividad, TRANSICIONES_OPORTUNIDAD, validarAccion, validarCierreOportunidad } from './oportunidades-reglas'
+import { filtrosOportunidad } from './oportunidades-filtros'
 import { validarConfiguracion } from './reglas'
 import { CONFIG_INICIAL } from './inicial'
 
@@ -94,6 +95,40 @@ test('transiciones y cancelación de acciones', () => {
 
 test('configuración del motor se valida en servidor', () => {
     assert.equal(validarConfiguracion(CONFIG_INICIAL).recurrenciaCasos, 3)
+    assert.equal(validarConfiguracion({ ...CONFIG_INICIAL, accionesProximasDias: 5 }).accionesProximasDias, 5)
+    assert.throws(() => validarConfiguracion({ ...CONFIG_INICIAL, accionesProximasDias: 0 }))
     assert.throws(() => validarConfiguracion({ ...CONFIG_INICIAL, recurrenciaDimensiones: ['GENERAL', 'GENERAL'] }))
     assert.throws(() => validarConfiguracion({ ...CONFIG_INICIAL, muestraMinima: 0 }))
+})
+
+test('sin GENERAL separa Gutiérrez y Villa Elisa y evita duplicados técnicos por modalidad', () => {
+    const gut = ['g1', 'g2', 'g3'].map(id => ({ ...opinion(id, '2026-12-01', categoria('demora', 'Demora'), 'gutierrez'), modalidad: 'RETIRO' }))
+    const ve = ['v1', 'v2', 'v3'].map(id => ({ ...opinion(id, '2026-12-01', categoria('demora', 'Demora'), 'villa-elisa'), modalidad: 'DELIVERY' }))
+    const grupos = agruparRecurrencias(asOpiniones([...gut, ...ve]), { ...config, recurrenciaDimensiones: ['SUCURSAL', 'MODALIDAD'] })
+    const consolidadas = consolidarDetecciones(grupos)
+    assert.equal(consolidadas.length, 2)
+    assert.deepEqual(consolidadas.map(c => c.principal.ubicacionId).sort(), ['gutierrez', 'villa-elisa'])
+})
+
+test('diferencia empresa, sucursal y modalidad cuando comparten evidencias parciales', () => {
+    const gut = ['g1', 'g2', 'g3'].map(id => ({ ...opinion(id, '2026-12-01', categoria('demora', 'Demora'), 'gutierrez'), modalidad: 'RETIRO' }))
+    const ve = ['v1', 'v2', 'v3'].map(id => ({ ...opinion(id, '2026-12-01', categoria('demora', 'Demora'), 'villa-elisa'), modalidad: 'RETIRO' }))
+    const grupos = agruparRecurrencias(asOpiniones([...gut, ...ve]), { ...config, recurrenciaDimensiones: ['GENERAL', 'SUCURSAL', 'MODALIDAD'] })
+    const consolidadas = consolidarDetecciones(grupos)
+    // GENERAL y MODALIDAD:RETIRO comparten las 6 opiniones (se consolidan en GENERAL); cada sucursal conserva su oportunidad específica de 3 opiniones.
+    assert.equal(consolidadas.length, 3)
+    assert.equal(consolidadas[0].principal.dimension, 'GENERAL')
+    assert.deepEqual(consolidadas[0].relacionadas.map(r => r.dimension).sort(), ['GENERAL', 'MODALIDAD'])
+    assert.deepEqual(consolidadas.slice(1).map(c => c.principal.ubicacionId).sort(), ['gutierrez', 'villa-elisa'])
+})
+
+test('identidad de aspecto normaliza acentos y filtros excluyen secundarias', () => {
+    assert.equal(identidadAspecto('presentacion', 'Presentación'), identidadAspecto('presentacion', 'presentacion'))
+    const f1 = filtrosOportunidad(new URLSearchParams(''))
+    assert.equal(f1.where.principalId, null)
+    const f2 = filtrosOportunidad(new URLSearchParams('riesgo=pendientes'))
+    assert.equal(f2.where.riesgoAlimentario, true)
+    assert.deepEqual(f2.where.estado, { not: 'CERRADA' })
+    assert.throws(() => validarCierreOportunidad([{ tipo: 'CORRECTIVA', estado: 'EJECUTADA', cancelacionMotivo: null }], { resultado: 'EVIDENCIA_INSUFICIENTE', conclusion: 'Sin muestra', oportunidadVersion: 2 }, 2, null))
+    assert.doesNotThrow(() => validarCierreOportunidad([{ tipo: 'CORRECTIVA', estado: 'EJECUTADA', cancelacionMotivo: null }], { resultado: 'EVIDENCIA_INSUFICIENTE', conclusion: 'Sin muestra', oportunidadVersion: 2 }, 2, 'Cierre excepcional aprobado'))
 })

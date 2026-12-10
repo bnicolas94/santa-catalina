@@ -57,3 +57,7 @@ export function identidadCategoria(c: { codigo: string; nombre: string; padre?: 
     const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ')
     return `${norm(c.padre?.codigo ?? '')}:${norm(c.padre?.nombre ?? '')}:${norm(c.codigo)}:${norm(c.nombre)}`
 }
+export function identidadAspecto(codigo: string, textoPregunta: string) {
+    const norm = textoPregunta.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ')
+    return `A:${codigo}:${norm}`
+}

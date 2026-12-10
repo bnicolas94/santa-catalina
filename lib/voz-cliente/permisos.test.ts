@@ -21,7 +21,7 @@ test('los seis permisos empiezan denegados y se comprueban en sesión', () => {
 
 test('las rutas nuevas exigen Oportunidades y el detector no hereda otros permisos', () => {
     const roles = { rol: 'OPERARIO', permisos: { permisoVozOportunidades: true } }
-    for (const ruta of ['/api/voz-cliente/oportunidades', '/api/voz-cliente/oportunidades/id/acciones', '/api/voz-cliente/oportunidades/id/diario', '/api/voz-cliente/recurrencias']) {
+    for (const ruta of ['/api/voz-cliente/oportunidades', '/api/voz-cliente/oportunidades/id/acciones', '/api/voz-cliente/oportunidades/id/diario', '/api/voz-cliente/oportunidades/id/consolidar', '/api/voz-cliente/oportunidades/buscar-opiniones', '/api/voz-cliente/recurrencias']) {
         assert.equal(canAccessPath(ruta, roles), true)
         assert.equal(canAccessPath(ruta, { rol: 'OPERARIO', permisos: { permisoVozVer: true } }), false)
     }
