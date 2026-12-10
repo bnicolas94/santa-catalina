@@ -10,6 +10,7 @@ process.env.VOZ_PEDIDOS_SECRET = 'secreto-ficticio-para-pruebas'
 
 const fuentes = ['Pedidos_comunes', 'Pedidos_online'].map((hoja, i) => ({ hoja, gid: String(i), spreadsheetId: 'prueba' }))
 const cabecera = 'ID;Fecha/Hora;Fecha Entrega;Nombre;Teléfono;Producto;Cantidad;Ubicación;Modalidad;Estado;Canal'
+const entregada = (id: string) => fila(id).replace('Pendiente', 'Entregado')
 const fila = (id: string) => `${id};10/12/2026 10:00;11/12/2026;Cliente de prueba;2215550123;Jamón y queso;24;Villa Elisa;Retiro;Pendiente;Web`
 const csv = (...filas: string[]) => [cabecera, ...filas].join('\n')
 const filtros = validarConsultaPedidos({ desde: '2026-12-10', hasta: '2026-12-10', sucursal: 'villa elisa', canal: 'web', modalidad: 'RETIRO', contacto: '5550123', limite: 1 })
@@ -34,7 +35,7 @@ test('distingue caída parcial y completa y bloquea nuevas capturas ambiguas', a
     const db = { vozPedidoExterno: { findUnique: async () => null } } as unknown as Pick<typeof prisma, 'vozPedidoExterno'>
     const servicio = crearServicioPedidos(async () => fuentes, async f => {
         if (Number(f.gid) < caidas) throw new Error('Timeout')
-        return leerPedidos(csv(fila('1')), f)
+        return leerPedidos(csv(entregada('1')), f)
     }, db)
     const ref = { spreadsheetId: 'prueba', hoja: 'Pedidos_online', externalId: '1' }
     const parcial = await servicio.consultar(filtros)
@@ -44,11 +45,11 @@ test('distingue caída parcial y completa y bloquea nuevas capturas ambiguas', a
     caidas = 2
     await assert.rejects(servicio.consultar(filtros), /ninguna fuente/)
     caidas = 0
-    await assert.rejects(servicio.fotografiar(ref), /ambiguo/)
+    await assert.rejects(servicio.fotografiar(ref), /ID_AMBIGUO/)
 })
 
 test('una fila desplazada conserva identidad y la fotografía sobrevive a cambios y caída', async () => {
-    let datos = csv(fila('001'))
+    let datos = csv(entregada('001'))
     let guardada: unknown
     const db = { vozPedidoExterno: { findUnique: async () => guardada ?? null,
         upsert: async ({ create, update }: { create: unknown; update: unknown }) => {
@@ -60,7 +61,7 @@ test('una fila desplazada conserva identidad y la fotografía sobrevive a cambio
         return leerPedidos(f.gid === '0' ? datos : csv(), f)
     }, db)
     const original = leerPedidos(datos, fuentes[0]).pedidos[0]
-    datos = csv(fila('otra'), fila('001'))
+    datos = csv(fila('otra'), entregada('001'))
     assert.equal(leerPedidos(datos, fuentes[0]).pedidos[1].huellaFuente, original.huellaFuente)
     const ref = { spreadsheetId: 'prueba', hoja: 'Pedidos_comunes', externalId: '001' }
     const foto = await servicio.fotografiar(ref)

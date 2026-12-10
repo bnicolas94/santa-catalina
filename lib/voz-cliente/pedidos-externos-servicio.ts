@@ -72,7 +72,7 @@ export function crearServicioPedidos(
             const pedido = marcarAmbiguedades(lectura.pedidos, false).find(p =>
                 p.spreadsheetId === referencia.spreadsheetId && p.hoja === referencia.hoja && p.externalId === referencia.externalId)
             if (!pedido) throw new VozClienteError('El pedido ya no aparece en la fuente.', 404)
-            if (!pedido.vinculable) throw new VozClienteError('El identificador del pedido es ambiguo.', 409)
+            if (pedido.bloqueo) throw new VozClienteError(pedido.bloqueo, 409)
             return db.vozPedidoExterno.upsert({ where, create: datosFotografia(pedido, new Date()), update: {} })
         },
     }
