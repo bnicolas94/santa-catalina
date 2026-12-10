@@ -205,3 +205,15 @@ El CSV de efectividad muestra N/D para incidencias, tasas y variaciones cuando n
 La etapa 5.2 deberá conectar la selección con la emisión autorizada de invitaciones y validar allí el estado explícito del pedido y el uso de contacto. Las pruebas de esta etapa usan CSV ficticios y persistencia simulada.
 
 Validación local: TypeScript y lint dirigido aprobados. Las 50 pruebas del módulo Voz del cliente pasaron.
+
+## Etapa 5.2 — Invitaciones individuales
+
+La consulta separa fallas de configuración y lectura. Devuelve bloqueo por fuente indisponible, ID ambiguo, fecha inválida, cancelación o estado pendiente/no reconocido. El servidor vuelve a leer ambas hojas antes de emitir. La versión es un HMAC de los datos relevantes y el contacto, usando VOZ_PEDIDOS_SECRET o NEXTAUTH_SECRET. Una modificación exige volver a consultar. No hay garantía de detectar IDs reutilizados ni el mismo pedido con IDs distintos.
+
+La correspondencia de Caja con un local activo permite asociar la sede operativa al pedido. El texto original se conserva y no se convierte por inferencia en sede de producción o retiro. Si no hay una asociación confirmada, el formulario vinculado y los reportes admiten ubicación sin ID.
+
+GET /api/voz-cliente/invitaciones lista las últimas 100 invitaciones. POST en esa ruta recibe la referencia, versión, confirmación de entrega y opción explícita de reemitir. PATCH recibe id y REVOCAR (con motivo) o MARCAR_ENVIADA. Las tres operaciones requieren sesión y Gestión de invitaciones. La pestaña incluye filtros, revisión, mensaje editable y copia manual. WhatsApp se ofrece sólo a ADMIN con VOZ_WHATSAPP_MANUAL=true, confirmación explícita de autorización para ese contacto y número móvil argentino internacional válido. La opción permanece apagada por defecto.
+
+Sólo Entregado es evidencia positiva de la fuente. Para un estado ausente o explícitamente desconocido se exige confirmación auditada. Se comprueba que haya formulario publicado y que esté habilitada la modalidad vinculada. La fotografía y la invitación se escriben juntas. Un bloqueo de fila y la transacción serializable controlan duplicados. El enlace contiene un token aleatorio de 256 bits y la base sólo guarda su hash. Se muestra al crear. Si se pierde, revocar y reemitir es la recuperación manual, siempre que el pedido no tenga respuesta. La vigencia usa la configuración existente (7 días por defecto). Copiar o abrir WhatsApp no registra envío. El formulario y su consumo atómico usan PostgreSQL, independiente de Sheets. La fecha de respuesta queda en la invitación. No se requiere migración.
+
+La integración aislada usa pedidos sintéticos y verifica generación concurrente, hash, fotografía, vencimiento, reemisión y consumo concurrente del formulario. No se dispone de capturas autenticadas de esta etapa.

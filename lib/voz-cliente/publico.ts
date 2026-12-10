@@ -164,7 +164,7 @@ export async function enviarOpinionPublica(input: unknown) {
                 if (repetida && mismaSolicitudExistente(repetida, acceso)) return { positiva: esConfirmacionPositiva(repetida.calificacion), deseaContacto: repetida.deseaContacto, yaEnviada: true }
                 throw new VozClienteError('Esta opinión ya fue enviada.', 409)
             }
-            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034' && intento < 2) continue
+            if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2034' || (error.code === 'P2010' && error.meta?.code === '40001')) && intento < 2) continue
             throw error
         }
     }

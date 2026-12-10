@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import * as XLSX from 'xlsx'
 import { diaArgentinaSheet, normalizarTexto, parsearFechaArgentina, parsearFechaEntregaArgentina } from '@/lib/google-sheets-caja'
 import { interpretarLineasPaquetes } from '@/lib/reportes/pedidos-online'
@@ -25,7 +25,7 @@ export function leerPedidos(csv: string, fuente: FuentePedidos) {
     const pedidos = filas.flatMap(fila => {
         const tomar = (...claves: string[]) => claves.map(c => String(fila[columnas.indexOf(c)] ?? '').trim()).find(Boolean) ?? ''
         const externalId = tomar('id')
-        if (!externalId || externalId.length > 200) {
+        if (!externalId || externalId.length > 150) {
             if (fila.some(Boolean)) sinIdentificador++
             return []
         }
@@ -75,10 +75,29 @@ export function validarConsultaPedidos(input: Record<string, unknown>) {
         canal: texto('canal'), contacto: texto('contacto'), pagina: entero('pagina', 1, 10000), limite: entero('limite', 25, 100) }
 }
 
+export function versionPedido(p: PedidoLeido) {
+    const secreto = process.env.VOZ_PEDIDOS_SECRET || process.env.NEXTAUTH_SECRET
+    if (!secreto) throw new VozClienteError('Falta configurar la firma de selección.', 503)
+    return createHmac('sha256', secreto).update(JSON.stringify(['voz-pedido-v1', p.huellaFuente, p.nombre, p.telefono])).digest('hex')
+}
+
+export function motivoPedido(p: PedidoLeido, parcial: boolean, repetido: boolean) {
+    if (parcial) return 'FUENTE_INDISPONIBLE'
+    if (repetido) return 'ID_AMBIGUO'
+    if (!p.fechaCompra) return 'FECHA_INVALIDA'
+    const estado = normalizarTexto(p.estadoFuente)
+    if (/^cancelad|^anulad/.test(estado)) return 'PEDIDO_CANCELADO'
+    if (estado && !['entregado', 'sin estado', 'desconocido'].includes(estado)) return 'ESTADO_NO_ENTREGADO'
+    return null
+}
+
 export function marcarAmbiguedades(pedidos: PedidoLeido[], parcial: boolean) {
     const frecuencias = new Map<string, number>()
     for (const p of pedidos) frecuencias.set(p.externalId, (frecuencias.get(p.externalId) ?? 0) + 1)
-    return pedidos.map(p => ({ ...p, vinculable: !parcial && !!p.fechaCompra && frecuencias.get(p.externalId) === 1 }))
+    return pedidos.map(p => {
+        const bloqueo = motivoPedido(p, parcial, frecuencias.get(p.externalId) !== 1)
+        return { ...p, vinculable: !bloqueo, bloqueo }
+    })
 }
 
 export function consultarPedidos(pedidos: PedidoLeido[], filtros: ReturnType<typeof validarConsultaPedidos>, parcial: boolean) {
@@ -101,7 +120,7 @@ export function consultarPedidos(pedidos: PedidoLeido[], filtros: ReturnType<typ
             spreadsheetId: p.spreadsheetId, hoja: p.hoja, externalId: p.externalId, fechaCompra: p.fechaCompra,
             fechaEntrega: p.fechaEntrega, ubicacionFuente: p.ubicacionTexto, sucursalComercial: null,
             sucursalRetiro: null, ubicacionProduccion: null, modalidad: p.modalidad, canal: p.canal,
-            productos: p.productos, estadoFuente: p.estadoFuente, vinculable: p.vinculable,
+            productos: p.productos, estadoFuente: p.estadoFuente, vinculable: p.vinculable, bloqueo: p.bloqueo, version: p.vinculable ? versionPedido(p) : null,
         })) }
 }
 

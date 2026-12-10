@@ -6,6 +6,8 @@ import { leerPedidos, validarConsultaPedidos } from './pedidos-externos'
 import { crearServicioPedidos } from './pedidos-externos-servicio'
 import { filasAcciones, valorMedicion } from './oportunidades-exportar'
 
+process.env.VOZ_PEDIDOS_SECRET = 'secreto-ficticio-para-pruebas'
+
 const fuentes = ['Pedidos_comunes', 'Pedidos_online'].map((hoja, i) => ({ hoja, gid: String(i), spreadsheetId: 'prueba' }))
 const cabecera = 'ID;Fecha/Hora;Fecha Entrega;Nombre;Teléfono;Producto;Cantidad;Ubicación;Modalidad;Estado;Canal'
 const fila = (id: string) => `${id};10/12/2026 10:00;11/12/2026;Cliente de prueba;2215550123;Jamón y queso;24;Villa Elisa;Retiro;Pendiente;Web`
@@ -86,4 +88,17 @@ test('CSV conserva cero, muestra N/D y exporta acciones consolidadas una vez', (
     assert.equal(filas.length, 1)
     assert.equal(filas[0][0], 'principal')
     assert.equal(filas[0][8], 'secundaria')
+})
+
+test('rechaza una selección cuando cambia el contacto o el pedido se cancela', async () => {
+    process.env.VOZ_PEDIDOS_SECRET = 'secreto-ficticio-para-pruebas'
+    let filaWeb = fila('uno').replace('Pendiente', 'Entregado')
+    const servicio = crearServicioPedidos(async () => fuentes, async f => leerPedidos(f.gid === '1' ? csv(filaWeb) : csv(), f))
+    const seleccion = (await servicio.consultar(filtros)).pedidos[0]
+    const referencia = { spreadsheetId: seleccion.spreadsheetId, hoja: seleccion.hoja, externalId: seleccion.externalId }
+    await servicio.revalidar(referencia, seleccion.version!)
+    filaWeb = filaWeb.replace('2215550123', '2215550456')
+    await assert.rejects(servicio.revalidar(referencia, seleccion.version!), /PEDIDO_MODIFICADO/)
+    filaWeb = filaWeb.replace('Entregado', 'Cancelado')
+    await assert.rejects(servicio.revalidar(referencia, seleccion.version!), /PEDIDO_CANCELADO/)
 })

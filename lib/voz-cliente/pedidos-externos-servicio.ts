@@ -1,17 +1,19 @@
 import { prisma } from '@/lib/prisma'
 import { descargarHoja, obtenerConfiguracionSheetCaja } from '@/lib/services/google-sheets-caja.service'
 import { obtenerConfiguracionPedidosOnlineExcel } from '@/lib/services/pedidos-online-excel.service'
-import { consultarPedidos, datosFotografia, leerPedidos, marcarAmbiguedades, type FuentePedidos, type ReferenciaPedido, type validarConsultaPedidos } from './pedidos-externos'
+import { consultarPedidos, datosFotografia, leerPedidos, marcarAmbiguedades, versionPedido, type FuentePedidos, type ReferenciaPedido, type validarConsultaPedidos } from './pedidos-externos'
 import { VozClienteError } from './reglas'
 
 type Lectura = ReturnType<typeof leerPedidos>
 const cache = new Map<string, { vence: number; lectura: Promise<Lectura> }>()
 
 async function fuentesConfiguradas() {
-    const [caja, online] = await Promise.all([obtenerConfiguracionSheetCaja(), obtenerConfiguracionPedidosOnlineExcel()])
+    const [caja, online] = await Promise.allSettled([obtenerConfiguracionSheetCaja(), obtenerConfiguracionPedidosOnlineExcel()])
+    const local = caja.status === 'fulfilled' ? caja.value : null
+    const web = online.status === 'fulfilled' ? online.value : null
     return [
-        { spreadsheetId: caja.spreadsheetId, hoja: 'Pedidos_comunes', gid: caja.hojas.find(h => h.nombre === 'Pedidos_comunes')?.gid ?? '' },
-        { spreadsheetId: online.spreadsheetId, hoja: 'Pedidos_online', gid: online.gid },
+        { spreadsheetId: local?.spreadsheetId ?? '', hoja: 'Pedidos_comunes', gid: local?.hojas.find(h => h.nombre === 'Pedidos_comunes')?.gid ?? '' },
+        { spreadsheetId: web?.spreadsheetId ?? '', hoja: 'Pedidos_online', gid: web?.gid ?? '' },
     ]
 }
 
@@ -50,6 +52,16 @@ export function crearServicioPedidos(
         async consultar(filtros: ReturnType<typeof validarConsultaPedidos>) {
             const lectura = await leer(false)
             return { ...consultarPedidos(lectura.pedidos, filtros, lectura.parcial), parcial: lectura.parcial, fuentes: lectura.fuentes }
+        },
+        async revalidar(referencia: ReferenciaPedido, version: string) {
+            const lectura = await leer(true)
+            if (lectura.parcial) throw new VozClienteError('FUENTE_INDISPONIBLE', 503)
+            const pedido = marcarAmbiguedades(lectura.pedidos, false).find(p =>
+                p.spreadsheetId === referencia.spreadsheetId && p.hoja === referencia.hoja && p.externalId === referencia.externalId)
+            if (!pedido) throw new VozClienteError('IDENTIDAD_NO_VERIFICABLE', 409)
+            if (pedido.bloqueo) throw new VozClienteError(pedido.bloqueo, 409)
+            if (versionPedido(pedido) !== version) throw new VozClienteError('PEDIDO_MODIFICADO', 409)
+            return pedido
         },
         async fotografiar(referencia: ReferenciaPedido) {
             const where = { spreadsheetId_hoja_externalId: referencia }

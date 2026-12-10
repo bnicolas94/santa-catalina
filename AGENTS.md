@@ -272,3 +272,7 @@ No convertir este archivo en un inventario de cada endpoint o modelo. Debe segui
 ### Lectura de pedidos para Voz del cliente
 
 La etapa 5.1 ofrece `POST /api/voz-cliente/invitaciones/pedidos` con permiso Gestión de invitaciones. Usa los conectores de Sheets en lectura; una caída parcial bloquea nuevas fotografías. La identidad es spreadsheet, hoja lógica e ID. Las fotografías se guardan a demanda en `VozPedidoExterno` y se conservan sin depender del origen. Ver `docs/modules/voz-cliente.md`.
+
+### Invitaciones individuales de Voz del cliente
+
+La pestaña Invitaciones permite consultar, revisar, emitir, revocar, reemitir y marcar un envío manual. El servidor valida la selección firmada contra ambas fuentes, guarda el hash del token y reutiliza la fotografía histórica. La configuración vinculada debe estar habilitada expresamente. Ver docs/modules/voz-cliente.md.
