@@ -1,0 +1,6 @@
+ALTER TABLE "voz_enlaces_generales"
+  ADD COLUMN "nombre" VARCHAR(120) NOT NULL DEFAULT 'Enlace general',
+  ADD COLUMN "descripcion" VARCHAR(500),
+  ADD COLUMN "origen" VARCHAR(30) NOT NULL DEFAULT 'INSTITUCIONAL',
+  ADD COLUMN "campana" VARCHAR(120),
+  ADD COLUMN "version" INTEGER NOT NULL DEFAULT 1;

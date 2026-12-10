@@ -276,3 +276,7 @@ La etapa 5.1 ofrece `POST /api/voz-cliente/invitaciones/pedidos` con permiso Ges
 ### Invitaciones individuales de Voz del cliente
 
 La pestaña Invitaciones permite consultar, revisar, emitir, revocar, reemitir y marcar un envío manual. El servidor valida la selección firmada contra ambas fuentes, guarda el hash del token y reutiliza la fotografía histórica. La configuración vinculada debe estar habilitada expresamente. Ver docs/modules/voz-cliente.md.
+
+### Enlaces generales y QR de Voz del cliente
+
+La pestaña Invitaciones incluye enlaces reutilizables con código permanente y atribución inmutable. La ruta pública sigue siendo /opinion/e/[codigo]. El material QR se genera localmente con VOZ_URL_PUBLICA como origen HTTPS canónico. La migración de etapa 5.3 añade metadatos administrativos y versión a VozEnlaceGeneral. Ver docs/modules/voz-cliente.md.

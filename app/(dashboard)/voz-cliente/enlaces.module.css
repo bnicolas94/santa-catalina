@@ -1,0 +1,13 @@
+.panel { margin-top: 2rem; padding: 1rem; border: 1px solid #54030233; border-radius: .75rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.panel label { display: grid; gap: .3rem; }
+.panel article { margin: .75rem 0; padding: .75rem; border: 1px solid #54030233; border-radius: .5rem; }
+.panel button, .panel a { margin: .35rem .5rem .35rem 0; }
+.material { margin-block: 1rem; padding: 1.4rem; max-width: 27rem; text-align: center; color: #540302; background: #fdfbee; border: 3px solid #d11f35; }
+.material img { display: block; margin: .7rem auto; max-width: 100%; height: auto; }
+@media print {
+    :global(body):has(.material) :global(*) { visibility: hidden; }
+    :global(body):has(.material) .material,
+    :global(body):has(.material) .material * { visibility: visible !important; }
+    .material { position: absolute; left: 0; top: 0; margin: 0; break-inside: avoid; print-color-adjust: exact; }
+}

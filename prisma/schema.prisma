@@ -2203,6 +2203,11 @@ model VozInvitacion {
 }
 
 model VozEnlaceGeneral {
+  nombre      String    @default("Enlace general") @db.VarChar(120)
+  descripcion String?   @db.VarChar(500)
+  origen      String    @default("INSTITUCIONAL") @db.VarChar(30)
+  campana     String?   @db.VarChar(120)
+  version     Int       @default(1)
   id          String    @id @default(uuid())
   codigo      String    @unique @db.VarChar(64)
   ubicacionId String?   @map("ubicacion_id")

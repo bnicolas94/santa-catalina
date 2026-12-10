@@ -1,0 +1,60 @@
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { fechaArgentina, objeto, texto, tokenNuevo, VozClienteError } from './reglas'
+
+const ORIGENES = ['MOSTRADOR', 'PACKAGING', 'CARTELERIA', 'REDES_SOCIALES', 'CAMPANA', 'INSTITUCIONAL', 'OTRO']
+
+export function urlEnlaceGeneral(codigo: string, base = process.env.VOZ_URL_PUBLICA) {
+    if (!base) return null
+    try {
+        const url = new URL(base)
+        if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash
+            || url.hostname === 'localhost' || !url.hostname.includes('.') || /^[\d.]+$/.test(url.hostname)) return null
+        return new URL('/opinion/e/' + encodeURIComponent(codigo), url).href
+    } catch { return null }
+}
+
+export async function guardarEnlaceGeneral(input: unknown, actorId: string) {
+    const d = objeto(input)
+    const id = texto(d.id, 'Enlace', 100, false)
+    if (typeof d.activo !== 'boolean') throw new VozClienteError('Indicá si el enlace está activo.')
+    const activo = d.activo
+    const nombre = texto(d.nombre, 'Nombre', 120)
+    const descripcion = texto(d.descripcion, 'Descripción', 500, false) || null
+    const venceAt = d.vence ? new Date(fechaArgentina(d.vence, 'Vencimiento') + 'T23:59:59.999-03:00') : null
+    return prisma.$transaction(async tx => {
+        if (!id) {
+            const origen = texto(d.origen, 'Origen', 30)
+            if (!ORIGENES.includes(origen)) throw new VozClienteError('Origen inválido.')
+            const ubicacionId = texto(d.ubicacionId, 'Sucursal', 100, false) || null
+            if (ubicacionId && !await tx.ubicacion.findFirst({ where: { id: ubicacionId, activo: true, tipo: 'LOCAL' }, select: { id: true } })) {
+                throw new VozClienteError('Sucursal inválida.')
+            }
+            const campana = texto(d.campana, 'Campaña', 120, false) || null
+            const enlace = await tx.vozEnlaceGeneral.create({ data: {
+                codigo: tokenNuevo(), nombre, descripcion, venceAt, activo, origen, ubicacionId, campana, creadoPorId: actorId,
+            } })
+            await tx.vozAuditoria.create({ data: { entidad: 'ENLACE_GENERAL', entidadId: enlace.id, accion: 'CREAR', actorId,
+                detalle: { origen, ubicacionId, campana, activo, venceAt: venceAt?.toISOString() ?? null } } })
+            return enlace
+        }
+        const actual = await tx.vozEnlaceGeneral.findUnique({ where: { id } })
+        if (!actual) throw new VozClienteError('Enlace inexistente.', 404)
+        if (d.version !== actual.version) throw new VozClienteError('El enlace cambió. Volvé a cargarlo.', 409)
+        for (const campo of ['codigo', 'origen', 'ubicacionId', 'campana'] as const) {
+            if (campo in d && d[campo] !== actual[campo]) throw new VozClienteError('Creá otro enlace para cambiar la atribución.', 409)
+        }
+        const cambioEstado = activo !== actual.activo
+        const motivo = cambioEstado ? texto(d.motivo, 'Motivo', 500) : null
+        if (activo && actual.ubicacionId && !await tx.ubicacion.findFirst({
+            where: { id: actual.ubicacionId, activo: true, tipo: 'LOCAL' }, select: { id: true },
+        })) throw new VozClienteError('La sucursal asociada está inactiva.')
+        const enlace = await tx.vozEnlaceGeneral.update({ where: { id, version: actual.version },
+            data: { nombre, descripcion, activo, venceAt, version: { increment: 1 } } })
+        await tx.vozAuditoria.create({ data: { entidad: 'ENLACE_GENERAL', entidadId: id,
+            accion: cambioEstado ? (activo ? 'ACTIVAR' : 'DESACTIVAR') : 'EDITAR', actorId,
+            detalle: { motivo, version: enlace.version, antes: { nombre: actual.nombre, descripcion: actual.descripcion, venceAt: actual.venceAt?.toISOString() ?? null },
+                despues: { nombre, descripcion, venceAt: venceAt?.toISOString() ?? null } } } })
+        return enlace
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+}

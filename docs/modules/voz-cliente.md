@@ -231,3 +231,17 @@ El panel asocia enlace, mensaje editable y teléfono autorizado al ID de invitac
 Lint dirigido y las 54 pruebas del módulo pasaron. La integración PostgreSQL aislada verificó reemisión bloqueada por cambios, fotografía intacta, confirmación manual auditada, revocación administrativa y rechazo 410 del token revocado, además de emisión y consumo concurrentes. Los conflictos de serialización de las pruebas concurrentes fueron manejados por el flujo existente. No se requiere migración.
 
 TypeScript (tsc --noEmit) y build de producción con Webpack completados correctamente.
+
+## Etapa 5.3 — Enlaces generales y QR
+
+La pestaña Invitaciones separa las invitaciones individuales de los enlaces reutilizables. GET y POST /api/voz-cliente/invitaciones/enlaces listan y guardan; GET /api/voz-cliente/invitaciones/enlaces/qr genera PNG o SVG por ID. Las tres operaciones exigen sesión y Gestión de invitaciones. POST edita con ID y versión, y requiere motivo al cambiar el estado. Las escrituras y los eventos de auditoría son transaccionales.
+
+VozEnlaceGeneral conserva el código de 256 bits, estado, vencimiento, sede, creador y fecha. La migración 20261210200000_voz_enlaces_generales añade nombre, descripción, origen, campaña y versión para concurrencia. Los registros anteriores reciben nombre y origen predeterminados. Código, sucursal, origen y campaña son inmutables para preservar atribución; un cambio requiere un enlace nuevo. Desactivar conserva el registro y sus opiniones. El vencimiento por fecha opera al terminar el día argentino.
+
+El formulario /opinion/e/[codigo] sigue usando la versión vigente publicada al abrir y la versión firmada al enviar. Revalida estado, vencimiento y sede habilitada; toma un bloqueo compartido de fila al guardar. Conserva rate limiting e idempotencia. Cada respuesta queda como LIBRE con su enlace y sin referencia a pedidos. Una sede fija debe ser un local activo y habilitado en el formulario; sin sede fija se aplica la selección vigente.
+
+VOZ_URL_PUBLICA debe contener el origen HTTPS canónico del ERP, sin ruta ni credenciales. Si falta, la administración informa el problema y no genera QR. La descarga no usa encabezados de la solicitud para determinar el dominio. Se agregó qrcode porque el proyecto carecía de generador local. Produce PNG de 1200 px y SVG con margen de cuatro módulos y corrección M. jsqr y pngjs se usan sólo para decodificar el archivo en pruebas. El panel permite previsualizar, copiar, descargar e imprimir formatos de mostrador y packaging con logo y colores del ERP.
+
+La migración se comprobó con su SQL únicamente en PostgreSQL aislado. Se usaron códigos y opiniones ficticios. No se obtuvieron capturas autenticadas en esta entrega.
+
+Validación aprobada: TypeScript, lint dirigido, 56/56 pruebas del módulo, decodificación real del PNG a su URL original, integración PostgreSQL aislada (enlaces generales e invitaciones individuales) y build Webpack.

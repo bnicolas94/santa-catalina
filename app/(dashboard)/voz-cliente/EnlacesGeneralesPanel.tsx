@@ -1,0 +1,112 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import Image from 'next/image'
+import styles from './enlaces.module.css'
+
+const origenes = ['MOSTRADOR', 'PACKAGING', 'CARTELERIA', 'REDES_SOCIALES', 'CAMPANA', 'INSTITUCIONAL', 'OTRO']
+const ruta = '/api/voz-cliente/invitaciones/enlaces'
+const nuevo = { nombre: '', descripcion: '', origen: 'MOSTRADOR', campana: '', ubicacionId: '', activo: true, vence: '' }
+type Enlace = typeof nuevo & { id: string; version: number; venceAt: string | null; url: string | null; ubicacion: { nombre: string } | null }
+type Sede = { id: string; nombre: string }
+const mensajes = {
+    mostrador: ['¡Tu opinión nos importa!', 'Queremos conocer tu experiencia. Escaneá el código y contanos. Solo te llevará un minuto.'],
+    packaging: ['¿Disfrutaste tus sándwiches?', 'Ayudanos a seguir mejorando. Escaneá el código y contanos tu experiencia.'],
+}
+
+async function consultar(payload?: unknown) {
+    const r = await fetch(ruta, payload ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : { cache: 'no-store' })
+    const data = await r.json()
+    if (!r.ok) throw new Error(data.error ?? 'No se pudo guardar el enlace.')
+    return data
+}
+
+export default function EnlacesGeneralesPanel() {
+    const [datos, setDatos] = useState<{ enlaces: Enlace[]; sedes: Sede[] }>({ enlaces: [], sedes: [] })
+    const [f, setF] = useState({ nombre: '', origen: '', sede: '', estado: '' })
+    const [editando, setEditando] = useState<Enlace>()
+    const [form, setForm] = useState(nuevo)
+    const [elegido, setElegido] = useState('')
+    const [formato, setFormato] = useState<keyof typeof mensajes>('mostrador')
+    const [error, setError] = useState('')
+    const [busy, setBusy] = useState(false)
+    const [copiado, setCopiado] = useState(false)
+    useEffect(() => { void consultar().then(setDatos).catch(e => setError(e.message)) }, [])
+    const enlace = datos.enlaces.find(e => e.id === elegido)
+    const qr = ruta + '/qr?id=' + encodeURIComponent(elegido)
+    const listado = datos.enlaces.filter(e => e.nombre.toLowerCase().includes(f.nombre.trim().toLowerCase())
+        && (!f.origen || e.origen === f.origen) && (!f.sede || (e.ubicacionId ?? '-') === f.sede)
+        && (!f.estado || e.activo === (f.estado === 'activo')))
+
+    async function guardar(payload: unknown) {
+        setError('')
+        setBusy(true)
+        try {
+            const r = await consultar(payload)
+            setDatos(await consultar())
+            setElegido(r.id)
+            setForm(nuevo)
+            setEditando(undefined)
+        } catch (e) { setError(e instanceof Error ? e.message : 'Error al guardar.') }
+        finally { setBusy(false) }
+    }
+    function editar(e: Enlace) {
+        setEditando(e)
+        setForm({ ...e, vence: e.venceAt ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(e.venceAt)) : '',
+            descripcion: e.descripcion ?? '', campana: e.campana ?? '', ubicacionId: e.ubicacionId ?? '' })
+    }
+
+    return <section className={styles.panel}>
+        <h2>Enlaces generales y QR</h2>
+        {error && <p role="alert">{error}</p>}
+        <form onSubmit={e => {
+            e.preventDefault()
+            const { nombre, descripcion, vence } = form
+            void guardar(editando ? { id: editando.id, version: editando.version, nombre, descripcion, vence, activo: editando.activo } : form)
+        }}>
+            <h3>{editando ? 'Editar enlace' : 'Crear enlace'}</h3>
+            <div className={styles.grid}>
+                <label>Nombre<input required maxLength={120} value={form.nombre} onChange={e => setForm({ ...form, nombre: e.target.value })} /></label>
+                <label>Descripción<input maxLength={500} value={form.descripcion} onChange={e => setForm({ ...form, descripcion: e.target.value })} /></label>
+                <label>Origen<select disabled={!!editando} value={form.origen} onChange={e => setForm({ ...form, origen: e.target.value })}>{origenes.map(o => <option key={o}>{o}</option>)}</select></label>
+                <label>Sucursal<select disabled={!!editando} value={form.ubicacionId} onChange={e => setForm({ ...form, ubicacionId: e.target.value })}><option value="">Sin sucursal predeterminada</option>{datos.sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
+                <label>Campaña<input disabled={!!editando} maxLength={120} value={form.campana} onChange={e => setForm({ ...form, campana: e.target.value })} /></label>
+                <label>Vencimiento<input type="date" value={form.vence} onChange={e => setForm({ ...form, vence: e.target.value })} /></label>
+            </div>
+            <button disabled={busy}>Guardar</button>
+            {editando && <button type="button" onClick={() => { setEditando(undefined); setForm(nuevo) }}>Cancelar edición</button>}
+        </form>
+        <h3>Buscar enlaces</h3>
+        <div className={styles.grid}>
+            <label>Nombre<input value={f.nombre} onChange={e => setF({ ...f, nombre: e.target.value })} /></label>
+            <label>Sucursal<select value={f.sede} onChange={e => setF({ ...f, sede: e.target.value })}><option value="">Todas</option><option value="-">Sin sucursal</option>{datos.sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
+            <label>Origen<select value={f.origen} onChange={e => setF({ ...f, origen: e.target.value })}><option value="">Todos</option>{origenes.map(o => <option key={o}>{o}</option>)}</select></label>
+            <label>Estado<select value={f.estado} onChange={e => setF({ ...f, estado: e.target.value })}><option value="">Todos</option><option value="activo">Activo</option><option value="inactivo">Desactivado</option></select></label>
+        </div>
+        {listado.map(e => <article key={e.id}>
+            <strong>{e.nombre}</strong> · {e.origen} · {e.ubicacion?.nombre ?? 'Sin sucursal'} · {e.activo ? 'Activo' : 'Desactivado'}
+            {e.venceAt && <p>Vence {new Date(e.venceAt).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}</p>}
+            {e.campana && <p>Campaña: {e.campana}</p>}{e.descripcion && <p>{e.descripcion}</p>}
+            <div><button onClick={() => { setElegido(e.id); setCopiado(false) }}>Ver QR</button><button onClick={() => editar(e)}>Editar</button>
+                <button disabled={busy} onClick={() => {
+                    const motivo = window.prompt(e.activo ? 'Motivo de desactivación' : 'Motivo de activación')
+                    if (!motivo?.trim()) return
+                    const vence = e.venceAt ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(e.venceAt)) : ''
+                    void guardar({ id: e.id, version: e.version, nombre: e.nombre, descripcion: e.descripcion, activo: !e.activo, vence, motivo })
+                }}>{e.activo ? 'Desactivar' : 'Activar'}</button></div>
+        </article>)}
+        {enlace && (!enlace.url ? <p role="alert">Configurá VOZ_URL_PUBLICA con la URL HTTPS pública del ERP para generar el QR.</p> : <>
+            <label>Formato de impresión<select value={formato} onChange={e => setFormato(e.target.value as keyof typeof mensajes)}><option value="mostrador">Cartelería de mostrador</option><option value="packaging">Tarjeta para packaging</option></select></label>
+            <div className={styles.material} data-voz-print>
+                <Image alt="Santa Catalina" src="/logo.png" width={84} height={84} unoptimized />
+                <h3>{mensajes[formato][0]}</h3><p>{mensajes[formato][1]}</p>
+                <Image alt="Código QR para dejar una opinión" src={qr} width={240} height={240} unoptimized />
+                {enlace.ubicacion && <p>{enlace.ubicacion.nombre}</p>}
+            </div>
+            <button onClick={() => { void navigator.clipboard.writeText(enlace.url!).then(() => setCopiado(true)).catch(() => setError('No se pudo copiar el enlace.')) }}>{copiado ? 'Copiado' : 'Copiar URL'}</button>
+            <a href={qr + '&descarga=1'}>Descargar PNG</a>
+            <a href={qr + '&descarga=1&formato=svg'}>Descargar SVG</a>
+            <button onClick={() => window.print()}>Imprimir</button>
+        </>)}
+    </section>
+}

@@ -40,6 +40,7 @@ export async function obtenerContextoPublico(input: unknown, ahora = new Date(),
     } else if (acceso.tipo === 'enlace') {
         enlace = await prisma.vozEnlaceGeneral.findUnique({ where: { codigo: acceso.codigo }, include: { ubicacion: true } })
         if (!enlace || !enlace.activo) throw new VozClienteError('El enlace no es válido.', 404)
+        if (enlace.ubicacion && (!enlace.ubicacion.activo || enlace.ubicacion.tipo !== 'LOCAL' || !config.sucursalesHabilitadas.includes(enlace.ubicacion.id))) throw new VozClienteError('La sucursal del enlace no está disponible.', 410)
         if (enlace.venceAt && enlace.venceAt <= ahora) throw new VozClienteError('El enlace venció.', 410)
     }
     const formulario = invitacion?.formulario ?? (formularioFijadoId
@@ -136,7 +137,13 @@ export async function enviarOpinionPublica(input: unknown) {
                     if (await tx.vozOpinion.findUnique({ where: { pedidoExternoId: contexto.pedidoExternoId! }, select: { id: true } })) throw new VozClienteError('Este pedido ya tiene una opinión.', 409)
                 }
                 if (contexto.enlaceGeneralId) {
-                    const enlace = await tx.vozEnlaceGeneral.findUnique({ where: { id: contexto.enlaceGeneralId } })
+                    await tx.$queryRaw`SELECT id FROM voz_enlaces_generales WHERE id = ${contexto.enlaceGeneralId} FOR SHARE`
+                    const enlace = await tx.vozEnlaceGeneral.findUnique({ where: { id: contexto.enlaceGeneralId }, include: { ubicacion: true } })
+                    const sedesHabilitadas = (configActual?.valor as Record<string, unknown> | undefined)?.sucursalesHabilitadas
+                    if (enlace?.ubicacion && (!enlace.ubicacion.activo || enlace.ubicacion.tipo !== 'LOCAL'
+                        || !Array.isArray(sedesHabilitadas) || !sedesHabilitadas.includes(enlace.ubicacion.id))) {
+                        throw new VozClienteError('La sucursal del enlace no está disponible.', 410)
+                    }
                     if (!enlace?.activo || (enlace.venceAt && enlace.venceAt <= new Date())) throw new VozClienteError('El enlace ya no está vigente.', 410)
                 }
                 const opinion = await tx.vozOpinion.create({ data: {
