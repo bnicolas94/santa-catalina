@@ -2490,6 +2490,7 @@ model VozEvaluacionOportunidad {
   actorId             String         @map("actor_id")
   criterio            Json?          @map("criterio")
   oportunidadVersion  Int?           @map("oportunidad_version")
+  medicionDisponible  Boolean        @default(true) @map("medicion_disponible")
   createdAt           DateTime       @default(now()) @map("created_at")
   oportunidad         VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
 

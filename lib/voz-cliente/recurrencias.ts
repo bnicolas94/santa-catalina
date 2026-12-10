@@ -111,15 +111,21 @@ export async function ejecutarRecurrencias(origen: 'MANUAL' | 'PROGRAMADO', acto
                         exclusiones: { where: { revertidaAt: null }, select: { opinionId: true } } } })
                 if (coincidente) {
                     const excluidas = new Set(coincidente.exclusiones.map(x => x.opinionId))
-                    const nuevasOpiniones = opiniones.filter(o => o.createdAt > coincidente.createdAt && o.createdAt >= ventanaGeneral && g.opinionIds.has(o.id) && !excluidas.has(o.id))
+                    const cierrePrevio = await tx.vozOportunidad.findFirst({ where: { estado: 'CERRADA', principalId: null,
+                        OR: [{ claveProblema: { in: claves } }, { relacionadas: { some: { claveProblema: { in: claves } } } }] },
+                        orderBy: { cerradaAt: 'desc' }, select: { cerradaAt: true } })
+                    const nuevasOpiniones = opiniones.filter(o => o.createdAt >= ventanaGeneral && (!cierrePrevio?.cerradaAt || o.createdAt > cierrePrevio.cerradaAt)
+                        && g.opinionIds.has(o.id) && !excluidas.has(o.id))
                     const opinionIds = nuevasOpiniones.map(o => o.id)
-                    const riesgoNuevo = nuevasOpiniones.some(o => o.riesgoAlimentario)
+                    const riesgoNuevo = g.senal === 'R:INOCUIDAD' && nuevasOpiniones.some(o => o.riesgoAlimentario)
                     const nuevas = await tx.vozOportunidadOpinion.createMany({ data: opinionIds.map(opinionId => ({ oportunidadId: coincidente.id, opinionId })), skipDuplicates: true })
                     if (nuevas.count || (riesgoNuevo && !coincidente.riesgoAlimentario)) {
                         const total = await tx.vozOportunidadOpinion.count({ where: { oportunidadId: coincidente.id } })
                         await tx.vozOportunidad.update({ where: { id: coincidente.id }, data: { casosDetectados: total,
                             ultimaIncidenciaAt: nuevasOpiniones.reduce((max, o) => !max || o.createdAt > max ? o.createdAt : max, coincidente.ultimaIncidenciaAt),
-                            riesgoAlimentario: coincidente.riesgoAlimentario || riesgoNuevo, prioridad: g.riesgo ? 'CRITICA' : undefined, version: { increment: 1 } } })
+                            ...(g.senal === 'R:INOCUIDAD' ? { riesgoAlimentario: coincidente.riesgoAlimentario || riesgoNuevo,
+                                ...(riesgoNuevo ? { prioridad: 'CRITICA' as const } : {}) } : {}),
+                            version: { increment: 1 } } })
                         await tx.vozEventoOportunidad.create({ data: { oportunidadId: coincidente.id, accion: 'NUEVA_EVIDENCIA', actorId: actorId ?? 'MOTOR', despues: { opinionIds, total, dimensiones: conjunto.relacionadas.map(x => x.dimension) } } })
                         actualizadas++
                     }
@@ -150,7 +156,7 @@ export async function ejecutarRecurrencias(origen: 'MANUAL' | 'PROGRAMADO', acto
                     ubicacionId: g.ubicacionId, modalidad: g.modalidad, canal: g.canal, productoClave: g.productoClave, claveProblema: g.clave, claveActiva: g.clave,
                     senalClave: g.senal, criterioMedicion: { tipo: 'SENAL', clave: g.senal, aspectosDisconformidad: configuracion.aspectosDisconformidad },
                     casosDetectados: evidencias.length, primeraDeteccionAt: inicio, ultimaIncidenciaAt: ultimaEvidencia,
-                    riesgoAlimentario: filtradas.some(x => x.riesgoAlimentario),
+                    riesgoAlimentario: g.senal === 'R:INOCUIDAD' && filtradas.some(x => x.riesgoAlimentario),
                     prioridad: g.riesgo ? 'CRITICA' : 'MEDIA', creadaPorId: actorId ?? 'MOTOR', reincideDeId: anterior?.id,
                     opiniones: { create: evidencias.map(opinionId => ({ opinionId })) } } })
                 await tx.vozEventoOportunidad.create({ data: { oportunidadId: o.id, accion: anterior ? 'REINCIDENCIA' : 'DETECCION_AUTOMATICA', actorId: actorId ?? 'MOTOR',

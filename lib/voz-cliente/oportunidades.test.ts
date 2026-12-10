@@ -63,6 +63,16 @@ test('una opinión de inocuidad activa una señal específica sin convertir toda
     assert.equal(grupos.some(x => x.senal.startsWith('C:')), false)
 })
 
+test('una señal de riesgo no propaga la bandera a categorías o aspectos de la misma opinión', () => {
+    const opinionBase = opinion('riesgo-aislado', '2026-12-01', categoria('demora', 'Demora'))
+    const riesgo = { ...opinionBase, riesgoAlimentario: true, respuestas: [{ valor: 1, pregunta: { codigo: 'puntualidad', texto: 'Puntualidad' } }] }
+    const grupos = agruparRecurrencias(asOpiniones([riesgo]), config, false)
+    assert.ok(grupos.some(g => g.senal === 'R:INOCUIDAD' && g.riesgo))
+    assert.ok(grupos.filter(g => g.senal !== 'R:INOCUIDAD').every(g => !g.riesgo))
+    assert.ok(grupos.some(g => g.senal === `C:${identidadCategoria(categoria('demora', 'Demora'))}` && !g.riesgo))
+    assert.ok(grupos.some(g => g.senal === identidadAspecto('puntualidad', 'Puntualidad') && !g.riesgo))
+})
+
 test('la medición semántica incluye incidencias sin vínculo administrativo y cuenta opiniones distintas', () => {
     const a = opinion('vinculada', '2026-12-01')
     const b = opinion('sin-vincular', '2026-12-02')
@@ -131,4 +141,14 @@ test('identidad de aspecto normaliza acentos y filtros excluyen secundarias', ()
     assert.deepEqual(f2.where.estado, { not: 'CERRADA' })
     assert.throws(() => validarCierreOportunidad([{ tipo: 'CORRECTIVA', estado: 'EJECUTADA', cancelacionMotivo: null }], { resultado: 'EVIDENCIA_INSUFICIENTE', conclusion: 'Sin muestra', oportunidadVersion: 2 }, 2, null))
     assert.doesNotThrow(() => validarCierreOportunidad([{ tipo: 'CORRECTIVA', estado: 'EJECUTADA', cancelacionMotivo: null }], { resultado: 'EVIDENCIA_INSUFICIENTE', conclusion: 'Sin muestra', oportunidadVersion: 2 }, 2, 'Cierre excepcional aprobado'))
+})
+
+test('cero incidencias medidas conserva un denominador, y N/D necesita indicar ausencia de criterio', () => {
+    const real = medirSenal(asOpiniones([opinion('sin-incidencia', '2026-12-01', categoria('otra', 'Otro'))]),
+        `C:${identidadCategoria(categoria('demora', 'Demora'))}`, config.aspectosDisconformidad)
+    assert.deepEqual(real, { opiniones: 1, incidencias: 0 })
+    const sinCriterio = medirSenal(asOpiniones([opinion('sin-criterio', '2026-12-01')]), null, config.aspectosDisconformidad)
+    assert.deepEqual(sinCriterio, { opiniones: 1, incidencias: 0 })
+    assert.equal(tasasEfectividad({ opiniones: real.opiniones, incidencias: real.incidencias, dias: 7 },
+        { opiniones: 1, incidencias: 0, dias: 7 }, 1).tasaAntes, 0, 'Un cero con criterio y denominador válido es medible')
 })

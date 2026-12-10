@@ -167,3 +167,18 @@ La migración independiente `20261210180000_voz_cliente_consolidacion` agrega el
 Pasaron Prisma validate/generate, TypeScript, lint dirigido (una advertencia menor por variable de prueba no usada), build Webpack, 15 pruebas unitarias/permisos y `scripts/verificar_voz_stage41.ts` con casos de señal no vinculada, sucursales, inocuidad, exclusiones/reversas, ventanas distintas, cierres, candidatos del Diario y consolidación concurrente. La prueba simultánea incluye un rechazo por serialización que es esperado: sólo una fusión gana. La suite general no se repitió en esta etapa.
 
 La migración y el código quedan listos para revisar. Antes de aplicar a producción, generar y verificar un respaldo completo reciente y obtener autorización expresa de producción. La Etapa 5 sigue pendiente de aprobación.
+
+### Correcciones puntuales de Etapa 4.1 (10-12-2026)
+
+- `riesgoAlimentario` se crea y actualiza sólo para la señal `R:INOCUIDAD`. Las actualizaciones de categorías/aspectos no propagan ni borran accidentalmente banderas/prioridades preexistentes.
+- La detección activa ya no descarta una reseña por tener `createdAt` anterior al de la oportunidad. Acepta clasificaciones tardías dentro de `recurrenciaDias`; para ciclos con cierre previo exige además que la reseña sea posterior a `cerradaAt`, y conserva las exclusiones activas. Las opiniones fuera de las ventanas cargadas no se consideran.
+- La prueba de integración reprodujo grupos GENERAL/SUCURSAL/MODALIDAD inicialmente equivalentes, divergencia posterior de sus conjuntos de opiniones y dos ejecuciones repetidas. El conjunto de la oportunidad principal permaneció completo y no se crearon oportunidades duplicadas; no hizo falta cambiar la consolidación.
+- `VozEvaluacionOportunidad.medicionDisponible` y la migración aditiva `20261210190000_voz_cliente_medicion_disponible` separan “sin criterio verificable” de una tasa real de cero. La migración usa `DEFAULT true` y marca `false` únicamente las evaluaciones históricas con criterio SQL/JSON nulo; mantiene intactos sus valores, conclusiones y resultados. Las evaluaciones nuevas sin criterio guardan `false`, tasas nulas y se muestran como N/D. Sólo pueden registrarse como `EVIDENCIA_INSUFICIENTE` según la validación existente.
+
+#### Validaciones de esta corrección
+
+`prisma validate`, `prisma generate`, `tsc --noEmit`, lint dirigido y las 15 pruebas unitarias de recurrencias/oportunidades pasaron. `scripts/verificar_voz_stage41.ts` pasó sobre PostgreSQL 17 aislado: cubre creación y actualización del indicador de riesgo, clasificación tardía dentro de ventana, exclusión por cierre anterior, grupos consolidados estables, N/D frente a cero medible, y conserva los demás casos de Etapa 4.1. La prueba concurrente registra un rechazo serializable esperado para que sólo una consolidación gane.
+
+La suite general se ejecutó completa: 670/671 pruebas pasaron. La única falla fue la existente `lib/reportes/capacidad-productiva.test.ts`, prueba “cuenta sólo el bloque válido tras una nota libre y deja incidencia” (no encuentra la incidencia «Nota libre»); no pertenece a Voz del cliente ni se modificó.
+
+La migración aditiva se ejecutó manualmente únicamente contra `127.0.0.1:55433/voz_stage4_baseline`, que contenía el esquema previo y no tenía la columna nueva. Esa base de pruebas no tiene un historial `_prisma_migrations` alineado (Prisma informa las migraciones del repositorio como pendientes); por eso se ejecutó y verificó sólo el SQL aditivo y no `migrate deploy`, que intentaría aplicar la cadena histórica completa. No se aplicó a producción ni se desplegó. La rama de trabajo sigue siendo `codex/voz-cliente-etapa-4-1`; esta entrega no avanza a Etapa 5.

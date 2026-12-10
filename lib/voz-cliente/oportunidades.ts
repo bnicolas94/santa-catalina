@@ -220,8 +220,10 @@ export async function evaluarOportunidad(oportunidadId: string, input: unknown, 
         const e = await tx.vozEvaluacionOportunidad.create({ data: { oportunidadId, indicador: texto(d.indicador, 'Indicador', 500), ...f, intervencionAt: new Date(`${intervencion}T12:00:00-03:00`),
             criterio: criterio ? json({ ...criterio, dimension: oportunidad.dimension, ubicacionId: oportunidad.ubicacionId, modalidad: oportunidad.modalidad, canal: oportunidad.canal, muestraMinima: config.muestraMinima, seguimientoDias: config.seguimientoDias, accionesAbiertasAlEvaluar: accionesAbiertas }) : Prisma.JsonNull,
             oportunidadVersion: v + 1,
-            opinionesAntes: antes.opiniones, incidenciasAntes: antes.incidencias, opinionesDespues: despues.opiniones, incidenciasDespues: despues.incidencias,
-            tasaAntes: tasas.tasaAntes, tasaDespues: tasas.tasaDespues, variacionRelativa: tasas.variacionRelativa, variacionPuntos: tasas.variacionPuntos,
+            medicionDisponible: !!criterio,
+            opinionesAntes: antes.opiniones, incidenciasAntes: criterio ? antes.incidencias : 0, opinionesDespues: despues.opiniones, incidenciasDespues: criterio ? despues.incidencias : 0,
+            tasaAntes: criterio ? tasas.tasaAntes : null, tasaDespues: criterio ? tasas.tasaDespues : null,
+            variacionRelativa: criterio ? tasas.variacionRelativa : null, variacionPuntos: criterio ? tasas.variacionPuntos : null,
             resultado, esperado: opcional(d.esperado, 'Esperado', 2000), observado: opcional(d.observado, 'Observado', 2000),
             evaluacionResponsable: opcional(d.evaluacionResponsable, 'Evaluación'), evidencia: opcional(d.evidencia, 'Evidencia'), conclusion: texto(d.conclusion, 'Conclusión', 4000), actorId } })
         await evento(tx, oportunidadId, 'EVALUACION', actorId, null, e)

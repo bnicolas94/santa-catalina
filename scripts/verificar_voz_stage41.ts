@@ -35,6 +35,11 @@ async function opinion(categoriaId: string, createdAt = new Date(), riesgoAlimen
 async function version(opId: string) { return (await prisma.vozOportunidad.findUniqueOrThrow({ where: { id: opId }, select: { version: true } })).version }
 
 async function main() {
+    const historicasSinCriterioDisponibles = await prisma.$queryRaw<Array<{ cantidad: bigint }>>`
+        SELECT count(*)::bigint AS cantidad FROM voz_evaluaciones_oportunidad
+        WHERE (criterio IS NULL OR criterio = 'null'::jsonb) AND medicion_disponible = true`
+    assert.equal(Number(historicasSinCriterioDisponibles[0]?.cantidad ?? 0), 0,
+        'La migración marca N/D en históricos sin criterio sin modificar sus valores guardados')
     const config = await prisma.vozConfiguracion.findUniqueOrThrow({ where: { clave: 'general' } })
     configuracionOriginal = config.valor
     await prisma.vozConfiguracion.update({ where: { clave: 'general' }, data: { valor: { ...CONFIG_INICIAL, recurrenciaDias: 1, reincidenciaDias: 7, muestraMinima: 1, seguimientoDias: 1 } } })
@@ -87,12 +92,75 @@ async function main() {
     await cambiarEvidencias(auto[0].id, { version: await version(auto[0].id), accion: 'VINCULAR', opinionIds: [posterior.id], justificacion: 'Corresponde tras revisar' }, actor)
     assert.equal(await prisma.vozOportunidadOpinion.count({ where: { oportunidadId: auto[0].id, opinionId: posterior.id } }), 1)
 
-    // 4. Riesgo alimentario específico R:INOCUIDAD
-    const riesgo = await opinion(otraCatId, new Date(), true)
+    // 4. Riesgo alimentario: la señal específica no contamina otras señales al crear ni actualizar.
+    const riesgoCatId = `test-voz41-riesgo-${id}`
+    await prisma.vozCategoria.create({ data: { id: riesgoCatId, formularioId: formId, codigo: `riesgo_${id}`, nombre: 'Categoría con riesgo de prueba', orden: 5 } })
+    await Promise.all([opinion(riesgoCatId), opinion(riesgoCatId), opinion(riesgoCatId)])
+    await ejecutarRecurrencias('MANUAL', actor)
+    const oportunidadNoRiesgo = await prisma.vozOportunidad.findFirstOrThrow({ where: { categoriaId: riesgoCatId, dimension: 'GENERAL' } })
+    assert.equal(oportunidadNoRiesgo.riesgoAlimentario, false, 'La creación de señal de categoría no hereda riesgo alimentario')
+    const riesgo = await opinion(riesgoCatId, new Date(), true)
     await ejecutarRecurrencias('MANUAL', actor)
     const urgente = await prisma.vozOportunidad.findFirstOrThrow({ where: { senalClave: 'R:INOCUIDAD', opiniones: { some: { opinionId: riesgo.id } } } })
     assert.equal(urgente.prioridad, 'CRITICA')
     assert.ok(urgente.casosDetectados >= 1)
+    const actualizadaPorRiesgo = await prisma.vozOportunidad.findUniqueOrThrow({ where: { id: oportunidadNoRiesgo.id } })
+    assert.equal(actualizadaPorRiesgo.riesgoAlimentario, false, 'La actualización de señal categoría no hereda el riesgo de nueva opinión')
+    await prisma.vozOportunidad.update({ where: { id: oportunidadNoRiesgo.id }, data: { riesgoAlimentario: true, prioridad: 'CRITICA' } })
+    await opinion(riesgoCatId, new Date(), false)
+    await ejecutarRecurrencias('MANUAL', actor)
+    const oportunidadNoRiesgoActualizada = await prisma.vozOportunidad.findUniqueOrThrow({ where: { id: oportunidadNoRiesgo.id } })
+    assert.equal(oportunidadNoRiesgoActualizada.riesgoAlimentario, true, 'Actualizar una señal no alimentaria no propaga ni borra la bandera preexistente')
+    assert.equal(oportunidadNoRiesgoActualizada.prioridad, 'CRITICA', 'Actualizar una señal no alimentaria no reescribe la prioridad preexistente')
+
+    // Una opinión creada antes de la oportunidad y clasificada después se incorpora si sigue en ventana.
+    const tardiaCatId = `test-voz41-tardia-${id}`
+    await prisma.vozCategoria.create({ data: { id: tardiaCatId, formularioId: formId, codigo: `tardia_${id}`, nombre: 'Clasificación tardía de prueba', orden: 6 } })
+    const clasificadaTarde = await opinion(otraCatId, new Date(Date.now() - 2 * 3600000))
+    await Promise.all([opinion(tardiaCatId), opinion(tardiaCatId), opinion(tardiaCatId)])
+    await ejecutarRecurrencias('MANUAL', actor)
+    const oportunidadTardia = await prisma.vozOportunidad.findFirstOrThrow({ where: { categoriaId: tardiaCatId, dimension: 'GENERAL' } })
+    assert.equal(await prisma.vozOportunidadOpinion.count({ where: { oportunidadId: oportunidadTardia.id, opinionId: clasificadaTarde.id } }), 0)
+    await prisma.vozOpinionCategoria.create({ data: { opinionId: clasificadaTarde.id, categoriaId: tardiaCatId } })
+    await ejecutarRecurrencias('MANUAL', actor)
+    assert.equal(await prisma.vozOportunidadOpinion.count({ where: { oportunidadId: oportunidadTardia.id, opinionId: clasificadaTarde.id } }), 1,
+        'La clasificación tardía se incorpora aunque la opinión sea anterior a la creación de oportunidad')
+
+    const corteCatId = `test-voz41-corte-${id}`
+    await prisma.vozCategoria.create({ data: { id: corteCatId, formularioId: formId, codigo: `corte_${id}`, nombre: 'Cierre previo de prueba', orden: 8 } })
+    const senalCorte = `C:${identidadCategoria({ codigo: `corte_${id}`, nombre: 'Cierre previo de prueba' })}`
+    const claveCorte = createHash('sha256').update(JSON.stringify([senalCorte, 'GENERAL', 'TODAS'])).digest('hex')
+    const fechaCierre = new Date(Date.now() - 2 * 3600000)
+    const anteriorCierre = await opinion(otraCatId, new Date(Date.now() - 3 * 3600000))
+    await prisma.vozOportunidad.create({ data: { titulo: `Cierre previo ${id}`, creadaPorId: actor, origen: 'AUTOMATICA', dimension: 'GENERAL', categoriaId: corteCatId,
+        senalClave: senalCorte, claveProblema: claveCorte, estado: 'CERRADA', cerradaAt: fechaCierre } })
+    await Promise.all([opinion(corteCatId), opinion(corteCatId), opinion(corteCatId)])
+    const corridaCorte = await ejecutarRecurrencias('MANUAL', actor)
+    const oportunidadCorte = await prisma.vozOportunidad.findFirstOrThrow({ where: { categoriaId: corteCatId, dimension: 'GENERAL', estado: 'DETECTADA' } })
+    assert.equal(oportunidadCorte.casosDetectados, 3, `El nuevo ciclo sólo inicia con opiniones posteriores al cierre; corrida=${JSON.stringify(corridaCorte)}`)
+    await prisma.vozOpinionCategoria.create({ data: { opinionId: anteriorCierre.id, categoriaId: corteCatId } })
+    await ejecutarRecurrencias('MANUAL', actor)
+    assert.equal(await prisma.vozOportunidadOpinion.count({ where: { oportunidadId: oportunidadCorte.id, opinionId: anteriorCierre.id } }), 0,
+        'La clasificación tardía no reincorpora una opinión anterior al cierre previo')
+
+    // Consolidación estable: grupos inicialmente equivalentes divergen y siguen idempotentes en corridas siguientes.
+    await prisma.vozConfiguracion.update({ where: { clave: 'general' }, data: { valor: { ...CONFIG_INICIAL, recurrenciaDias: 1,
+        reincidenciaDias: 7, recurrenciaDimensiones: ['GENERAL', 'SUCURSAL', 'MODALIDAD'], muestraMinima: 1, seguimientoDias: 1 } } })
+    const estableCatId = `test-voz41-estable-${id}`
+    await prisma.vozCategoria.create({ data: { id: estableCatId, formularioId: formId, codigo: `estable_${id}`, nombre: 'Consolidación estable de prueba', orden: 7 } })
+    const baseEstable = await Promise.all([opinion(estableCatId), opinion(estableCatId), opinion(estableCatId)])
+    await ejecutarRecurrencias('MANUAL', actor)
+    let estables = await prisma.vozOportunidad.findMany({ where: { categoriaId: estableCatId, estado: { not: 'CERRADA' }, principalId: null } })
+    assert.equal(estables.length, 1, 'GENERAL, SUCURSAL y MODALIDAD con iguales evidencias se consolidan en una principal')
+    assert.equal(estables[0].dimension, 'GENERAL')
+    const opinionDivergente = await opinion(estableCatId, new Date(), false, gutierrezId, 'DELIVERY')
+    await ejecutarRecurrencias('MANUAL', actor)
+    await ejecutarRecurrencias('MANUAL', actor)
+    estables = await prisma.vozOportunidad.findMany({ where: { categoriaId: estableCatId, estado: { not: 'CERRADA' }, principalId: null } })
+    assert.equal(estables.length, 1, 'La divergencia de evidencias no genera duplicados en ejecuciones repetidas')
+    const evidenciaEstable = await prisma.vozOportunidadOpinion.findMany({ where: { oportunidadId: estables[0].id }, select: { opinionId: true } })
+    assert.deepEqual(new Set(evidenciaEstable.map(x => x.opinionId)), new Set([...baseEstable.map(x => x.id), opinionDivergente.id]),
+        'La principal conserva el conjunto completo y actualizado de opiniones')
 
     // 5. Medición semántica, criterio ASPECTO, definición posterior y ciclo de cierre
     const sinCriterio = await crearOportunidad({ titulo: `Heredada sin criterio ${id}`, ubicacionId }, actor)
@@ -100,8 +168,13 @@ async function main() {
     await assert.rejects(evaluarOportunidad(sinCriterio.id, { ...periodosAspecto, version: await version(sinCriterio.id), resultado: 'EFECTIVA' }, actor), 'Sin criterio no admite EFECTIVA')
     await opinion(otraCatId, fecha(8), false, ubicacionId, 'RETIRO', 1)
     await opinion(otraCatId, fecha(6), false, ubicacionId, 'RETIRO', 2)
+    const evSinCriterio = await evaluarOportunidad(sinCriterio.id, { ...periodosAspecto, version: await version(sinCriterio.id), resultado: 'EVIDENCIA_INSUFICIENTE' }, actor)
+    assert.equal(evSinCriterio.medicionDisponible, false, 'Sin criterio la medición se representa como N/D')
+    assert.equal(evSinCriterio.tasaAntes, null)
+    assert.equal(evSinCriterio.tasaDespues, null)
     await cambiarOportunidad(sinCriterio.id, { version: await version(sinCriterio.id), criterioMedicion: { tipo: 'ASPECTO', codigo: 'puntualidad' } }, actor)
     const evAspecto = await evaluarOportunidad(sinCriterio.id, { ...periodosAspecto, version: await version(sinCriterio.id), resultado: 'EVIDENCIA_INSUFICIENTE' }, actor)
+    assert.equal(evAspecto.medicionDisponible, true)
     assert.equal(evAspecto.incidenciasAntes, 1, 'Criterio ASPECTO mide incidencias reales no vinculadas')
     assert.equal(evAspecto.incidenciasDespues, 1)
 
@@ -190,7 +263,7 @@ async function main() {
     console.log(JSON.stringify({
         resultado: 'OK', principal: auto[0].id, riesgo: urgente.id, excluida: posterior.id,
         incidenciasNoVinculadas: pendiente.incidenciasDespues, reincidencia: reincidencia.id,
-        multiSucursales: multiOps.length, fusion: fusion.map(x => x.status),
+        multiSucursales: multiOps.length, fusion: fusion.map(x => x.status), estabilidad: estables.length,
     }))
 }
 
