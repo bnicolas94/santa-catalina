@@ -17,7 +17,7 @@ export async function GET(request: Request) {
         const [total, oportunidades] = await prisma.$transaction([
             prisma.vozOportunidad.count({ where }),
             prisma.vozOportunidad.findMany({ where, orderBy, skip: (pagina - 1) * tamano, take: tamano,
-                select: { id: true, titulo: true, descripcion: true, origen: true, dimension: true, estado: true, prioridad: true, casosDetectados: true,
+                select: { id: true, version: true, titulo: true, descripcion: true, origen: true, dimension: true, estado: true, prioridad: true, casosDetectados: true,
                     primeraDeteccionAt: true, ultimaIncidenciaAt: true, createdAt: true, fechaLimite: true, areaResponsable: true, responsableId: true,
                     riesgoAlimentario: true, reincideDeId: true, categoria: { select: { nombre: true } }, ubicacion: { select: { nombre: true } } } }),
         ])

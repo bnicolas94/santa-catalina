@@ -10,7 +10,7 @@ export function filtrosOportunidad(p: URLSearchParams) {
     if (!Number.isSafeInteger(pagina) || pagina < 1 || !Number.isSafeInteger(tamano) || tamano < 1 || tamano > 100) throw new VozClienteError('Paginación inválida.')
     const orden = p.get('orden') ?? 'fecha'
     if (!['fecha', 'prioridad', 'incidencias', 'limite'].includes(orden)) throw new VozClienteError('Orden inválido.')
-    const where: Prisma.VozOportunidadWhereInput = {}
+    const where: Prisma.VozOportunidadWhereInput = { principalId: null }
     if (estado) where.estado = estado as typeof ESTADOS_OPORTUNIDAD[number]
     if (prioridad) where.prioridad = prioridad as typeof PRIORIDADES[number]
     if (origen) where.origen = origen
@@ -18,6 +18,7 @@ export function filtrosOportunidad(p: URLSearchParams) {
     if (p.get('categoria')) where.categoriaId = p.get('categoria')!
     if (p.get('responsable')) where.responsableId = p.get('responsable') === 'sin_asignar' ? null : p.get('responsable')!
     if (p.get('vencimiento') === 'vencidas') where.fechaLimite = { lt: diaArgentinaSheet(new Date())! }
+    if (p.get('riesgo') === 'pendientes') { where.riesgoAlimentario = true; where.estado = { not: 'CERRADA' } }
     const desde = p.get('desde'), hasta = p.get('hasta')
     if (desde || hasta) { if (!desde || !hasta || desde > hasta) throw new VozClienteError('Período inválido.'); where.createdAt = { gte: rangoDiaArgentinaSheet(desde).gte, lt: rangoDiaArgentinaSheet(hasta).lt } }
     const q = (p.get('q') ?? '').trim()

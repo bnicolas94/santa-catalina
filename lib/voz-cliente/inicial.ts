@@ -13,6 +13,7 @@ export const CONFIG_INICIAL = {
     muestraMinima: 20,
     frecuenciaDeteccionMinutos: 60,
     reincidenciaDias: 7,
+    accionesProximasDias: 3,
     plazosPrioridadHoras: { BAJA: 168, MEDIA: 72, ALTA: 24, CRITICA: 4 },
     plazoResolucionHoras: 72,
     umbralAlertaEstrellas: 2,

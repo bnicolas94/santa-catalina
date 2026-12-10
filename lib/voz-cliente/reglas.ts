@@ -109,6 +109,7 @@ export function validarConfiguracion(input: unknown) {
         muestraMinima: data.muestraMinima === undefined ? 20 : entero('muestraMinima', 1, 10000),
         frecuenciaDeteccionMinutos: data.frecuenciaDeteccionMinutos === undefined ? 60 : entero('frecuenciaDeteccionMinutos', 5, 1440),
         reincidenciaDias: data.reincidenciaDias === undefined ? 7 : entero('reincidenciaDias', 1, 90),
+        accionesProximasDias: data.accionesProximasDias === undefined ? 3 : entero('accionesProximasDias', 1, 30),
         plazosPrioridadHoras: (() => { const v = objeto(data.plazosPrioridadHoras ?? { BAJA: 168, MEDIA: 72, ALTA: 24, CRITICA: 4 }); const out: Record<string, number> = {}; for (const k of PRIORIDADES) { if (!Number.isSafeInteger(v[k]) || Number(v[k]) < 1 || Number(v[k]) > 720) throw new VozClienteError('Plazos de prioridad inválidos.'); out[k] = Number(v[k]) } return out })(),
         plazoResolucionHoras: entero('plazoResolucionHoras', 1, 720),
         umbralAlertaEstrellas: entero('umbralAlertaEstrellas', 1, 5),

@@ -2249,6 +2249,7 @@ model VozOpinion {
   categorias          VozOpinionCategoria[]
   caso                VozCaso?
   oportunidades       VozOportunidadOpinion[]
+  exclusionesOportunidad VozExclusionOportunidad[]
 
   @@index([createdAt, calificacion])
   @@index([ubicacionId, createdAt])
@@ -2394,12 +2395,20 @@ model VozOportunidad {
   evaluaciones          VozEvaluacionOportunidad[]
   eventos               VozEventoOportunidad[]
   errores               VozOportunidadError[]
+  criterioMedicion       Json?                  @map("criterio_medicion")
+  senalClave             String?                @map("senal_clave") @db.VarChar(500)
+  exclusiones            VozExclusionOportunidad[]
+  principalId            String?                @map("principal_id")
+  principal              VozOportunidad?        @relation("VozConsolidacion", fields: [principalId], references: [id], onDelete: Restrict)
+  relacionadas           VozOportunidad[]       @relation("VozConsolidacion")
 
   @@index([estado, prioridad, createdAt])
   @@index([categoriaId, ubicacionId, modalidad])
   @@index([estado, fechaLimite])
   @@index([reincideDeId])
   @@index([loteConfirmadoId])
+  @@index([senalClave, estado])
+  @@index([principalId])
   @@map("voz_oportunidades")
 }
 
@@ -2412,6 +2421,23 @@ model VozOportunidadOpinion {
   @@id([oportunidadId, opinionId])
   @@index([opinionId])
   @@map("voz_oportunidad_opiniones")
+}
+
+model VozExclusionOportunidad {
+  oportunidadId String         @map("oportunidad_id")
+  opinionId     String         @map("opinion_id")
+  motivo        String         @db.VarChar(1000)
+  actorId       String         @map("actor_id")
+  creadaAt      DateTime       @default(now()) @map("creada_at")
+  revertidaAt   DateTime?      @map("revertida_at")
+  revertidaPorId String?       @map("revertida_por_id")
+  reversionMotivo String?      @map("reversion_motivo") @db.VarChar(1000)
+  oportunidad   VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
+  opinion       VozOpinion     @relation(fields: [opinionId], references: [id], onDelete: Restrict)
+
+  @@id([oportunidadId, opinionId])
+  @@index([opinionId])
+  @@map("voz_exclusiones_oportunidad")
 }
 
 model VozAccionOportunidad {
@@ -2462,6 +2488,8 @@ model VozEvaluacionOportunidad {
   evidencia           String?        @db.VarChar(4000)
   conclusion          String         @db.VarChar(4000)
   actorId             String         @map("actor_id")
+  criterio            Json?          @map("criterio")
+  oportunidadVersion  Int?           @map("oportunidad_version")
   createdAt           DateTime       @default(now()) @map("created_at")
   oportunidad         VozOportunidad @relation(fields: [oportunidadId], references: [id], onDelete: Restrict)
 

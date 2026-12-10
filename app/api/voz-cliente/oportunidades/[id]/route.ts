@@ -17,6 +17,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
                 caso: { select: { id: true, estado: true, errorConfirmado: true } } } } } },
             acciones: { orderBy: { createdAt: 'asc' } }, evaluaciones: { orderBy: { createdAt: 'desc' } }, eventos: { orderBy: { createdAt: 'desc' } },
             errores: { select: { registro: { select: { id: true, fecha: true } } } }, reincideDe: { select: { id: true, titulo: true } },
+            exclusiones: { select: { opinionId: true, motivo: true, actorId: true, creadaAt: true, revertidaAt: true, reversionMotivo: true } },
+            relacionadas: { select: { id: true, titulo: true, estado: true, acciones: { select: { id: true, descripcion: true, estado: true } },
+                evaluaciones: { select: { id: true, resultado: true } } } },
+            principal: { select: { id: true, titulo: true } },
         } })
         if (!oportunidad) throw new VozClienteError('Oportunidad inexistente.', 404)
         const verOriginales = tienePermisoEnSesion(auth.session, 'permisoVozVer')

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { agruparRecurrencias, señalesOpinion } from './recurrencias'
-import { identidadCategoria, tasasEfectividad, TRANSICIONES_OPORTUNIDAD, validarAccion } from './oportunidades-reglas'
+import { agruparRecurrencias, consolidarDetecciones, medirSenal, señalesOpinion } from './recurrencias'
+import { identidadCategoria, tasasEfectividad, TRANSICIONES_OPORTUNIDAD, validarAccion, validarCierreOportunidad } from './oportunidades-reglas'
 import { validarConfiguracion } from './reglas'
 import { CONFIG_INICIAL } from './inicial'
 
@@ -19,6 +19,9 @@ test('tres opiniones distintas con cinco estrellas y disconformidad generan recu
     const grupos = agruparRecurrencias(items, config)
     assert.ok(grupos.some(x => x.dimension === 'GENERAL' && x.opinionIds.size === 3))
     assert.ok(grupos.some(x => x.dimension === 'SUCURSAL' && x.ubicacionId === 'sede-a'))
+    const consolidadas = consolidarDetecciones(grupos)
+    assert.equal(consolidadas.filter(x => x.principal.senal.startsWith('C:')).length, 1)
+    assert.deepEqual(consolidadas.find(x => x.principal.senal.startsWith('C:'))?.relacionadas.map(x => x.dimension).sort(), ['CANAL', 'GENERAL', 'MODALIDAD', 'SUCURSAL'])
 })
 
 test('umbral configurable, deduplicación y separación de sucursales', () => {
@@ -49,6 +52,24 @@ test('ninguno no genera señal; aspectos de 1 y 2 estrellas sí', () => {
     assert.equal(señalesOpinion(baja as Opinion, config).size, 1)
 })
 
+test('una opinión de inocuidad activa una señal específica sin convertir todas las categorías en críticas', () => {
+    const o = { ...opinion('riesgo', '2026-12-01', categoria('demora', 'Demora')), riesgoAlimentario: true }
+    const señales = señalesOpinion(o as Opinion, config)
+    assert.ok(señales.has('R:INOCUIDAD'))
+    assert.ok(señales.has(`C:${identidadCategoria(o.categorias[0].categoria)}`))
+    const grupos = agruparRecurrencias(asOpiniones([o]), config)
+    assert.ok(grupos.some(x => x.senal === 'R:INOCUIDAD' && x.riesgo))
+    assert.equal(grupos.some(x => x.senal.startsWith('C:')), false)
+})
+
+test('la medición semántica incluye incidencias sin vínculo administrativo y cuenta opiniones distintas', () => {
+    const a = opinion('vinculada', '2026-12-01')
+    const b = opinion('sin-vincular', '2026-12-02')
+    const c = opinion('otra-categoria', '2026-12-03', categoria('sabor', 'Sabor'))
+    const clave = `C:${identidadCategoria(a.categorias[0].categoria)}`
+    assert.deepEqual(medirSenal(asOpiniones([a, b, b, c]), clave, config.aspectosDisconformidad), { opiniones: 3, incidencias: 2 })
+})
+
 test('tasas por 100, períodos distintos, muestra insuficiente y base cero', () => {
     const ok = tasasEfectividad({ opiniones: 100, incidencias: 10, dias: 7 }, { opiniones: 50, incidencias: 2, dias: 7 }, 20)
     assert.equal(ok.tasaAntes, 10); assert.equal(ok.tasaDespues, 4); assert.equal(ok.variacionRelativa, -60); assert.equal(ok.evidenciaSuficiente, true)
@@ -61,6 +82,14 @@ test('transiciones y cancelación de acciones', () => {
     assert.ok(!TRANSICIONES_OPORTUNIDAD.DETECTADA.includes('CERRADA'))
     assert.throws(() => validarAccion({ tipo: 'CORRECTIVA', descripcion: 'X', estado: 'CANCELADA' }))
     assert.equal(validarAccion({ tipo: 'CORRECTIVA', descripcion: 'X', estado: 'CANCELADA', cancelacionMotivo: 'Duplicada' }).estado, 'CANCELADA')
+    assert.throws(() => validarAccion({ tipo: 'CORRECTIVA', descripcion: 'X', inicioPrevisto: '2026-12-10', fechaLimite: '2026-12-09' }))
+    const acciones = [{ tipo: 'CORRECTIVA', estado: 'EJECUTADA', cancelacionMotivo: null }]
+    assert.throws(() => validarCierreOportunidad(acciones, { resultado: 'PENDIENTE', conclusion: 'Aún no', oportunidadVersion: 3 }, 3, null))
+    assert.throws(() => validarCierreOportunidad(acciones, { resultado: 'NO_EFECTIVA', conclusion: 'No funcionó', oportunidadVersion: 3 }, 3, null))
+    assert.throws(() => validarCierreOportunidad(acciones, { resultado: 'EFECTIVA', conclusion: 'Funcionó', oportunidadVersion: 2 }, 3, null))
+    assert.doesNotThrow(() => validarCierreOportunidad(acciones, { resultado: 'EFECTIVA', conclusion: 'Funcionó', oportunidadVersion: 3 }, 3, null))
+    assert.throws(() => validarCierreOportunidad([{ tipo: 'CORRECTIVA', estado: 'CANCELADA', cancelacionMotivo: null }], { resultado: 'EFECTIVA', conclusion: 'Sí', oportunidadVersion: 3 }, 3, null))
+    assert.doesNotThrow(() => validarCierreOportunidad([{ tipo: 'CORRECTIVA', estado: 'CANCELADA', cancelacionMotivo: 'Justificada' }], { resultado: 'PARCIAL', conclusion: 'Parcial', oportunidadVersion: 3 }, 3, 'Motivo documentado'))
 })
 
 test('configuración del motor se valida en servidor', () => {

@@ -11,7 +11,7 @@ if (!['127.0.0.1', 'localhost'].includes(url.hostname) || url.port !== '55433' |
 
 const sufijo = randomUUID().slice(0, 8)
 const ahora = new Date()
-const fecha = (minutosAntes: number) => new Date(ahora.getTime() - minutosAntes * 60000)
+const fecha = (minutosAntes: number) => minutosAntes === 0 ? new Date() : new Date(ahora.getTime() - minutosAntes * 60000)
 const formId = `test-voz4-${sufijo}`
 const ubicacionId = `test-voz4-sede-${sufijo}`
 const categoriaId = `test-voz4-categoria-${sufijo}`
@@ -38,12 +38,12 @@ async function main() {
     const general = await prisma.vozOportunidad.findMany({ where: { categoriaId, dimension: 'GENERAL' }, include: { opiniones: true } })
     assert.equal(general.length, 1, 'La ejecución concurrente no duplica')
     assert.equal(general[0].opiniones.length, 3)
-    await crearOpinion(10)
+    await crearOpinion(0)
     await ejecutarRecurrencias('MANUAL', 'PRUEBA')
     const actualizada = await prisma.vozOportunidad.findUniqueOrThrow({ where: { id: general[0].id }, include: { opiniones: true } })
     assert.equal(actualizada.opiniones.length, 4, 'Una opinión posterior se agrega a la oportunidad activa')
     assert.equal(actualizada.casosDetectados, 4)
-    await prisma.vozOportunidad.updateMany({ where: { categoriaId }, data: { estado: 'CERRADA', cerradaAt: fecha(5), claveActiva: null } })
+    await prisma.vozOportunidad.updateMany({ where: { categoriaId }, data: { estado: 'CERRADA', cerradaAt: new Date(), claveActiva: null } })
     await crearOpinion(0); await crearOpinion(0); await crearOpinion(0)
     await ejecutarRecurrencias('MANUAL', 'PRUEBA')
     const reincidente = await prisma.vozOportunidad.findFirstOrThrow({ where: { categoriaId, dimension: 'GENERAL', estado: 'DETECTADA' } })
