@@ -45,7 +45,7 @@ async function main() {
         { id: gutierrezId, nombre: `Gutiérrez prueba ${id}`, tipo: 'LOCAL' },
         { id: villaElisaId, nombre: `Villa Elisa prueba ${id}`, tipo: 'LOCAL' },
     ] })
-    const cat = await prisma.vozCategoria.create({ data: { id: catId, formularioId: formId, codigo: `demora_${id}`, nombre: 'Demora de prueba', orden: 1 } })
+    await prisma.vozCategoria.create({ data: { id: catId, formularioId: formId, codigo: `demora_${id}`, nombre: 'Demora de prueba', orden: 1 } })
     await prisma.vozCategoria.create({ data: { id: otraCatId, formularioId: formId, codigo: `otro_${id}`, nombre: 'Otro problema', orden: 2 } })
 
     // 1. Recuperación de ejecución interrumpida + consolidación técnica en principal

@@ -141,3 +141,29 @@ Docker Desktop funcionó con la autorización de ejecución local. En PostgreSQL
 Se revisaron en navegador local el panel y el detalle de oportunidades, la bandeja de casos y el diseño de 390 px con datos ficticios en esa base aislada. Capturas: [oportunidades](assets/voz-stage4-oportunidades.jpg), [detalle](assets/voz-stage4-detalle.jpg), [caso](assets/voz-stage4-caso.jpg) y [móvil](assets/voz-stage4-mobile.jpg).
 
 El 2026-12-10 se generó y verificó un respaldo JSON consistente de 132 tablas y 299.281 registros, y un `pg_dump` restaurable de ambos esquemas (catálogo y descompresión íntegra comprobados). `prisma migrate status` mostró sólo la migración de esta etapa pendiente, además de dos entradas históricas de CRM en la tabla del ERP. `npm run db:deploy` aplicó `20261210120000_voz_cliente_mejora_continua` correctamente. El commit `607897f` se publicó en `main`; Railway confirmó el despliegue exitoso del ERP y del CRM y el endpoint nuevo respondió HTTP 401 JSON sin sesión.
+
+## Etapa 4.1: consolidación de mejora continua (lista para revisión)
+
+La revisión estática confirmó que la Etapa 4 medía sólo las opiniones vinculadas a la oportunidad. Ahora cada evaluación aplica una señal semántica reproducible sobre todas las opiniones del período y del alcance, cuenta IDs distintos y conserva el criterio, filtros, muestra mínima, seguimiento y versión en la fila histórica. Oportunidades manuales pueden elegir categoría, aspecto o señal de posible riesgo alimentario; sin criterio verificable se registra evidencia insuficiente. Cambiar la configuración después no reinterpreta evaluaciones guardadas.
+
+El detector agrupa por identidad de señal y conserva una oportunidad principal por señal. Dimensiones de sucursal, modalidad, canal y producto se guardan como dimensiones relacionadas en los eventos y las oportunidades existentes no se borran ni fusionan automáticamente. Un operador puede consolidar manualmente oportunidades abiertas. La consolidación copia evidencias admisibles a la principal, mantiene acciones y evaluaciones de la secundaria, que queda marcada como relacionada, y usa control de versión transaccional.
+
+Una reseña de riesgo alimentario crea una señal `R:INOCUIDAD` con umbral uno y prioridad crítica para atención inmediata. Las otras categorías de esa opinión no heredan esa prioridad. El detector actualiza prioridad y bandera al recibir evidencia crítica posterior. La señal sólo indica que hay que investigar; no declara contaminación, intoxicación, culpabilidad ni lote afectado.
+
+Desvincular una opinión crea una exclusión durable con motivo, actor y fecha. La ejecución automática la respeta; un usuario puede revertirla con motivo, actor y fecha, y el evento original permanece. Una opinión excluida no se vuelve a vincular automáticamente.
+
+El backend impide cerrar con evaluación pendiente, no efectiva o desactualizada, y requiere conclusión vigente y acciones ejecutadas o canceladas justificadamente. Un cierre parcial o por falta de evidencia requiere justificación. Un resultado no efectivo devuelve el caso a análisis. Las acciones y evidencias no se modifican cuando la oportunidad está cerrada; primero debe reabrirse con motivo. Fechas de inicio y vencimiento se validan.
+
+La vinculación al Diario exige ambos permisos y confirmación. El panel permite buscar opiniones sin exponer comentarios a quien no posee permiso de lectura, buscar errores relacionados por fecha, área o texto y seleccionar áreas y registros por nombre. Antes de crear un error el servidor advierte sobre coincidencias; el usuario puede reutilizar una coincidencia o confirmar que se trata de otro incidente. La asociación es transaccional y auditada.
+
+Las ventanas general y de reincidencia se consultan por separado. La segunda puede ser mayor que la primera y sólo incluye opiniones posteriores al cierre previo. La última incidencia refleja la fecha real de evidencia nueva. El resumen excluye acciones abiertas de oportunidades cerradas, usa un horizonte configurable de vencimiento próximo (3 días por defecto), y calcula efectividad sobre la evaluación vigente por oportunidad con denominador de oportunidades. Los filtros de riesgos ofrecen acceso directo sin depender del resto de filtros.
+
+El worker toma el advisory lock dentro de la transacción que consulta y escribe, recupera ejecuciones interrumpidas, evalúa la frecuencia al iniciar y durante el ciclo periódico, y registra errores sin texto de entrada. Varias instancias comparten el lock PostgreSQL; el formulario público no espera al detector.
+
+### Verificación de Etapa 4.1
+
+La migración independiente `20261210180000_voz_cliente_consolidacion` agrega el criterio congelado de medición, identidad de señal, relación principal/secundaria y exclusiones auditadas. Se aplicó a PostgreSQL 17 aislado; `prisma migrate diff` no detectó diferencias. No se aplicó a producción ni se habilitaron formularios.
+
+Pasaron Prisma validate/generate, TypeScript, lint dirigido (una advertencia menor por variable de prueba no usada), build Webpack, 15 pruebas unitarias/permisos y `scripts/verificar_voz_stage41.ts` con casos de señal no vinculada, sucursales, inocuidad, exclusiones/reversas, ventanas distintas, cierres, candidatos del Diario y consolidación concurrente. La prueba simultánea incluye un rechazo por serialización que es esperado: sólo una fusión gana. La suite general no se repitió en esta etapa.
+
+La migración y el código quedan listos para revisar. Antes de aplicar a producción, generar y verificar un respaldo completo reciente y obtener autorización expresa de producción. La Etapa 5 sigue pendiente de aprobación.
