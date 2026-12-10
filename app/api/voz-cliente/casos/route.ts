@@ -14,16 +14,23 @@ export async function GET(request: Request) {
             select: { id: true, estado: true, prioridad: true, responsableId: true, seguimientoAt: true, createdAt: true,
                 opinion: { select: { id: true, calificacion: true, riesgoAlimentario: true, createdAt: true, ubicacion: { select: { nombre: true } } } } },
             orderBy: [{ prioridad: 'desc' }, { createdAt: 'asc' }], take: 100 }),
-            prisma.vozOpinion.findMany({ where: { AND: [whereVoz(f), { caso: { is: null } }, { OR: [{ riesgoAlimentario: true }, { calificacion: { lte: 2 } }] }] },
-                select: { id: true, prioridad: true, calificacion: true, riesgoAlimentario: true, ubicacion: { select: { nombre: true } } },
-                orderBy: [{ riesgoAlimentario: 'desc' }, { createdAt: 'asc' }], take: 100 })])
+            prisma.vozOpinion.findMany({ where: { AND: [whereVoz(f), { caso: { is: null } }, { OR: [
+                { riesgoAlimentario: true }, { calificacion: { lte: 2 } }, { recompra: 'NO' }, { comentario: { not: null } },
+                { respuestas: { some: { pregunta: { tipo: 'ASPECTO' }, OR: [{ valor: { equals: 1 } }, { valor: { equals: 2 } }] } } },
+            ] }] },
+                select: { id: true, prioridad: true, calificacion: true, riesgoAlimentario: true, recompra: true, comentario: true,
+                    respuestas: { where: { pregunta: { tipo: 'ASPECTO' }, OR: [{ valor: { equals: 1 } }, { valor: { equals: 2 } }] }, select: { id: true }, take: 1 },
+                    ubicacion: { select: { nombre: true } } },
+                orderBy: [{ riesgoAlimentario: 'desc' }, { prioridad: 'desc' }, { createdAt: 'asc' }], take: 100 })])
         const config = await prisma.vozConfiguracion.findUnique({ where: { clave: 'general' }, select: { valor: true } })
         const plazo = Number((config?.valor as Record<string, unknown> | null)?.plazoResolucionHoras ?? 72)
         const ahora = Date.now()
         return NextResponse.json({ pendientes: [...reseñasCriticas.map(o => ({ id: o.id, estado: 'SIN_CASO', prioridad: o.prioridad, opinion: { id: o.id, calificacion: o.calificacion, ubicacion: o.ubicacion },
-            alertas: [o.riesgoAlimentario ? 'Inocuidad alimentaria' : null, o.calificacion <= 2 ? 'Reseña crítica' : null, 'Sin caso'].filter(Boolean) })),
+            alertas: [o.riesgoAlimentario ? 'Posible riesgo alimentario' : null, o.calificacion <= 2 ? 'Reseña crítica' : null,
+                o.respuestas.length ? 'Aspecto de 1 o 2 estrellas' : null, o.recompra === 'NO' ? 'No volvería a elegirnos' : null,
+                o.comentario ? 'Comentario pendiente de clasificación' : null, 'Sin caso'].filter(Boolean) })),
             ...pendientes.map(c => ({ ...c, alertas: [
-            c.opinion.riesgoAlimentario ? 'Inocuidad alimentaria' : null,
+            c.opinion.riesgoAlimentario ? 'Posible riesgo alimentario' : null,
             c.opinion.calificacion <= 2 ? 'Reseña crítica' : null,
             !c.responsableId ? 'Sin responsable' : null,
             c.seguimientoAt && c.seguimientoAt.getTime() < ahora ? 'Seguimiento vencido' : null,

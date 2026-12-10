@@ -55,10 +55,10 @@ export function validarCambioCaso(input: unknown, estadoActual: VozEstadoCaso, p
 export async function crearCaso(opinionId: string, actorId: string) {
     const id = texto(opinionId, 'Opinión', 100)
     return prisma.$transaction(async tx => {
-        const opinion = await tx.vozOpinion.findUnique({ where: { id }, include: { categorias: { include: { categoria: true } }, caso: true } })
+        const opinion = await tx.vozOpinion.findUnique({ where: { id }, select: { prioridad: true, caso: { select: { id: true } } } })
         if (!opinion) throw new VozClienteError('Opinión no encontrada.', 404)
         if (opinion.caso) throw new VozClienteError('La opinión ya tiene un caso.', 409)
-        if (opinion.calificacion > 3 && !opinion.riesgoAlimentario && !opinion.categorias.some(c => c.categoria.codigo !== 'ninguno')) throw new VozClienteError('Esta opinión no informa un inconveniente.')
+        // Un gestor puede clasificar manualmente una disconformidad aun con nota general alta.
         const caso = await tx.vozCaso.create({ data: { opinionId: id, prioridad: opinion.prioridad } })
         await tx.vozOpinion.update({ where: { id }, data: { revisadaAt: new Date() } })
         await tx.vozEventoCaso.create({ data: { casoId: caso.id, accion: 'CREAR', estadoDespues: 'NUEVA', actorId,

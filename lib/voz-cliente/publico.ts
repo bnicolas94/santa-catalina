@@ -4,9 +4,10 @@ import { prisma } from '@/lib/prisma'
 import { obtenerConfiguracionVoz } from './configuracion'
 import { formularioVigente } from './formularios'
 import { CONFIG_INICIAL } from './inicial'
-import { estadoInvitacion, hashToken, objeto, prioridadInicial, texto, validarConfiguracion, VozClienteError } from './reglas'
+import { estadoInvitacion, hashToken, objeto, posibleRiesgoAlimentario, prioridadInicial, texto, validarConfiguracion, VozClienteError } from './reglas'
 import { type AccesoPublico, type ContextoPublico, normalizarModalidad, validarAcceso, validarEnvio } from './publico-validacion'
 import { esConfirmacionPositiva } from './resultado'
+import { firmarContexto, verificarContexto } from './contexto-firmado'
 
 type ContextoInterno = {
     publico: ContextoPublico
@@ -17,7 +18,7 @@ type ContextoInterno = {
     reglasPrioridad: ReturnType<typeof validarConfiguracion>['reglasPrioridad']
 }
 
-export async function obtenerContextoPublico(input: unknown, ahora = new Date()): Promise<ContextoInterno> {
+export async function obtenerContextoPublico(input: unknown, ahora = new Date(), formularioFijadoId?: string): Promise<ContextoInterno> {
     const acceso = validarAcceso(input)
     const configRegistro = await obtenerConfiguracionVoz()
     const config = validarConfiguracion(configRegistro.valor ?? CONFIG_INICIAL)
@@ -41,8 +42,11 @@ export async function obtenerContextoPublico(input: unknown, ahora = new Date())
         if (!enlace || !enlace.activo) throw new VozClienteError('El enlace no es válido.', 404)
         if (enlace.venceAt && enlace.venceAt <= ahora) throw new VozClienteError('El enlace venció.', 410)
     }
-    const formulario = invitacion?.formulario ?? await formularioVigente()
+    const formulario = invitacion?.formulario ?? (formularioFijadoId
+        ? await prisma.vozFormularioVersion.findUnique({ where: { id: formularioFijadoId }, include: { preguntas: { orderBy: { orden: 'asc' } }, categorias: { orderBy: { orden: 'asc' } } } })
+        : await formularioVigente())
     if (!formulario || !formulario.publicadaAt) throw new VozClienteError('El formulario no está disponible.', 503)
+    if (formularioFijadoId && formulario.id !== formularioFijadoId) throw new VozClienteError('El formulario no coincide con el enlace.', 409)
     const sedes = await prisma.ubicacion.findMany({ where: { activo: true, tipo: 'LOCAL', id: { in: config.sucursalesHabilitadas } },
         select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } })
     const pedido = invitacion?.pedidoExterno
@@ -52,6 +56,7 @@ export async function obtenerContextoPublico(input: unknown, ahora = new Date())
     return {
         publico: {
             tipo: acceso.tipo,
+            contextoFirmado: firmarContexto(formulario.id, acceso, ahora),
             preguntas: formulario.preguntas.filter(p => p.activa).sort((a, b) => a.orden - b.orden).map(p => ({
                 id: p.id, codigo: p.codigo, texto: p.texto, tipo: p.tipo, obligatoria: p.obligatoria,
                 opciones: p.opciones, condiciones: p.condiciones,
@@ -95,7 +100,8 @@ export async function enviarOpinionPublica(input: unknown) {
         if (!mismaSolicitudExistente(existente, acceso)) throw new VozClienteError('Clave de envío ya utilizada.', 409)
         return { positiva: esConfirmacionPositiva(existente.calificacion), deseaContacto: existente.deseaContacto, yaEnviada: true }
     }
-    const contexto = await obtenerContextoPublico(acceso)
+    const formularioFijadoId = verificarContexto(data.contextoFirmado, acceso)
+    const contexto = await obtenerContextoPublico(acceso, new Date(), formularioFijadoId)
     const envio = validarEnvio(data, contexto.publico)
     const preguntas = new Map(contexto.publico.preguntas.map(p => [p.codigo, p.id]))
     const categorias = new Map(contexto.publico.categorias.map(c => [c.codigo, c.id]))
@@ -141,7 +147,7 @@ export async function enviarOpinionPublica(input: unknown) {
                     calificacion: envio.calificacion, recompra: envio.recompra,
                     comentario: envio.comentario || null, deseaContacto: envio.deseaContacto,
                     usarContactoPedido: envio.usarContactoPedido, contactoNombre: envio.contactoNombre,
-                    contactoTelefono: envio.contactoTelefono, prioridad, riesgoAlimentario: prioridad === 'CRITICA',
+                    contactoTelefono: envio.contactoTelefono, prioridad, riesgoAlimentario: posibleRiesgoAlimentario(envio.categorias, `${envio.detalle} ${envio.comentario}`),
                 } })
                 if (respuestas.length) await tx.vozRespuestaPregunta.createMany({ data: respuestas.map(r => ({ ...r, opinionId: opinion.id })) })
                 if (envio.categorias.length) await tx.vozOpinionCategoria.createMany({ data: envio.categorias.map(c => ({ opinionId: opinion.id, categoriaId: categorias.get(c)! })) })

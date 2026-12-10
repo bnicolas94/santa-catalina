@@ -54,6 +54,12 @@ export function prioridadInicial(calificacion: number, categorias: string[], com
     return 'BAJA'
 }
 
+export function posibleRiesgoAlimentario(categorias: string[], comentario = ''): boolean {
+    const normalizado = comentario.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    return categorias.includes('inocuidad') || ['cuerpo extrano', 'intoxicacion', 'alergia', 'riesgo para la salud']
+        .some(palabra => normalizado.includes(palabra))
+}
+
 export function validarReferenciaPedido(input: unknown) {
     const data = objeto(input)
     return {

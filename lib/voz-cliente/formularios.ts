@@ -4,6 +4,12 @@ import { objeto, texto, VozClienteError } from './reglas'
 
 type Pregunta = { codigo: string; texto: string; tipo: string; orden: number; obligatoria: boolean; activa: boolean; opciones?: Prisma.InputJsonValue; condiciones?: Prisma.InputJsonValue }
 type Categoria = { codigo: string; nombre: string; orden: number; padreCodigo: string | null; activa: boolean }
+const preguntasFijas = {
+    general: ['ESTRELLAS', true], mejoras: ['MULTIPLE', false], motivo_disconformidad: ['TEXTO', false],
+    comentario: ['TEXTO', false], recompra: ['OPCION', true], contacto: ['CONTACTO', false],
+} as const
+const opcionesAspecto = ['1', '2', '3', '4', '5', 'NO_APLICA']
+const opcionesRecompra = ['SI', 'TAL_VEZ', 'NO']
 
 export function validarFormulario(input: unknown): { preguntas: Pregunta[]; categorias: Categoria[] } {
     const data = objeto(input)
@@ -17,13 +23,21 @@ export function validarFormulario(input: unknown): { preguntas: Pregunta[]; cate
     const preguntas = data.preguntas.map((valor, i) => {
         const p = objeto(valor)
         const tipo = texto(p.tipo, 'Tipo', 40)
-        if (!['ESTRELLAS', 'ASPECTO', 'MULTIPLE', 'TEXTO', 'OPCION', 'CONTACTO'].includes(tipo)) throw new VozClienteError('Tipo de pregunta inválido.')
+        const clave = codigo(p.codigo)
+        const fija = preguntasFijas[clave as keyof typeof preguntasFijas]
+        if (fija ? tipo !== fija[0] : tipo !== 'ASPECTO') throw new VozClienteError(`La pregunta ${clave} no está soportada por el formulario público.`)
         if (typeof p.obligatoria !== 'boolean' || typeof p.activa !== 'boolean') throw new VozClienteError('Estado de pregunta inválido.')
-        if (p.opciones !== undefined && (!Array.isArray(p.opciones) || p.opciones.length > 30 || p.opciones.some(x => typeof x !== 'string' || x.length > 100))) throw new VozClienteError('Opciones inválidas.')
-        if (p.condiciones !== undefined && (typeof p.condiciones !== 'object' || p.condiciones === null || Array.isArray(p.condiciones))) throw new VozClienteError('Condiciones inválidas.')
-        return { codigo: codigo(p.codigo), texto: texto(p.texto, 'Pregunta', 500), tipo, orden: i + 1,
-            obligatoria: p.obligatoria, activa: p.activa, ...(p.opciones !== undefined ? { opciones: p.opciones as Prisma.InputJsonValue } : {}),
-            ...(p.condiciones !== undefined ? { condiciones: p.condiciones as Prisma.InputJsonValue } : {}) }
+        if (fija ? !p.activa || p.obligatoria !== fija[1] : p.obligatoria) throw new VozClienteError(`Estado u obligatoriedad incompatible en ${clave}.`)
+        const opcionesEsperadas = tipo === 'ASPECTO' ? opcionesAspecto : clave === 'recompra' ? opcionesRecompra : null
+        if (p.opciones != null && (!opcionesEsperadas || !Array.isArray(p.opciones) || JSON.stringify(p.opciones) !== JSON.stringify(opcionesEsperadas))) throw new VozClienteError(`Opciones incompatibles en ${clave}.`)
+        if (p.condiciones != null && (clave !== 'motivo_disconformidad' || typeof p.condiciones !== 'object' || Array.isArray(p.condiciones) ||
+            Object.keys(p.condiciones).length !== 1 || !Number.isInteger((p.condiciones as Record<string, unknown>).maxCalificacion) ||
+            Number((p.condiciones as Record<string, unknown>).maxCalificacion) < 1 || Number((p.condiciones as Record<string, unknown>).maxCalificacion) > 5)) {
+            throw new VozClienteError(`Condiciones incompatibles en ${clave}.`)
+        }
+        return { codigo: clave, texto: texto(p.texto, 'Pregunta', 500), tipo, orden: i + 1,
+            obligatoria: p.obligatoria, activa: p.activa, ...(p.opciones != null ? { opciones: p.opciones as Prisma.InputJsonValue } : {}),
+            ...(p.condiciones != null ? { condiciones: p.condiciones as Prisma.InputJsonValue } : {}) }
     })
     const categorias = data.categorias.map((valor, i) => {
         const c = objeto(valor)
@@ -36,7 +50,8 @@ export function validarFormulario(input: unknown): { preguntas: Pregunta[]; cate
     for (const c of categorias) {
         if (c.padreCodigo && (!categoriasPorCodigo.has(c.padreCodigo) || categoriasPorCodigo.get(c.padreCodigo)?.padreCodigo)) throw new VozClienteError('La subcategoría debe pertenecer a una categoría principal.')
     }
-    if (!preguntas.some(p => p.codigo === 'general' && p.tipo === 'ESTRELLAS' && p.obligatoria && p.activa)) throw new VozClienteError('Falta la calificación general obligatoria.')
+    if (Object.keys(preguntasFijas).some(clave => !preguntas.some(p => p.codigo === clave))) throw new VozClienteError('Faltan preguntas requeridas por el formulario público.')
+    if (categorias.some(c => c.activa && c.padreCodigo && !categoriasPorCodigo.get(c.padreCodigo)?.activa)) throw new VozClienteError('Una categoría activa depende de una categoría deshabilitada.')
     return { preguntas, categorias }
 }
 

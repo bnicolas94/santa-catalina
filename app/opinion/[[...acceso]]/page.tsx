@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 const preguntas = ['calidad', 'sabor', 'frescura', 'presentacion', 'precio_calidad', 'atencion', 'facilidad', 'puntualidad', 'exactitud']
 const categorias = ['calidad_producto', 'sabor_producto', 'frescura_producto', 'presentacion_producto', 'producto_incorrecto', 'productos_faltantes', 'personalizacion_incorrecta', 'atencion_cliente', 'demora_entrega', 'demora_retiro', 'facilidad_compra', 'disponibilidad', 'precios', 'inocuidad', 'otros', 'ninguno']
 const vistaPrevia: ContextoPublico = {
-    tipo: 'libre', sucursales: [{ id: 'g', nombre: 'Gutiérrez' }, { id: 'v', nombre: 'Villa Elisa' }],
+    tipo: 'libre', contextoFirmado: '', sucursales: [{ id: 'g', nombre: 'Gutiérrez' }, { id: 'v', nombre: 'Villa Elisa' }],
     sucursal: null, sucursalTexto: null, modalidad: null, canal: null, fechaCompra: null, referenciaPedido: null,
     tieneContactoPedido: false,
     preguntas: preguntas.map((codigo, i) => ({ id: `p-${i}`, codigo, texto: ({ precio_calidad: 'Relación precio-calidad', presentacion: 'Presentación', atencion: 'Atención al cliente', facilidad: 'Facilidad para realizar el pedido', puntualidad: 'Puntualidad de entrega o retiro', exactitud: 'Exactitud del pedido recibido', calidad: 'Calidad del producto' } as Record<string, string>)[codigo] ?? codigo[0].toUpperCase() + codigo.slice(1), tipo: 'ASPECTO', obligatoria: false, opciones: null, condiciones: null })),

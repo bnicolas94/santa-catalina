@@ -5,7 +5,7 @@ import { type ContextoPublico, normalizarModalidad, validarAcceso, validarEnvio 
 import { esConfirmacionPositiva } from './resultado'
 
 const base: ContextoPublico = {
-    tipo: 'libre', preguntas: [{ id: 'calidad-id', codigo: 'calidad', texto: 'Calidad', tipo: 'ASPECTO', obligatoria: false, opciones: null, condiciones: null }],
+    tipo: 'libre', contextoFirmado: 'firma-local', preguntas: [{ id: 'calidad-id', codigo: 'calidad', texto: 'Calidad', tipo: 'ASPECTO', obligatoria: false, opciones: null, condiciones: null }],
     categorias: ['inocuidad', 'demora_entrega', 'demora_retiro', 'ninguno', 'sabor_producto'].map(codigo => ({ id: codigo, codigo, nombre: codigo, padreCodigo: null })),
     sucursales: [{ id: 'local-1', nombre: 'Gutiérrez' }], sucursal: null, sucursalTexto: null,
     modalidad: null, canal: null, fechaCompra: null, referenciaPedido: null, tieneContactoPedido: false,

@@ -30,6 +30,8 @@ export function errorVoz(error: unknown) {
         if (error.code === 'P2025') return NextResponse.json({ error: 'Registro no encontrado.' }, { status: 404 })
         if (error.code === 'P2034') return NextResponse.json({ error: 'Cambio simultáneo. Volvé a intentar.' }, { status: 409 })
     }
-    console.error('Error en Voz del cliente:', error)
+    // El error original puede contener SQL, parámetros o datos de contacto.
+    console.error('Error en Voz del cliente:', error instanceof Prisma.PrismaClientKnownRequestError
+        ? { tipo: 'Prisma', codigo: error.code } : { tipo: error instanceof Error ? error.name : 'desconocido' })
     return NextResponse.json({ error: 'No se pudo completar la operación.' }, { status: 500 })
 }

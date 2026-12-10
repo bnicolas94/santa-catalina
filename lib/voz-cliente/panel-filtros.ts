@@ -22,7 +22,18 @@ export function rangoVoz(preset: string, desde: string, hasta: string, ahora = n
     try { rangoDiaArgentinaSheet(inicio); rangoDiaArgentinaSheet(fin) } catch { throw new VozClienteError('Seleccioná fechas válidas.') }
     const dias = Math.round((Date.parse(`${fin}T12:00:00Z`) - Date.parse(`${inicio}T12:00:00Z`)) / 86400000) + 1
     if (dias < 1 || dias > 366) throw new VozClienteError('El período debe abarcar entre 1 y 366 días.')
-    return { desde: inicio, hasta: fin, anteriorDesde: sumar(inicio, -dias), anteriorHasta: sumar(inicio, -1), dias }
+    if (inicio > hoy) throw new VozClienteError('El período no puede comenzar en el futuro.')
+    const diasComparados = Math.min(dias, Math.round((Date.parse(`${hoy}T12:00:00Z`) - Date.parse(`${inicio}T12:00:00Z`)) / 86400000) + 1)
+    const anteriorDesde = preset === 'semana' || preset === 'semana_anterior' ? sumar(inicio, -7)
+        : preset === 'mes' || preset === 'mes_anterior' ? `${sumar(`${inicio.slice(0, 7)}-01`, -1).slice(0, 7)}-01`
+            : sumar(inicio, -dias)
+    const finAnteriorCalendario = preset === 'mes' || preset === 'mes_anterior'
+        ? sumar(`${sumar(anteriorDesde, 32).slice(0, 7)}-01`, -1) : null
+    const anteriorHasta = finAnteriorCalendario && sumar(anteriorDesde, diasComparados - 1) > finAnteriorCalendario
+        ? finAnteriorCalendario : sumar(anteriorDesde, diasComparados - 1)
+    const diasPrevios = Math.round((Date.parse(`${anteriorHasta}T12:00:00Z`) - Date.parse(`${anteriorDesde}T12:00:00Z`)) / 86400000) + 1
+    return { desde: inicio, hasta: fin, anteriorDesde, anteriorHasta,
+        dias, diasComparados, diasPrevios, comparacionEquivalente: diasPrevios === diasComparados, parcial: fin >= hoy }
 }
 
 function opcion(params: URLSearchParams, clave: string, max = 150) {
@@ -62,7 +73,10 @@ export function whereVoz(f: FiltrosVoz, anterior = false, incluirBusquedaPersona
         else w.caso = { is: { ...(f.estado ? { estado: f.estado as Prisma.EnumVozEstadoCasoFilter['equals'] } : {}), responsableId: f.responsable === 'sin_asignar' ? null : f.responsable } }
     }
     if (f.q) w.OR = [
-        ...(incluirBusquedaPersonal ? [{ contactoNombre: { contains: f.q, mode: 'insensitive' as const } }, { pedidoExterno: { is: { nombreCliente: { contains: f.q, mode: 'insensitive' as const } } } }] : []),
+        ...(incluirBusquedaPersonal ? [
+            { deseaContacto: true, contactoNombre: { contains: f.q, mode: 'insensitive' as const } },
+            { deseaContacto: true, usarContactoPedido: true, pedidoExterno: { is: { nombreCliente: { contains: f.q, mode: 'insensitive' as const } } } },
+        ] : []),
         { pedidoExterno: { is: { externalId: { contains: f.q, mode: 'insensitive' } } } },
         { comentario: { contains: f.q, mode: 'insensitive' } },
         { categorias: { some: { categoria: { nombre: { contains: f.q, mode: 'insensitive' } } } } },

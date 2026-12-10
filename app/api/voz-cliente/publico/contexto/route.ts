@@ -2,23 +2,24 @@ import { NextResponse } from 'next/server'
 import { exigirLimitePublico } from '@/lib/voz-cliente/limite-publico'
 import { obtenerContextoPublico } from '@/lib/voz-cliente/publico'
 import { errorVoz } from '@/lib/voz-cliente/api'
+import { VozClienteError } from '@/lib/voz-cliente/reglas'
+import { ipPublica } from '@/lib/voz-cliente/ip-publica'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET(request: Request) {
+export async function POST(request: Request) {
     try {
-        const url = new URL(request.url)
-        const tipo = url.searchParams.get('tipo')
-        const acceso = tipo === 'invitacion' ? { tipo, token: url.searchParams.get('token') }
-            : tipo === 'enlace' ? { tipo, codigo: url.searchParams.get('codigo') } : { tipo }
-        const ip = request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
-            ?? request.headers.get('x-real-ip')?.trim() ?? 'desconocida'
+        if (Number(request.headers.get('content-length') ?? 0) > 2048) throw new VozClienteError('Solicitud demasiado extensa.', 413)
+        const raw = await request.text()
+        if (raw.length > 2048) throw new VozClienteError('Solicitud demasiado extensa.', 413)
+        const ip = ipPublica(request.headers)
         await exigirLimitePublico(ip, 'contexto_opinion', 60)
-        const contexto = await obtenerContextoPublico(acceso)
-        return NextResponse.json(contexto.publico, { headers: { 'Cache-Control': 'private, no-store' } })
+        const contexto = await obtenerContextoPublico(JSON.parse(raw))
+        return NextResponse.json(contexto.publico, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } })
     } catch (error) {
         const respuesta = errorVoz(error)
         respuesta.headers.set('Cache-Control', 'private, no-store')
+        respuesta.headers.set('Referrer-Policy', 'no-referrer')
         return respuesta
     }
 }

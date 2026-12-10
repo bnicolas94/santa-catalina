@@ -6,6 +6,7 @@ import { type FiltrosVoz, whereVoz } from './panel-filtros'
 export const selectEstadisticas = {
     id: true, createdAt: true, calificacion: true, recompra: true, revisadaAt: true, riesgoAlimentario: true,
     ubicacionId: true, modalidad: true, prioridad: true,
+    formulario: { select: { numero: true } },
     ubicacion: { select: { nombre: true } }, pedidoExterno: { select: { ubicacionTexto: true } },
     caso: { select: { estado: true, responsableId: true, createdAt: true, resueltaAt: true, seguimientoAt: true } },
     respuestas: { select: { valor: true, pregunta: { select: { codigo: true, texto: true, tipo: true } } } },
@@ -45,38 +46,40 @@ export function resumirOpiniones(opiniones: OpinionEstadistica[]) {
     }
 }
 
-export function calcularEstadisticas(actual: OpinionEstadistica[], anterior: OpinionEstadistica[], agrupacion: 'dia' | 'semana' | 'mes') {
+export function calcularEstadisticas(actual: OpinionEstadistica[], anterior: OpinionEstadistica[], agrupacion: 'dia' | 'semana' | 'mes', nombresSucursales: string[] = []) {
     const kpis = resumirOpiniones(actual), previos = resumirOpiniones(anterior)
     const distribucion = [5, 4, 3, 2, 1].map(estrellas => ({ estrellas, cantidad: actual.filter(o => o.calificacion === estrellas).length,
         porcentaje: porcentaje(actual.filter(o => o.calificacion === estrellas).length, actual.length) }))
     const grupos = new Map<string, OpinionEstadistica[]>()
-    for (const o of actual) { const k = grupo(o, agrupacion); grupos.set(k, [...(grupos.get(k) ?? []), o]) }
+    for (const o of actual) { const k = grupo(o, agrupacion); const lista = grupos.get(k) ?? []; lista.push(o); grupos.set(k, lista) }
     const evolucion = [...grupos].sort(([a], [b]) => a.localeCompare(b)).map(([fecha, lista]) => ({ fecha,
         cantidad: lista.length, promedio: resumirOpiniones(lista).promedio, satisfaccion: resumirOpiniones(lista).satisfechos.valor }))
-    const aspectosMap = new Map<string, { texto: string; valores: number[] }>()
+    const aspectosMap = new Map<string, { codigo: string; version: number; texto: string; valores: number[] }>()
     const agregarAspectos = (lista: OpinionEstadistica[], mapa: typeof aspectosMap) => {
         for (const o of lista) for (const r of o.respuestas) {
             if (r.pregunta.tipo !== 'ASPECTO' || typeof r.valor !== 'number' || r.valor < 1 || r.valor > 5) continue
-            const k = r.pregunta.codigo, item = mapa.get(k) ?? { texto: r.pregunta.texto, valores: [] }
+            const k = `${o.formulario.numero}:${r.pregunta.codigo}`,
+                item = mapa.get(k) ?? { codigo: r.pregunta.codigo, version: o.formulario.numero, texto: r.pregunta.texto, valores: [] }
             item.valores.push(r.valor); mapa.set(k, item)
         }
     }
     agregarAspectos(actual, aspectosMap)
-    const aspectosPrevios = new Map<string, { texto: string; valores: number[] }>(); agregarAspectos(anterior, aspectosPrevios)
-    const aspectos = [...aspectosMap].map(([codigo, item]) => {
-        const previo = aspectosPrevios.get(codigo)?.valores ?? []
+    const aspectosPrevios = new Map<string, { codigo: string; version: number; texto: string; valores: number[] }>(); agregarAspectos(anterior, aspectosPrevios)
+    const aspectos = [...aspectosMap].map(([clave, item]) => {
+        const previo = aspectosPrevios.get(clave)?.valores ?? []
         const actualPromedio = promedio(item.valores.reduce((a, b) => a + b, 0), item.valores.length)
         const previoPromedio = promedio(previo.reduce((a, b) => a + b, 0), previo.length)
-        return { codigo, texto: item.texto, promedio: actualPromedio, n: item.valores.length,
+        return { codigo: item.codigo, version: item.version, texto: item.texto, promedio: actualPromedio, n: item.valores.length,
             satisfaccion: porcentaje(item.valores.filter(n => n >= 4).length, item.valores.length),
             variacion: previoPromedio === null || actualPromedio === null ? null : Math.round((actualPromedio - previoPromedio) * 100) / 100 }
     }).sort((a, b) => (a.promedio ?? 0) - (b.promedio ?? 0))
     const sucursalMap = new Map<string, OpinionEstadistica[]>()
-    for (const o of actual) { const k = o.ubicacion?.nombre ?? 'Sucursal no identificada'; sucursalMap.set(k, [...(sucursalMap.get(k) ?? []), o]) }
+    for (const o of actual) { const k = o.ubicacion?.nombre ?? 'Sucursal no identificada'; const lista = sucursalMap.get(k) ?? []; lista.push(o); sucursalMap.set(k, lista) }
+    for (const nombre of nombresSucursales) if (!sucursalMap.has(nombre)) sucursalMap.set(nombre, [])
     if (!sucursalMap.has('Sucursal no identificada')) sucursalMap.set('Sucursal no identificada', [])
     const sucursales = [...sucursalMap].map(([nombre, lista]) => ({ nombre, ...resumirOpiniones(lista), problemas: motivos(lista).slice(0, 3).map(m => m.nombre) }))
     const modalidadMap = new Map<string, OpinionEstadistica[]>()
-    for (const o of actual) { const k = o.modalidad ?? 'Sin identificar'; modalidadMap.set(k, [...(modalidadMap.get(k) ?? []), o]) }
+    for (const o of actual) { const k = o.modalidad ?? 'Sin identificar'; const lista = modalidadMap.get(k) ?? []; lista.push(o); modalidadMap.set(k, lista) }
     for (const nombre of ['DELIVERY', 'RETIRO']) if (!modalidadMap.has(nombre)) modalidadMap.set(nombre, [])
     const modalidades = [...modalidadMap].map(([nombre, lista]) => ({ nombre, ...resumirOpiniones(lista),
         inconvenientes: { valor: porcentaje(lista.filter(esProblema).length, lista.length), n: lista.length },
@@ -111,9 +114,13 @@ function motivos(lista: OpinionEstadistica[]) {
 }
 
 export async function obtenerEstadisticas(f: FiltrosVoz, agrupacion: 'dia' | 'semana' | 'mes') {
-    const [actual, anterior] = await Promise.all([
+    const [actual, anterior, sedes] = await Promise.all([
         prisma.vozOpinion.findMany({ where: whereVoz(f), select: selectEstadisticas }),
         prisma.vozOpinion.findMany({ where: whereVoz(f, true), select: selectEstadisticas }),
+        prisma.ubicacion.findMany({ where: { activo: true, tipo: 'LOCAL', ...(f.sucursal && f.sucursal !== 'sin_identificar' ? { id: f.sucursal } : {}) }, select: { nombre: true } }),
     ])
-    return calcularEstadisticas(actual, anterior, agrupacion)
+    return { ...calcularEstadisticas(actual, anterior, agrupacion, f.sucursal === 'sin_identificar' ? [] : sedes.map(s => s.nombre)),
+        periodo: { desde: f.desde, hasta: f.hasta, parcial: f.parcial, diasComparados: f.diasComparados,
+            diasPrevios: f.diasPrevios, comparacionEquivalente: f.comparacionEquivalente,
+            anteriorDesde: f.anteriorDesde, anteriorHasta: f.anteriorHasta } }
 }

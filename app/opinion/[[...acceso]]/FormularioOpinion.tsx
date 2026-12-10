@@ -37,6 +37,7 @@ function errorPara(status: number, mensaje: string): ErrorVista {
     if (status === 404) return { codigo: 'invalido', titulo: 'Este enlace no es válido', mensaje: 'Revisá el enlace que recibiste o pedí uno nuevo.' }
     if (status === 410 && /revocad/i.test(mensaje)) return { codigo: 'revocado', titulo: 'Esta invitación fue revocada', mensaje: 'Ya no se pueden enviar respuestas desde este enlace.' }
     if (status === 410) return { codigo: 'vencido', titulo: 'Este enlace venció', mensaje: 'Pedí una nueva invitación para compartir tu experiencia.' }
+    if (status === 409 && /carg|formulario|venci[oó]/i.test(mensaje)) return { codigo: 'desactualizado', titulo: 'Necesitamos actualizar el formulario', mensaje: 'El formulario estuvo abierto demasiado tiempo. Volvé a cargarlo para responder.' }
     if (status === 409) return { codigo: 'enviado', titulo: 'Tu opinión ya fue enviada', mensaje: 'Gracias por tomarte el tiempo de responder. Este enlace no permite editar la respuesta.' }
     if (status === 503) return { codigo: 'deshabilitado', titulo: 'El formulario no está disponible', mensaje: 'Estamos realizando una pausa. Intentá nuevamente más tarde.' }
     return { codigo: 'servidor', titulo: 'No pudimos cargar el formulario', mensaje: 'Ocurrió un error temporal. Podés volver a intentarlo.' }
@@ -74,10 +75,8 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
         setCargando(true)
         setErrorVista(null)
         try {
-            const query = new URLSearchParams({ tipo: acceso.tipo })
-            if (acceso.tipo === 'invitacion') query.set('token', acceso.token)
-            if (acceso.tipo === 'enlace') query.set('codigo', acceso.codigo)
-            const response = await fetch(`/api/voz-cliente/publico/contexto?${query}`, { signal, cache: 'no-store' })
+            const response = await fetch('/api/voz-cliente/publico/contexto', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(acceso), signal, cache: 'no-store', referrerPolicy: 'no-referrer' })
             const body = await response.json()
             if (!response.ok) { setErrorVista(errorPara(response.status, body.error ?? '')); return }
             setContexto(body as ContextoPublico)
@@ -90,12 +89,15 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
     useEffect(() => { tituloRef.current?.focus() }, [paso, errorVista, confirmacion])
 
     const modalidad = contexto?.modalidad ?? respuestas.modalidad
+    const pregunta = (codigo: string) => contexto?.preguntas.find(p => p.codigo === codigo)
+    const maxDetalle = (pregunta('motivo_disconformidad')?.condiciones as { maxCalificacion?: number } | null)?.maxCalificacion
+    const mostrarDetalle = respuestas.categorias.length > 0 && !respuestas.categorias.includes('ninguno') &&
+        (maxDetalle === undefined || respuestas.calificacion <= maxDetalle)
     const sucursalDefinida = Boolean(contexto?.sucursal || contexto?.sucursalTexto)
     const categoriasVisibles = useMemo(() => contexto?.categorias.filter(c =>
         !contexto.categorias.some(h => h.padreCodigo === c.codigo) || c.codigo === 'otros').filter(c =>
             (c.codigo !== 'demora_entrega' || modalidad !== 'RETIRO') && (c.codigo !== 'demora_retiro' || modalidad !== 'DELIVERY')) ?? [], [contexto, modalidad])
-    const aspectos = useMemo(() => contexto?.preguntas.filter(p => p.tipo === 'ASPECTO' &&
-        (p.codigo !== 'facilidad' || !contexto.canal || !/local|mostrador/i.test(contexto.canal))) ?? [], [contexto])
+    const aspectos = useMemo(() => contexto?.preguntas.filter(p => p.tipo === 'ASPECTO') ?? [], [contexto])
     const categoriasPorGrupo = grupos.map(g => ({ ...g, opciones: categoriasVisibles.filter(c => g.codigos.includes(c.codigo)) }))
     const extras = categoriasVisibles.filter(c => !grupos.some(g => g.codigos.includes(c.codigo)))
     if (extras.length) categoriasPorGrupo.push({ titulo: 'Más opciones', codigos: [], opciones: extras })
@@ -112,22 +114,22 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
 
     async function enviar() {
         if (!contexto || !acceso || enviando) return
-        if (!respuestas.recompra || respuestas.deseaContacto === null) { setErrorEnvio('Respondé las dos preguntas finales antes de enviar.'); return }
+        if (!respuestas.recompra) { setErrorEnvio('Indicá si volverías a elegirnos antes de enviar.'); return }
         if (respuestas.deseaContacto && !respuestas.usarPedido && (!respuestas.nombre.trim() || !respuestas.telefono.trim())) {
             setErrorEnvio('Ingresá tu nombre y teléfono para que podamos comunicarnos.'); return
         }
         if (!claveEnvio.current) claveEnvio.current = crypto.randomUUID().replace(/-/g, '')
         setEnviando(true)
         setErrorEnvio('')
-        if (vistaPrevia) { setConfirmacion({ positiva: esConfirmacionPositiva(respuestas.calificacion), deseaContacto: respuestas.deseaContacto }); setEnviando(false); return }
+        if (vistaPrevia) { setConfirmacion({ positiva: esConfirmacionPositiva(respuestas.calificacion), deseaContacto: respuestas.deseaContacto === true }); setEnviando(false); return }
         try {
             const response = await fetch('/api/voz-cliente/publico/enviar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ acceso, claveEnvio: claveEnvio.current, calificacion: respuestas.calificacion,
+                body: JSON.stringify({ acceso, contextoFirmado: contexto.contextoFirmado, claveEnvio: claveEnvio.current, calificacion: respuestas.calificacion,
                     ubicacionId: contexto.sucursal?.id ?? (contexto.sucursalTexto || modalidad === 'DELIVERY' ? null : respuestas.ubicacionId), modalidad,
                     aspectos: respuestas.aspectos, categorias: respuestas.categorias.filter(c => categoriasVisibles.some(v => v.codigo === c)),
-                    detalle: respuestas.categorias.some(c => c !== 'ninguno' && categoriasVisibles.some(v => v.codigo === c)) ? respuestas.detalle : '',
+                    detalle: mostrarDetalle ? respuestas.detalle : '',
                     comentario: respuestas.comentario, recompra: respuestas.recompra,
-                    contacto: { desea: respuestas.deseaContacto, usarPedido: respuestas.usarPedido,
+                    contacto: { desea: respuestas.deseaContacto === true, usarPedido: respuestas.usarPedido,
                         ...(respuestas.deseaContacto && !respuestas.usarPedido ? { nombre: respuestas.nombre, telefono: respuestas.telefono } : {}) } }) })
             const body = await response.json()
             if (!response.ok) {
@@ -153,7 +155,7 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
                     <span className={styles.estadoIcono} aria-hidden="true">{errorVista.codigo === 'enviado' ? '♥' : '✦'}</span>
                     <p className={styles.sobreTitulo}>SANTA CATALINA</p><h1 ref={tituloRef} tabIndex={-1}>{errorVista.titulo}</h1>
                     <p>{errorVista.mensaje}</p>
-                    {['conexion', 'servidor'].includes(errorVista.codigo) && <button className={styles.primario} onClick={() => void cargar()}>Volver a intentar</button>}
+                    {['conexion', 'servidor', 'desactualizado'].includes(errorVista.codigo) && <button className={styles.primario} onClick={() => errorVista.codigo === 'desactualizado' ? window.location.reload() : void cargar()}>Volver a intentar</button>}
                 </section>
                     : confirmacion ? <section className={`${styles.tarjeta} ${styles.estado}`}>
                         <span className={styles.estadoIcono} aria-hidden="true">♥</span>
@@ -170,7 +172,7 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
                             <section className={styles.tarjeta}>
                                 {paso === 1 && <>
                                     <p className={styles.sobreTitulo}>QUEREMOS ESCUCHARTE</p>
-                                    <h1 ref={tituloRef} tabIndex={-1}>¿Cómo fue tu experiencia con Santa Catalina?</h1>
+                                    <h1 ref={tituloRef} tabIndex={-1}>{pregunta('general')?.texto ?? '¿Cómo fue tu experiencia con Santa Catalina?'}</h1>
                                     <p className={styles.intro}>Tu opinión nos ayuda a seguir mejorando. Queremos escucharte.</p>
                                     {contexto.referenciaPedido && <div className={styles.pedido}>
                                         <span>Tu pedido</span><strong>#{contexto.referenciaPedido}</strong>
@@ -209,26 +211,26 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
                                 </>}
                                 {paso === 3 && <>
                                     <p className={styles.sobreTitulo}>TU OPINIÓN NOS AYUDA</p>
-                                    <h1 ref={tituloRef} tabIndex={-1}>¿Hay algo que podamos mejorar?</h1>
+                                    <h1 ref={tituloRef} tabIndex={-1}>{pregunta('mejoras')?.texto ?? '¿Hay algo que podamos mejorar?'}</h1>
                                     <p className={styles.intro}>Podés elegir varias opciones o continuar sin seleccionar ninguna.</p>
                                     <div className={styles.grupos}>{categoriasPorGrupo.filter(g => g.opciones.length).map(g => <div key={g.titulo} className={styles.grupo}>
                                         <h2>{g.titulo}</h2><div className={styles.chips}>{g.opciones.map(c => <button key={c.id} type="button" className={`${styles.chip} ${respuestas.categorias.includes(c.codigo) ? styles.chipElegido : ''}`}
                                             aria-pressed={respuestas.categorias.includes(c.codigo)} onClick={() => cambiarCategoria(c.codigo)}>{nombres[c.codigo] ?? c.nombre}</button>)}</div>
                                     </div>)}</div>
-                                    {respuestas.categorias.length > 0 && !respuestas.categorias.includes('ninguno') && <label className={styles.textoCampo}>¿Podrías contarnos un poco más sobre lo sucedido? <span>Opcional</span>
+                                    {mostrarDetalle && <label className={styles.textoCampo}>{pregunta('motivo_disconformidad')?.texto ?? '¿Podrías contarnos un poco más sobre lo sucedido?'} <span>Opcional</span>
                                         <textarea value={respuestas.detalle} maxLength={2000} rows={3} placeholder="Contanos sólo lo que te resulte importante" onChange={e => setRespuestas(r => ({ ...r, detalle: e.target.value }))} />
                                     </label>}
                                 </>}
                                 {paso === 4 && <>
                                     <p className={styles.sobreTitulo}>PARA TERMINAR</p>
                                     <h1 ref={tituloRef} tabIndex={-1}>Un último momento</h1>
-                                    <fieldset className={styles.campo}><legend>¿Volverías a elegirnos? <span className={styles.requerido}>*</span></legend>
+                                    <fieldset className={styles.campo}><legend>{pregunta('recompra')?.texto ?? '¿Volverías a elegirnos?'} <span className={styles.requerido}>*</span></legend>
                                         <div className={styles.opcionesEnLinea}>{([['SI', 'Sí, sin dudas'], ['TAL_VEZ', 'Tal vez'], ['NO', 'No']] as const).map(([valor, etiqueta]) => <button key={valor} type="button" className={`${styles.opcion} ${respuestas.recompra === valor ? styles.elegida : ''}`} aria-pressed={respuestas.recompra === valor} onClick={() => setRespuestas(r => ({ ...r, recompra: valor }))}>{etiqueta}</button>)}</div>
                                     </fieldset>
-                                    <label className={styles.textoCampo}>¿Hay algo más que quieras contarnos? <span>Opcional</span>
+                                    <label className={styles.textoCampo}>{pregunta('comentario')?.texto ?? '¿Hay algo más que quieras contarnos?'} <span>Opcional</span>
                                         <textarea value={respuestas.comentario} maxLength={4000} rows={3} placeholder="Tu mensaje para nuestro equipo" onChange={e => setRespuestas(r => ({ ...r, comentario: e.target.value }))} />
                                     </label>
-                                    <fieldset className={styles.campo}><legend>¿Te gustaría que nos comuniquemos con vos? <span className={styles.requerido}>*</span></legend>
+                                    <fieldset className={styles.campo}><legend>{pregunta('contacto')?.texto ?? '¿Te gustaría que nos comuniquemos con vos?'} <span>Opcional</span></legend>
                                         <div className={styles.opcionesEnLinea}>{([['si', 'Sí'], ['no', 'No']] as const).map(([valor, etiqueta]) => <button key={valor} type="button" className={`${styles.opcion} ${respuestas.deseaContacto === (valor === 'si') ? styles.elegida : ''}`} aria-pressed={respuestas.deseaContacto === (valor === 'si')} onClick={() => setRespuestas(r => ({ ...r, deseaContacto: valor === 'si', usarPedido: false }))}>{etiqueta}</button>)}</div>
                                     </fieldset>
                                     {respuestas.deseaContacto && <div className={styles.contacto}>

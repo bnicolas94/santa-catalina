@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import { prisma } from '../lib/prisma'
 import { hashToken } from '../lib/voz-cliente/reglas'
+import { publicarFormulario } from '../lib/voz-cliente/formularios'
 
 const databaseUrl = process.env.DATABASE_URL
 if (!databaseUrl || !['127.0.0.1', 'localhost'].includes(new URL(databaseUrl).hostname) || new URL(databaseUrl).pathname !== '/voz_cliente_test') {
@@ -14,12 +15,16 @@ const opinion = (acceso: object, extra: Record<string, unknown> = {}) => ({
     acceso, claveEnvio: clave(), calificacion: 5, ubicacionId: null, modalidad: 'RETIRO', aspectos: {},
     categorias: [], detalle: '', comentario: '', recompra: 'SI', contacto: { desea: false }, ...extra,
 })
-async function get(path: string, origen = ip()) {
-    const r = await fetch(`${baseUrl}${path}`, { headers: { 'x-forwarded-for': origen }, cache: 'no-store' })
-    return { status: r.status, body: await r.json() }
+const contextos = new Map<string, string>()
+async function contexto(acceso: object, origen = ip()) {
+    const r = await fetch(`${baseUrl}/api/voz-cliente/publico/contexto`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': origen }, body: JSON.stringify(acceso), cache: 'no-store' })
+    const body = await r.json()
+    if (r.ok) contextos.set(JSON.stringify(acceso), body.contextoFirmado)
+    return { status: r.status, body }
 }
 async function post(body: unknown, origen = ip()) {
-    const r = await fetch(`${baseUrl}/api/voz-cliente/publico/enviar`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': origen }, body: JSON.stringify(body) })
+    const payload = body && typeof body === 'object' && 'acceso' in body ? { ...body, contextoFirmado: contextos.get(JSON.stringify(body.acceso)) } : body
+    const r = await fetch(`${baseUrl}/api/voz-cliente/publico/enviar`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': origen }, body: JSON.stringify(payload) })
     return { status: r.status, body: await r.json() }
 }
 async function invitacion(opciones: { vence?: Date; revocada?: Date } = {}) {
@@ -36,7 +41,7 @@ async function invitacion(opciones: { vence?: Date; revocada?: Date } = {}) {
 function ok(nombre: string) { console.log(`OK ${nombre}`) }
 
 async function main() {
-    const libre = await get('/api/voz-cliente/publico/contexto?tipo=libre')
+    const libre = await contexto({ tipo: 'libre' })
     assert.equal(libre.status, 200)
     assert.equal(libre.body.preguntas.length, 15)
     ok('formulario libre sin sesión')
@@ -75,16 +80,16 @@ async function main() {
     ok('posible riesgo alimentario con prioridad crítica')
 
     const vinculada = await invitacion()
-    const contexto = await get(`/api/voz-cliente/publico/contexto?tipo=invitacion&token=${vinculada.token}`)
-    assert.equal(contexto.status, 200)
-    assert.equal(contexto.body.modalidad, 'DELIVERY')
-    assert.equal(contexto.body.tieneContactoPedido, true)
-    assert.equal(JSON.stringify(contexto.body).includes('0000 0000'), false)
+    const contextoVinculado = await contexto({ tipo: 'invitacion', token: vinculada.token })
+    assert.equal(contextoVinculado.status, 200)
+    assert.equal(contextoVinculado.body.modalidad, 'DELIVERY')
+    assert.equal(contextoVinculado.body.tieneContactoPedido, true)
+    assert.equal(JSON.stringify(contextoVinculado.body).includes('0000 0000'), false)
     const vinculadaBody = opinion({ tipo: 'invitacion', token: vinculada.token }, { modalidad: 'DELIVERY', contacto: { desea: true, usarPedido: true } })
     assert.equal((await post(vinculadaBody)).status, 200)
     assert.equal((await post(vinculadaBody)).body.yaEnviada, true)
     assert.equal((await post({ ...vinculadaBody, claveEnvio: clave() })).status, 409)
-    assert.equal((await get(`/api/voz-cliente/publico/contexto?tipo=invitacion&token=${vinculada.token}`)).status, 409)
+    assert.equal((await contexto({ tipo: 'invitacion', token: vinculada.token })).status, 409)
     const vinculadaGuardada = await prisma.vozOpinion.findUniqueOrThrow({ where: { invitacionId: vinculada.invitacionId } })
     assert.equal(vinculadaGuardada.pedidoExternoId, vinculada.pedidoId)
     assert.equal(vinculadaGuardada.formularioId, vinculada.formularioId)
@@ -93,15 +98,16 @@ async function main() {
     assert.ok((await prisma.vozInvitacion.findUniqueOrThrow({ where: { id: vinculada.invitacionId } })).respondidaAt)
     ok('pedido vinculado, privacidad, envío único y consumo atómico')
 
-    assert.equal((await get('/api/voz-cliente/publico/contexto?tipo=invitacion&token=123')).status, 404)
+    assert.equal((await contexto({ tipo: 'invitacion', token: '123' })).status, 404)
     const vencida = await invitacion({ vence: new Date(Date.now() - 1000) })
-    assert.equal((await get(`/api/voz-cliente/publico/contexto?tipo=invitacion&token=${vencida.token}`)).status, 410)
+    assert.equal((await contexto({ tipo: 'invitacion', token: vencida.token })).status, 410)
     const revocada = await invitacion({ revocada: new Date() })
-    assert.equal((await get(`/api/voz-cliente/publico/contexto?tipo=invitacion&token=${revocada.token}`)).status, 410)
+    assert.equal((await contexto({ tipo: 'invitacion', token: revocada.token })).status, 410)
     ok('token inválido, vencido y revocado')
 
     const carrera = await invitacion()
     const acceso = { tipo: 'invitacion', token: carrera.token }
+    assert.equal((await contexto(acceso)).status, 200)
     const resultados = await Promise.all([post(opinion(acceso, { modalidad: 'DELIVERY' })), post(opinion(acceso, { modalidad: 'DELIVERY' }))])
     assert.deepEqual(resultados.map(r => r.status).sort(), [200, 409])
     assert.equal(await prisma.vozOpinion.count({ where: { invitacionId: carrera.invitacionId } }), 1)
@@ -113,7 +119,7 @@ async function main() {
 
     const config = await prisma.vozConfiguracion.findUniqueOrThrow({ where: { clave: 'general' } })
     await prisma.vozConfiguracion.update({ where: { clave: 'general' }, data: { valor: { ...(config.valor as object), formularioLibreHabilitado: false } } })
-    try { assert.equal((await get('/api/voz-cliente/publico/contexto?tipo=libre')).status, 503) }
+    try { assert.equal((await contexto({ tipo: 'libre' })).status, 503) }
     finally { await prisma.vozConfiguracion.update({ where: { clave: 'general' }, data: { valor: config.valor as object } }) }
     ok('formulario deshabilitado')
 
@@ -121,6 +127,22 @@ async function main() {
     const limitados = await Promise.all(Array.from({ length: 9 }, () => post({}, origen)))
     assert.equal(limitados.filter(r => r.status === 429).length, 1)
     ok('rate limiting concurrente')
+
+    const anterior = await contexto({ tipo: 'libre' })
+    assert.equal(anterior.status, 200)
+    const vigente = await prisma.vozFormularioVersion.findFirstOrThrow({ orderBy: { numero: 'desc' }, include: { preguntas: { orderBy: { orden: 'asc' } }, categorias: { orderBy: { orden: 'asc' } } } })
+    const codigos = new Map(vigente.categorias.map(c => [c.id, c.codigo]))
+    const nueva = await publicarFormulario({
+        preguntas: vigente.preguntas.map(p => ({ codigo: p.codigo, texto: p.texto, tipo: p.tipo,
+            obligatoria: p.obligatoria, activa: p.activa, opciones: p.opciones, condiciones: p.condiciones })),
+        categorias: vigente.categorias.map(c => ({ codigo: c.codigo, nombre: c.nombre, padreCodigo: c.padreId ? codigos.get(c.padreId) : null, activa: c.activa })),
+    }, 'PRUEBA_LOCAL')
+    const antesDePublicar = opinion({ tipo: 'libre' })
+    assert.equal((await post(antesDePublicar)).status, 200)
+    const guardadaAntes = await prisma.vozOpinion.findUniqueOrThrow({ where: { envioClaveHash: createHash('sha256').update(antesDePublicar.claveEnvio).digest('hex') } })
+    assert.equal(guardadaAntes.formularioId, vigente.id)
+    assert.notEqual(guardadaAntes.formularioId, nueva.id)
+    ok('publicación intercalada conserva versión entregada')
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1 }).finally(() => prisma.$disconnect())

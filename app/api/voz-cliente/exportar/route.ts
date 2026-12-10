@@ -32,8 +32,8 @@ export async function GET(request: Request) {
                     o.caso?.prioridad ?? o.prioridad, o.caso?.estado, o.caso?.responsableId, o.caso?.resueltaAt?.toISOString()]))
         } else {
             const datos = await obtenerEstadisticas(f, 'dia')
-            if (tipo === 'aspectos') csv = generarCsv(['Aspecto', 'Promedio', 'Respuestas válidas', 'Satisfacción %', 'Variación'],
-                datos.aspectos.map(a => [a.texto, a.promedio, a.n, a.satisfaccion, a.variacion]))
+            if (tipo === 'aspectos') csv = generarCsv(['Aspecto', 'Versión', 'Promedio', 'Respuestas válidas', 'Satisfacción %', 'Variación'],
+                datos.aspectos.map(a => [a.texto, a.version, a.promedio, a.n, a.satisfaccion, a.variacion]))
             if (tipo === 'sucursales') csv = generarCsv(['Sucursal', 'Opiniones', 'Promedio', 'Satisfacción %', 'Insatisfacción %', 'Recompra sí %', 'Problemas', 'Casos pendientes', 'Casos resueltos'],
                 datos.sucursales.map(s => [s.nombre, s.total, s.promedio, s.satisfechos.valor, s.insatisfechos.valor, s.recompra.valor, s.problemas.join('; '), s.casosPendientes, s.casosResueltos.valor]))
             if (tipo === 'motivos') csv = generarCsv(['Motivo', 'Reseñas', '% de reseñas con inconvenientes', '% acumulado de menciones', 'Sucursal más afectada'],

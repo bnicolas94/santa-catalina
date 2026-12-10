@@ -8,6 +8,7 @@ export type CategoriaPublica = { id: string; codigo: string; nombre: string; pad
 export type SucursalPublica = { id: string; nombre: string }
 export type ContextoPublico = {
     tipo: AccesoPublico['tipo']
+    contextoFirmado: string
     preguntas: PreguntaPublica[]
     categorias: CategoriaPublica[]
     sucursales: SucursalPublica[]
@@ -46,7 +47,7 @@ function limpiar(input: unknown, campo: string, max: number): string {
 
 export function validarEnvio(input: unknown, contexto: ContextoPublico) {
     const data = objeto(input)
-    const admitidos = new Set(['acceso', 'claveEnvio', 'calificacion', 'ubicacionId', 'modalidad', 'aspectos', 'categorias', 'detalle', 'comentario', 'recompra', 'contacto'])
+    const admitidos = new Set(['acceso', 'contextoFirmado', 'claveEnvio', 'calificacion', 'ubicacionId', 'modalidad', 'aspectos', 'categorias', 'detalle', 'comentario', 'recompra', 'contacto'])
     if (Object.keys(data).some(clave => !admitidos.has(clave))) throw new VozClienteError('La solicitud contiene datos no permitidos.')
     const claveEnvio = texto(data.claveEnvio, 'Clave de envío', 64)
     if (!/^[a-f0-9]{32,64}$/.test(claveEnvio)) throw new VozClienteError('Clave de envío inválida.')
@@ -66,7 +67,7 @@ export function validarEnvio(input: unknown, contexto: ContextoPublico) {
     const aspectos: Array<{ preguntaId: string; valor: number | 'NO_APLICA' }> = []
     for (const [codigo, valor] of Object.entries(rawAspectos)) {
         const pregunta = preguntas.get(codigo)
-        if (!pregunta || (codigo === 'facilidad' && contexto.canal && /local|mostrador/i.test(contexto.canal))) throw new VozClienteError('Hay una evaluación de aspecto no disponible.')
+        if (!pregunta) throw new VozClienteError('Hay una evaluación de aspecto no disponible.')
         if (valor !== 'NO_APLICA' && (!Number.isSafeInteger(valor) || Number(valor) < 1 || Number(valor) > 5)) throw new VozClienteError('Calificación de aspecto inválida.')
         aspectos.push({ preguntaId: pregunta.id, valor: valor as number | 'NO_APLICA' })
     }
@@ -83,24 +84,28 @@ export function validarEnvio(input: unknown, contexto: ContextoPublico) {
     const detalle = limpiar(data.detalle, 'Detalle', 2000)
     const comentario = limpiar(data.comentario, 'Comentario', 4000)
     if (detalle && (!categorias.length || categorias.includes('ninguno'))) throw new VozClienteError('El detalle requiere seleccionar un inconveniente.')
+    const maxDetalle = (contexto.preguntas.find(p => p.codigo === 'motivo_disconformidad')?.condiciones as { maxCalificacion?: number } | null)?.maxCalificacion
+    if (detalle && maxDetalle !== undefined && Number(calificacion) > maxDetalle) throw new VozClienteError('El detalle no está disponible para esta calificación.')
     if (data.recompra !== 'SI' && data.recompra !== 'TAL_VEZ' && data.recompra !== 'NO') throw new VozClienteError('Indicá si volverías a elegirnos.')
     const contacto = objeto(data.contacto)
     if (Object.keys(contacto).some(clave => !['desea', 'usarPedido', 'nombre', 'telefono'].includes(clave))) throw new VozClienteError('Hay datos de contacto no permitidos.')
-    if (typeof contacto.desea !== 'boolean') throw new VozClienteError('Indicá si querés que nos comuniquemos.')
+    if (contacto.desea != null && typeof contacto.desea !== 'boolean') throw new VozClienteError('Indicá si querés que nos comuniquemos.')
+    if (contacto.desea == null && contexto.preguntas.some(p => p.codigo === 'contacto' && p.obligatoria)) throw new VozClienteError('Indicá si querés que nos comuniquemos.')
+    const deseaContacto = contacto.desea === true
     const usarPedido = contacto.usarPedido === true
     if (contacto.usarPedido != null && typeof contacto.usarPedido !== 'boolean') throw new VozClienteError('Consentimiento de contacto inválido.')
-    if (usarPedido && (!contacto.desea || contexto.tipo !== 'invitacion' || !contexto.tieneContactoPedido)) throw new VozClienteError('No hay datos del pedido disponibles para contacto.')
+    if (usarPedido && (!deseaContacto || contexto.tipo !== 'invitacion' || !contexto.tieneContactoPedido)) throw new VozClienteError('No hay datos del pedido disponibles para contacto.')
     if (usarPedido && (contacto.nombre || contacto.telefono)) throw new VozClienteError('Elegí una sola forma de contacto.')
-    const nombre = contacto.desea && !usarPedido ? limpiar(contacto.nombre, 'Nombre', 150) : ''
-    const telefono = contacto.desea && !usarPedido ? limpiar(contacto.telefono, 'Teléfono', 50) : ''
-    if (contacto.desea && !usarPedido && (!nombre || !/^[+0-9 ()-]{8,50}$/.test(telefono) || (telefono.match(/\d/g)?.length ?? 0) < 8)) {
+    const nombre = deseaContacto && !usarPedido ? limpiar(contacto.nombre, 'Nombre', 150) : ''
+    const telefono = deseaContacto && !usarPedido ? limpiar(contacto.telefono, 'Teléfono', 50) : ''
+    if (deseaContacto && !usarPedido && (!nombre || !/^[+0-9 ()-]{8,50}$/.test(telefono) || (telefono.match(/\d/g)?.length ?? 0) < 8)) {
         throw new VozClienteError('Ingresá tu nombre y un teléfono válido, o autorizá el contacto del pedido.')
     }
-    if (!contacto.desea && (contacto.nombre || contacto.telefono || usarPedido)) throw new VozClienteError('Hay datos de contacto sin consentimiento.')
+    if (!deseaContacto && (contacto.nombre || contacto.telefono || usarPedido)) throw new VozClienteError('Hay datos de contacto sin consentimiento.')
     return {
         claveEnvioHash: createHash('sha256').update(claveEnvio).digest('hex'),
         calificacion: Number(calificacion), ubicacionId, modalidad, aspectos, categorias,
-        detalle, comentario, recompra: data.recompra, deseaContacto: contacto.desea,
+        detalle, comentario, recompra: data.recompra, deseaContacto,
         usarContactoPedido: usarPedido, contactoNombre: nombre || null, contactoTelefono: telefono || null,
     }
 }

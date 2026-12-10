@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { estadoInvitacion, hashToken, prioridadInicial, tokenNuevo, tokenValido, validarConfiguracion, validarReferenciaPedido } from './reglas'
+import { estadoInvitacion, hashToken, posibleRiesgoAlimentario, prioridadInicial, tokenNuevo, tokenValido, validarConfiguracion, validarReferenciaPedido } from './reglas'
 import { CONFIG_INICIAL } from './inicial'
 
 test('tokens de 256 bits: formato, hash y unicidad', () => {
@@ -27,6 +27,9 @@ test('la prioridad alimentaria prevalece aunque la calificación sea alta', () =
     assert.equal(prioridadInicial(3, ['demora_entrega']), 'MEDIA')
     assert.equal(prioridadInicial(5, []), 'BAJA')
     assert.equal(prioridadInicial(5, ['nuevo_riesgo'], '', { categoriasCriticas: ['nuevo_riesgo'], palabrasCriticas: [], categoriasAltas: [], categoriasMedias: [] }), 'CRITICA')
+    assert.equal(posibleRiesgoAlimentario(['inocuidad']), true)
+    assert.equal(posibleRiesgoAlimentario([], 'Encontré un cuerpo extraño'), true)
+    assert.equal(posibleRiesgoAlimentario(['nuevo_riesgo']), false)
 })
 
 test('estado de invitación respeta revocación, respuesta y vencimiento', () => {

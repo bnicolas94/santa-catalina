@@ -9,7 +9,7 @@ import { canAccessPath } from '@/lib/access-control'
 function opinion(id: string, fecha: string, estrellas: number, opciones: { sede?: string; modalidad?: string; tipo?: string; aspecto?: number | 'NO_APLICA'; motivo?: string; recompra?: string; caso?: string } = {}): OpinionEstadistica {
     return { id, createdAt: new Date(fecha), calificacion: estrellas, recompra: opciones.recompra ?? null, revisadaAt: null,
         riesgoAlimentario: false, ubicacionId: opciones.sede ?? null, modalidad: opciones.modalidad ?? null, prioridad: 'BAJA',
-        ubicacion: opciones.sede ? { nombre: opciones.sede } : null, pedidoExterno: null,
+        ubicacion: opciones.sede ? { nombre: opciones.sede } : null, pedidoExterno: null, formulario: { numero: 1 },
         caso: opciones.caso ? { estado: opciones.caso, responsableId: null, createdAt: new Date(fecha), resueltaAt: opciones.caso === 'RESUELTA' ? new Date(Date.parse(fecha) + 7200000) : null, seguimientoAt: null } : null,
         respuestas: opciones.aspecto === undefined ? [] : [{ valor: opciones.aspecto, pregunta: { codigo: 'sabor', texto: 'Sabor del producto', tipo: 'ASPECTO' } }],
         categorias: opciones.motivo ? [{ categoria: { id: opciones.motivo, codigo: opciones.motivo, nombre: opciones.motivo, padreId: null } }] : [],
@@ -23,6 +23,12 @@ test('períodos argentinos y semanas de lunes a domingo', () => {
     assert.equal(semana.desde, '2026-12-07')
     assert.equal(semana.hasta, '2026-12-13')
     assert.equal(semana.anteriorDesde, '2026-11-30')
+    assert.equal(semana.anteriorHasta, '2026-12-01')
+    assert.equal(semana.parcial, true)
+    assert.equal(semana.comparacionEquivalente, true)
+    const marzo = rangoVoz('mes', '', '', new Date('2026-03-31T15:00:00Z'))
+    assert.equal(marzo.anteriorHasta, '2026-02-28')
+    assert.equal(marzo.comparacionEquivalente, false)
     assert.throws(() => rangoVoz('personalizado', '2026-02-30', '2026-03-02', ahora))
 })
 
@@ -35,6 +41,8 @@ test('filtros combinados conservan rango completo y aíslan búsqueda personal',
     assert.ok(JSON.stringify(w).includes('cat'))
     assert.ok(!JSON.stringify(w).includes('contactoNombre'))
     assert.ok(JSON.stringify(whereVoz(f, false, true)).includes('contactoNombre'))
+    assert.ok(JSON.stringify(whereVoz(f, false, true)).includes('deseaContacto'))
+    assert.ok(JSON.stringify(whereVoz(f, false, true)).includes('usarContactoPedido'))
     assert.equal((w.createdAt as { gte: Date }).gte.toISOString(), '2026-12-01T03:00:00.000Z')
 })
 
@@ -56,6 +64,16 @@ test('promedios, denominadores, omisiones y período anterior', () => {
     assert.equal(data.recompra.reduce((n, x) => n + x.cantidad, 0), 3)
     assert.equal(data.evolucion.length, 1) // medianoche UTC sigue siendo 8 de diciembre argentino
     assert.equal(calcularEstadisticas([], [], 'semana').kpis.promedio, null)
+    assert.equal(calcularEstadisticas([], [], 'semana', ['Gutiérrez']).sucursales.find(s => s.nombre === 'Gutiérrez')?.total, 0)
+})
+
+test('los aspectos de versiones distintas no se mezclan en el promedio ni la variación', () => {
+    const primera = opinion('v1', '2026-12-08T13:00:00Z', 5, { aspecto: 5 })
+    const segunda = { ...opinion('v2', '2026-12-08T14:00:00Z', 5, { aspecto: 1 }), formulario: { numero: 2 } }
+    const datos = calcularEstadisticas([segunda], [primera], 'dia')
+    assert.equal(datos.aspectos[0].version, 2)
+    assert.equal(datos.aspectos[0].promedio, 1)
+    assert.equal(datos.aspectos[0].variacion, null)
 })
 
 test('transiciones, justificación y consentimiento de negocio', () => {
