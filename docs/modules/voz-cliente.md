@@ -182,3 +182,26 @@ La migración y el código quedan listos para revisar. Antes de aplicar a produc
 La suite general se ejecutó completa: 670/671 pruebas pasaron. La única falla fue la existente `lib/reportes/capacidad-productiva.test.ts`, prueba “cuenta sólo el bloque válido tras una nota libre y deja incidencia” (no encuentra la incidencia «Nota libre»); no pertenece a Voz del cliente ni se modificó.
 
 La migración aditiva se ejecutó manualmente únicamente contra `127.0.0.1:55433/voz_stage4_baseline`, que contenía el esquema previo y no tenía la columna nueva. Esa base de pruebas no tiene un historial `_prisma_migrations` alineado (Prisma informa las migraciones del repositorio como pendientes); por eso se ejecutó y verificó sólo el SQL aditivo y no `migrate deploy`, que intentaría aplicar la cadena histórica completa. No se aplicó a producción ni se desplegó. La rama de trabajo sigue siendo `codex/voz-cliente-etapa-4-1`; esta entrega no avanza a Etapa 5.
+
+## Etapa 5.1 — Lectura de pedidos externos
+
+Se reutilizan `descargarHoja` y las configuraciones que consume el reporte conjunto. La consulta de Voz del cliente mantiene una caché por fuente de dos minutos y comparte las descargas simultáneas dentro de la misma instancia. Google entrega CSV completos. Los filtros y la paginación se aplican localmente, con 31 días como máximo y hasta 100 resultados por página.
+
+| Hoja | Configuración | Campos leídos |
+|---|---|---|
+| Pedidos_comunes | Integración de Caja, hoja configurada por nombre (gid predeterminado 0) | ID, Fecha/Hora, Fecha Entrega, Ubicación, Modalidad, Estado, Nombre o Cliente. Apellido, Teléfono, Producto, Cantidad y Canal si el encabezado existe. |
+| Pedidos_online | Configuración Pedidos Online Excel (gid predeterminado 312758352) | ID, Fecha/Hora, Fecha Entrega, Nombre, Apellido, Teléfono, Producto, Cantidad, Ubicación, Modalidad y Estado. Canal sólo si figura explícitamente. |
+
+La lectura se basa en los encabezados y consumidores existentes en el repositorio. El contrato exige un único encabezado ID y Fecha/Hora. Dirección, precio, pago, observaciones, chofer y turno quedan fuera de la consulta. No se infiere un canal por el nombre de la hoja ni se considera entregado un pedido por su fecha prevista. Ubicación representa el texto de origen, puede indicar una fábrica o un local y no identifica por sí sola sede comercial, de retiro o de producción. El filtro de sucursal opera sobre ese texto. Cantidad conserva el total numérico de origen y los paquetes se desglosan si el intérprete existente los puede reconciliar.
+
+La identidad persistida es spreadsheet + hoja lógica + ID textual. El número de fila se omite. Cualquier ID repetido en el conjunto de fuentes se bloquea de forma conservadora, aunque las filas parezcan iguales. Las filas sin ID se cuentan y se excluyen. Una fecha de compra inválida impide capturar. No existe una clave común confirmada para detectar el mismo pedido con IDs diferentes, ni una garantía contra la reutilización de IDs en origen.
+
+**Contrato para 5.2.** `POST /api/voz-cliente/invitaciones/pedidos`, con sesión y permiso Gestión de invitaciones. JSON con `desde` y `hasta` (YYYY-MM-DD), opcionalmente `campoFecha` (compra por defecto o entrega), `sucursal`, `referencia` exacta, `canal`, `modalidad` (RETIRO o DELIVERY), `contacto`, `pagina` y `limite`. Se permite búsqueda de contacto a gestores de invitaciones y el resultado no devuelve nombre ni teléfono. La respuesta incluye `pedidos`, `total`, `pagina`, `limite`, `parcial` y `fuentes` con disponibilidad y contador de filas sin ID. Cero resultados con ambas fuentes disponibles es un éxito. Una sola fuente disponible devuelve resultados parciales con `vinculable: false`. Si ambas fallan, devuelve 503.
+
+La consulta no escribe en PostgreSQL. El servicio interno de fotografía recupera primero la copia existente. Para crear una, relee ambas fuentes y guarda la referencia, fechas locales, ubicación de origen, modalidad, canal, productos y cantidades, estado, huella y momento de captura en `VozPedidoExterno`. La clave única y el upsert sin actualización preservan la primera captura. No se copian datos de contacto ni se requiere una entrada Pedido del ERP. No se necesita migración.
+
+El CSV de efectividad muestra N/D para incidencias, tasas y variaciones cuando no hay medición. El CSV de acciones incorpora acciones de secundarias consolidadas, identifica su oportunidad de origen y deduplica por ID de acción.
+
+La etapa 5.2 deberá conectar la selección con la emisión autorizada de invitaciones y validar allí el estado explícito del pedido y el uso de contacto. Las pruebas de esta etapa usan CSV ficticios y persistencia simulada.
+
+Validación local: TypeScript y lint dirigido aprobados. Las 50 pruebas del módulo Voz del cliente pasaron.
