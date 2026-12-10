@@ -115,7 +115,7 @@ No se creó ni aplicó migración en esta etapa. La medición sintética local d
 
 La sesión administrativa local permitió inspeccionar resumen, filtros, bandeja y detalle en el navegador. En 390 px el cajón de detalle quedaba demasiado estrecho; `page.module.css` fija su ancho al viewport y evita que el grid móvil imponga anchos mínimos. Se verificó visualmente el detalle corregido. La única reseña disponible carece de caso y compensaciones, por lo que esos formularios y sus estados reales aún no pudieron inspeccionarse sin crear datos de prueba.
 
-## Etapa 4: mejora continua (desarrollo, sin despliegue)
+## Etapa 4: mejora continua
 
 La migración independiente `20261210120000_voz_cliente_mejora_continua` amplía oportunidades con versión optimista, origen, dimensión, causa, reincidencia y riesgo alimentario. Agrega acciones, evaluaciones de efectividad, eventos cronológicos, ejecuciones del detector y vínculo de varios errores confirmados por oportunidad. `VozCaso.productoAfectado` permite una dimensión de producto sólo cuando un gestor lo identificó expresamente; nunca se atribuyen automáticamente todos los productos del pedido. Se aplicó a la base configurada el 2026-12-10 tras verificar respaldos completos JSON y `pg_dump` de `public` y `crm`.
 
@@ -140,4 +140,4 @@ Docker Desktop funcionó con la autorización de ejecución local. En PostgreSQL
 
 Se revisaron en navegador local el panel y el detalle de oportunidades, la bandeja de casos y el diseño de 390 px con datos ficticios en esa base aislada. Capturas: [oportunidades](assets/voz-stage4-oportunidades.jpg), [detalle](assets/voz-stage4-detalle.jpg), [caso](assets/voz-stage4-caso.jpg) y [móvil](assets/voz-stage4-mobile.jpg).
 
-El 2026-12-10 se generó y verificó un respaldo JSON consistente de 132 tablas y 299.281 registros, y un `pg_dump` restaurable de ambos esquemas (catálogo y descompresión íntegra comprobados). `prisma migrate status` mostró sólo la migración de esta etapa pendiente, además de dos entradas históricas de CRM en la tabla del ERP. `npm run db:deploy` aplicó `20261210120000_voz_cliente_mejora_continua` correctamente. La publicación del código se verifica por separado.
+El 2026-12-10 se generó y verificó un respaldo JSON consistente de 132 tablas y 299.281 registros, y un `pg_dump` restaurable de ambos esquemas (catálogo y descompresión íntegra comprobados). `prisma migrate status` mostró sólo la migración de esta etapa pendiente, además de dos entradas históricas de CRM en la tabla del ERP. `npm run db:deploy` aplicó `20261210120000_voz_cliente_mejora_continua` correctamente. El commit `607897f` se publicó en `main`; Railway confirmó el despliegue exitoso del ERP y del CRM y el endpoint nuevo respondió HTTP 401 JSON sin sesión.
