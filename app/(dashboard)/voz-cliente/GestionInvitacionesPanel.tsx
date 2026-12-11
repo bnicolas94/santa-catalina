@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './page.module.css'
 
 const base = '/api/voz-cliente/invitaciones'
@@ -19,12 +19,15 @@ const nombres: Record<string, string> = {
 const hoy = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
 const fecha = (v: Fila[string]) => v ? new Date(String(v)).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : '—'
 
-function useSeccion(seccion: string, query: string, revision: string) {
-    const clave = seccion + query + revision
+function useSeccion(seccion: string, query: string, revision: string, intervalo = 0) {
+    const [intento, setIntento] = useState(0)
+    const reintentar = () => setIntento(n => n + 1)
+    const ultimoInicio = useRef(0)
+    const clave = JSON.stringify([seccion, query, revision, intento])
     const [resultado, setResultado] = useState<{ clave: string; datos?: Datos; error?: string }>()
     useEffect(() => {
-        const c = new AbortController()
-        async function leer() {
+        let c: AbortController | undefined
+        async function leer(c: AbortController) {
             try {
                 const r = await fetch(`${base}/gestion?seccion=${seccion}&${query}`, { signal: c.signal, cache: 'no-store' })
                 const datos = await r.json()
@@ -34,16 +37,43 @@ function useSeccion(seccion: string, query: string, revision: string) {
                 if (!c.signal.aborted) setResultado({ clave, error: e instanceof Error ? e.message : 'Error de consulta.' })
             }
         }
-        void leer()
-        return () => c.abort()
-    }, [clave, seccion, query])
-    return resultado?.clave === clave ? resultado : undefined
+        const iniciar = () => {
+            if (document.visibilityState !== 'visible') return
+            c = new AbortController()
+            ultimoInicio.current = Date.now()
+            void leer(c)
+        }
+        const refrescarSiVencio = () => {
+            if (document.visibilityState !== 'visible') {
+                c?.abort()
+                c = undefined
+            } else if (!c || (intervalo && Date.now() - ultimoInicio.current >= intervalo)) {
+                c?.abort()
+                iniciar()
+            }
+        }
+        iniciar()
+        const timer = intervalo ? window.setInterval(refrescarSiVencio, intervalo) : undefined
+        document.addEventListener('visibilitychange', refrescarSiVencio)
+        window.addEventListener('focus', refrescarSiVencio)
+        return () => {
+            c?.abort()
+            window.clearInterval(timer)
+            document.removeEventListener('visibilitychange', refrescarSiVencio)
+            window.removeEventListener('focus', refrescarSiVencio)
+        }
+    }, [clave, seccion, query, intervalo])
+    return { ...(resultado?.clave === clave ? resultado : undefined), reintentar }
 }
 
-function EstadoSeccion({ resultado }: { resultado?: { datos?: Datos; error?: string } }) {
-    if (!resultado) return <p role="status">Cargando…</p>
-    if (resultado.error) return <p role="alert">{resultado.error}</p>
-    return <p>Actualizado {fecha(resultado.datos?.actualizadoAt ?? null)}</p>
+function EstadoSeccion({ resultado }: { resultado: ReturnType<typeof useSeccion> }) {
+    return <div>
+        {resultado.error ? <p role="alert">{resultado.error}</p> : resultado.datos
+            ? <p>Actualizado {fecha(resultado.datos.actualizadoAt)}</p> : <p role="status">Cargando…</p>}
+        {(resultado.error || resultado.datos) && <button type="button" className={styles.secondary} onClick={resultado.reintentar}>
+            {resultado.error ? 'Reintentar' : 'Actualizar'}
+        </button>}
+    </div>
 }
 export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: number }) {
     const [f, setF] = useState(() => ({ desde: hoy().slice(0, 8) + '01', hasta: hoy(), sede: '', estado: '', fuente: '',
@@ -57,21 +87,23 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
     const filtrosEstadisticos = new URLSearchParams(query)
     for (const campo of ['referencia', 'generador', 'estado', 'enviada', 'vence']) filtrosEstadisticos.delete(campo)
     const estadistico = filtrosEstadisticos.toString()
-    const [refresco, setRefresco] = useState(0)
-    const revisionActual = `${revision}:${actualizar}:${refresco}`
-    const bandeja = useSeccion('bandeja', `${query}&pagina=${pagina}`, revisionActual)
-    const resumen = useSeccion('resumen', estadistico, revisionActual)
-    const sucursales = useSeccion('sucursales', estadistico, revisionActual)
-    const estadisticas = useSeccion('estadisticas', estadistico, revisionActual)
+    const revisionActual = `${revision}:${actualizar}`
+    const bandeja = useSeccion('bandeja', `${query}&pagina=${pagina}`, revisionActual, 60_000)
+    const resumen = useSeccion('resumen', estadistico, revisionActual, 300_000)
+    const sucursales = useSeccion('sucursales', estadistico, revisionActual, 300_000)
+    const estadisticas = useSeccion('estadisticas', estadistico, '', 300_000)
     const sedes = useSeccion('sedes', '', '')
-    useEffect(() => {
-        const actualizarVisible = () => { if (document.visibilityState === 'visible') setRefresco(n => n + 1) }
-        const timer = window.setInterval(actualizarVisible, 60_000)
-        window.addEventListener('focus', actualizarVisible)
-        return () => { window.clearInterval(timer); window.removeEventListener('focus', actualizarVisible) }
-    }, [])
     function filtrar(valores = f) {
-        setError(''); setPagina(1); setQuery(new URLSearchParams(valores).toString())
+        setError('')
+        const siguiente = new URLSearchParams(valores).toString()
+        if (siguiente === query) {
+            if (pagina === 1) bandeja.reintentar()
+            resumen.reintentar()
+            sucursales.reintentar()
+            estadisticas.reintentar()
+        }
+        setPagina(1)
+        setQuery(siguiente)
     }
     async function accion(id: string, accion: string) {
         const motivo = accion === 'REVOCAR' ? window.prompt('Motivo de revocación')?.trim() : undefined

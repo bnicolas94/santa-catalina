@@ -6,7 +6,9 @@ import { prisma } from '@/lib/prisma'
 async function main() {
     const destino = new URL(process.env.DATABASE_URL ?? '')
     assert.equal(destino.host + destino.pathname, '127.0.0.1:55433/voz_stage4_baseline')
-    const base = 'http://127.0.0.1:3161/api/voz-cliente'
+    const origen = process.env.VOZ_HTTP_PRODUCCION === 'true' ? 'http://127.0.0.1:3163' : 'http://127.0.0.1:3161'
+    const cookie = process.env.VOZ_HTTP_PRODUCCION === 'true' ? '__Secure-next-auth.session-token' : 'next-auth.session-token'
+    const base = origen + '/api/voz-cliente'
     const secreto = process.env.NEXTAUTH_SECRET!
     const id = randomUUID()
     const pedido = await prisma.vozPedidoExterno.create({ data: { spreadsheetId: 'stage61', hoja: 'Prueba', externalId: id } })
@@ -26,7 +28,7 @@ async function main() {
         }
         const detalle = '/invitaciones/' + invitacion.id
         const consultar = (ruta: string, token?: string, init?: RequestInit) => fetch(base + ruta, {
-            ...init, headers: { ...init?.headers, ...(token ? { Cookie: 'next-auth.session-token=' + token } : {}) },
+            ...init, headers: { ...init?.headers, ...(token ? { Cookie: cookie + '=' + token } : {}) },
         })
         assert.equal((await consultar(detalle)).status, 401)
         assert.equal((await consultar(detalle, 'invalido')).status, 401)
@@ -67,7 +69,7 @@ async function main() {
         for (const [ruta, token, legitimo] of [['/opiniones/' + id + '/revision', casos, 404], ['/recurrencias', admin, 200]] as const) {
             const req = { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', Origin: 'https://otro.example' } }
             assert.equal((await consultar(ruta, token, req)).status, 403, ruta)
-            req.headers.Origin = 'http://127.0.0.1:3161'
+            req.headers.Origin = origen
             assert.equal((await consultar(ruta, token, { ...req,
                 headers: { ...req.headers, 'Sec-Fetch-Site': 'cross-site' } })).status, 403, ruta)
             assert.equal((await consultar(ruta, token, req)).status, legitimo, ruta)

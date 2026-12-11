@@ -294,3 +294,5 @@ Auditoría 6.2 de Voz del cliente: las APIs resuelven permisos vigentes y rechaz
 La etapa 6.2.1 agrupa auditoría de reemisiones antes de unir la cohorte y usa SVG para la vista previa de QR. Ver docs/auditorias/voz-cliente-etapa-6-2-1.md.
 
 Voz del cliente 6.2.2 separa bandeja, resumen, sucursales y estadísticas. Cada sección tiene límites de espera y las exportaciones ejecutan sólo su consulta. Ver docs/auditorias/voz-cliente-etapa-6-2-2.md.
+
+La gestión de invitaciones refresca bandeja cada minuto y estadísticas cada cinco minutos con la pestaña visible, con reintento individual. Evidencia en docs/auditorias/voz-cliente-etapa-6-2-3.md.
