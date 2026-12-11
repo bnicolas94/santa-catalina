@@ -57,3 +57,28 @@ Las pruebas unitarias vigentes cubren permisos actuales, tokens inválidos/revoc
 ## Plan preliminar 6.4.2 (no ejecutado)
 
 Solicitar un `pg_dump` consistente, restaurarlo en una instancia aislada, consultar `prisma migrate status` y la tabla `_prisma_migrations`, ejecutar el despliegue sobre la copia, verificar conservación de datos e índices y documentar reversión. No se descargaron ni copiaron datos productivos en 6.4.1.
+## Cierre 6.4.1.1
+
+### Cambios aplicados
+
+- `pngjs` pasó de `devDependencies` a `dependencies`; `package-lock.json` quedó sincronizado. `jsqr` permanece sólo en desarrollo/pruebas.
+- El detector automático de recurrencias ahora requiere activación explícita mediante `VOZ_RECURRENCIAS_AUTO=true`. La ausencia de la variable y cualquier valor distinto mantienen el detector apagado. La ejecución manual no cambia.
+- `autorizarVozAlguno` acepta dependencias sólo para aislar el mecanismo real en pruebas. La prueba ya no fabrica el 503 ni captura la excepción por fuera: ejecuta el wrapper, conserva el 503 ante fallo de consulta, no usa permisos antiguos y no realiza escrituras.
+
+### Validaciones nuevas
+
+| Comando / escenario | Resultado |
+|---|---|
+| `npx prisma generate` | APROBADO; cliente Prisma 6.19.2 generado. |
+| Pruebas dirigidas API/QR | APROBADO: 6/6. |
+| TypeScript | APROBADO. |
+| ESLint dirigido | APROBADO. |
+| `npm run build -- --webpack` | APROBADO; compilación Webpack y 236 páginas estáticas. |
+| Matriz HTTP en `voz_stage4_baseline` | APROBADO: sesiones, empleado inactivo, permisos, ADMIN, gestor, historial y formatos. |
+| Procesos locales | APROBADO; el servidor 3161 se detuvo tras la matriz y no quedó Next.js ejecutándose. |
+
+Las consultas HTTP se ejecutaron sólo contra PostgreSQL aislado `voz_stage4_baseline`, con `VOZ_RECURRENCIAS_AUTO=false`; no se accedió a Sheets, PDV, CRM ni Railway. La simulación de servicios externos y los diagnósticos de integridad de la etapa anterior permanecen vigentes. No se realizaron migraciones productivas ni se dejó ningún proceso en segundo plano.
+
+### Limitaciones pendientes
+
+No se repitieron pruebas masivas ni se ejecutó la suite general porque estos cambios no modifican módulos ajenos. La suite general de la etapa anterior conserva la única falla histórica de Nota libre de capacidad productiva. La restauración de un backup real, el historial productivo de `_prisma_migrations` y el ensayo contra una copia de producción corresponden exclusivamente a la etapa 6.4.2.

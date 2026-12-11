@@ -175,7 +175,9 @@ export async function ejecutarRecurrencias(origen: 'MANUAL' | 'PROGRAMADO', acto
 
 let worker: ReturnType<typeof setInterval> | undefined
 export function iniciarDetectorVoz() {
-    if (worker || process.env.VOZ_RECURRENCIAS_AUTO === 'false') return
+    // El detector automático requiere activación explícita. En producción debe
+    // permanecer apagado hasta configurar VOZ_RECURRENCIAS_AUTO=true.
+    if (worker || process.env.VOZ_RECURRENCIAS_AUTO !== 'true') return
     const comprobar = async () => {
         try {
             const enCurso = await prisma.vozEjecucionRecurrencia.findFirst({ where: { estado: 'EN_CURSO', inicioAt: { gte: new Date(Date.now() - 10 * 60000) } }, select: { id: true } })

@@ -14,6 +14,11 @@ export function autorizarVoz(permiso: PermissionKey) {
     return autorizarVozAlguno([permiso])
 }
 
+type DependenciasAutorizacion = {
+    getSession: () => Promise<Session | null>
+    db: typeof prisma
+}
+
 export async function resolverPermisosVoz(session: Session | null, permisos: PermissionKey[], db: typeof prisma = prisma) {
         const id = (session?.user as { id?: string } | undefined)?.id
         if (!id) return { rechazo: NextResponse.json({ error: 'Sesión requerida.' }, { status: 401 }) }
@@ -37,10 +42,10 @@ export async function resolverPermisosVoz(session: Session | null, permisos: Per
         return { user, session: sesionActual }
 }
 
-export async function autorizarVozAlguno(permisos: PermissionKey[]) {
+export async function autorizarVozAlguno(permisos: PermissionKey[], dependencias?: Partial<DependenciasAutorizacion>) {
     try {
-        const session = await getServerSession(authOptions)
-        return await resolverPermisosVoz(session, permisos)
+        const session = await (dependencias?.getSession ?? (() => getServerSession(authOptions)))()
+        return await resolverPermisosVoz(session, permisos, dependencias?.db ?? prisma)
     } catch {
         return { rechazo: NextResponse.json({ error: 'No se pudieron verificar tus permisos.', retentar: true }, { status: 503 }) }
     }

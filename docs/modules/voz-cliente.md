@@ -308,3 +308,6 @@ Los enlaces generales pueden generar en desarrollo un QR de prueba con `VOZ_LOCA
 ### Preparación técnica 6.4.1
 
 La candidata se trabaja en `codex/voz-cliente-etapa-6-4`, a partir del cierre 6.3.2. La corrección UX-014 conserva el `viewBox` original dentro de un SVG anidado de 1200×1200, mantiene el banner `PRUEBA — NO DISTRIBUIR` y fue rasterizada y decodificada correctamente en pruebas. No se habilita producción ni se modifican variables de Railway. La auditoría técnica y sus limitaciones están en `docs/auditorias/voz-cliente-etapa-6-4-1.md`.
+### Cierre técnico 6.4.1.1
+
+`pngjs` es dependencia de ejecución porque el endpoint genera PNG local; `jsqr` continúa reservado a pruebas. El detector automático requiere `VOZ_RECURRENCIAS_AUTO=true`; producción debe usar `false` explícito y la ejecución manual mantiene su permiso. El build Webpack y la matriz HTTP aislada de permisos se aprobaron en la candidata. Ver `docs/auditorias/voz-cliente-etapa-6-4-1.md`.

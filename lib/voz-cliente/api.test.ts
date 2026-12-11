@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { errorConflictoPublico, resolverPermisosVoz } from './api'
+import { autorizarVozAlguno, errorConflictoPublico } from './api'
 import { VozClienteError } from './reglas'
 
 test('fallo al consultar permisos responde rechazo 503 sin escritura', async () => {
+    let escrituras = 0
     const db = {
         empleado: { findUnique: async () => { throw new Error('base no disponible') } },
         rolEmpleado: { findFirst: async () => null },
+        $executeRaw: async () => { escrituras++ },
     } as never
-    const respuesta = await (async () => {
-        try { return await resolverPermisosVoz({ user: { id: 'ficticio' } } as never, ['permisoVozVer'], db) }
-        catch { return { rechazo: Response.json({ error: 'No se pudieron verificar tus permisos.', retentar: true }, { status: 503 }) } }
-    })()
-    assert.equal(respuesta.rechazo?.status, 503)
-    assert.equal(respuesta.rechazo?.status, 503)
+    const resultado = await autorizarVozAlguno(['permisoVozVer'], {
+        getSession: async () => ({ user: { id: 'ficticio', permisos: { permisoVozVer: true } } } as never),
+        db,
+    })
+    const respuesta = resultado.rechazo
+    assert.equal(respuesta?.status, 503)
+    assert.equal(escrituras, 0)
+    assert.deepEqual(await respuesta!.json(), { error: 'No se pudieron verificar tus permisos.', retentar: true })
 })
 
 test('el conflicto público no expone detalles de Prisma ni reintentos', async () => {
