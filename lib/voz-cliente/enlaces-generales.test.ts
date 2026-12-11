@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import jsQR from 'jsqr'
 import { PNG } from 'pngjs'
+import sharp from 'sharp'
 import { canAccessPath } from '@/lib/access-control'
 import { urlEnlaceGeneral } from './enlaces-generales'
 import { pngQr, pngQrLocal, svgQr, svgQrLocal } from './enlaces-qr'
@@ -45,7 +46,13 @@ test('los QR locales conservan decodificación y advierten fuera del área QR', 
     assert.equal(png.height, 1312)
     assert.equal(jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data, url)
     assert.match(await svgQrLocal(url), /PRUEBA — NO DISTRIBUIR/)
-    assert.match(await svgQrLocal(url), /transform="translate\(0 112\)"/)
+    const svg = await svgQrLocal(url)
+    assert.match(svg, /transform="translate\(0 112\)"/)
+    assert.match(svg, /<svg width="1200" height="1200" viewBox="0 0 37 37" preserveAspectRatio="xMidYMid meet">/)
+    const rasterizado = PNG.sync.read(await sharp(Buffer.from(svg)).png().toBuffer())
+    assert.equal(rasterizado.width, 1200)
+    assert.equal(rasterizado.height, 1312)
+    assert.equal(jsQR(new Uint8ClampedArray(rasterizado.data), rasterizado.width, rasterizado.height)?.data, url)
 })
 test('administración y QR requieren Gestión de invitaciones', () => {
     for (const ruta of ['/api/voz-cliente/invitaciones/enlaces', '/api/voz-cliente/invitaciones/enlaces/qr']) {

@@ -39,6 +39,13 @@ export async function pngQrLocal(url: string) {
 }
 
 export async function svgQrLocal(url: string) {
-    const svg = await svgQr(url), contenido = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1312" viewBox="0 0 1200 1312"><rect width="1200" height="112" fill="#fdfbee"/><text x="600" y="68" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#a31328">PRUEBA — NO DISTRIBUIR</text><g transform="translate(0 112)">${contenido}</g></svg>`
+    const svg = await svgQr(url)
+    const contenido = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
+    const viewBox = svg.match(/\bviewBox="([^"]+)"/)?.[1]
+    if (!viewBox) throw new Error('El QR SVG no contiene un viewBox válido')
+
+    // El QR generado usa coordenadas de módulos (p. ej. 37×37), no píxeles.
+    // Mantener su viewBox en un SVG anidado hace que el navegador aplique el
+    // escalado al área completa sin alterar proporciones ni margen de seguridad.
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1312" viewBox="0 0 1200 1312"><rect width="1200" height="112" fill="#fdfbee"/><text x="600" y="68" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#a31328">PRUEBA — NO DISTRIBUIR</text><g transform="translate(0 112)"><svg width="1200" height="1200" viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet">${contenido}</svg></g></svg>`
 }
