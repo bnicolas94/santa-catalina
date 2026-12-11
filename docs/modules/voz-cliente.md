@@ -314,3 +314,5 @@ La candidata se trabaja en `codex/voz-cliente-etapa-6-4`, a partir del cierre 6.
 ### Simulación productiva 6.4.2
 
 Se verificó un backup cifrado y su restauración en `voz_stage642_restore`. La migración pendiente de enlaces generales se aplicó sólo en esa copia, con integraciones deshabilitadas. El arranque mediante `scripts/start-erp.cjs` respondió correctamente y se detuvo al finalizar. No se modificó producción. Ver `docs/auditorias/voz-cliente-etapa-6-4-2.md`.
+
+La etapa 6.4.2.1 confirmó el SHA productivo `0a3463274696d0066f630b7b9371ee4da7a24f5a` en un worktree independiente y reutilizó el backup/restauración existentes. `prisma generate` pasó; el arranque del código anterior contra el esquema posterior falló en Schema Engine y el ensayo Linux con Node 22.23.5 no concluyó. El rollback de aplicación y la compatibilidad Linux quedan bloqueados hasta repetir esas comprobaciones en un entorno compatible. No se modificó producción ni se ejecutaron migraciones productivas. Ver `docs/auditorias/voz-cliente-etapa-6-4-2-1.md`.
