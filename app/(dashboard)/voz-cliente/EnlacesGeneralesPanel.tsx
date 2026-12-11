@@ -119,7 +119,7 @@ export default function EnlacesGeneralesPanel() {
             <div className={styles.material} data-voz-print>
                 <Image alt="Santa Catalina" src="/logo.png" width={84} height={84} unoptimized />
                 <h3>{mensajes[formato][0]}</h3><p>{mensajes[formato][1]}</p>
-                <Image alt="Código QR para dejar una opinión" src={qr} width={240} height={240} unoptimized />
+                <Image alt="Código QR para dejar una opinión" src={qr + '&formato=svg'} width={240} height={240} unoptimized />
                 {enlace.ubicacion && <p>{enlace.ubicacion.nombre}</p>}
             </div>
             <button onClick={() => void distribuir('copiar')}>{copiado ? 'Copiado' : 'Copiar URL'}</button>

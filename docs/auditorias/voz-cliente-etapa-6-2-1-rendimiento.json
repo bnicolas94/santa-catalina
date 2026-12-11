@@ -1,0 +1,206 @@
+[
+  {
+    "fase": "base",
+    "pool": null,
+    "entorno": [
+      {
+        "name": "max_connections",
+        "setting": "100",
+        "unit": null
+      },
+      {
+        "name": "max_parallel_workers",
+        "setting": "8",
+        "unit": null
+      },
+      {
+        "name": "max_parallel_workers_per_gather",
+        "setting": "2",
+        "unit": null
+      },
+      {
+        "name": "shared_buffers",
+        "setting": "16384",
+        "unit": "8kB"
+      },
+      {
+        "name": "work_mem",
+        "setting": "4096",
+        "unit": "kB"
+      }
+    ]
+  },
+  {
+    "fase": "base",
+    "friaMs": 2231.694,
+    "total": 200000,
+    "resumen": {
+      "generadas": 200000,
+      "pedidos": 200000,
+      "enviadas": 0,
+      "respondidas": 50000,
+      "respondidasConEnvio": 0,
+      "vigentes": 0,
+      "pendientes": 0,
+      "enviadasVigentes": 0,
+      "vencidas": 150000,
+      "revocadas": 0,
+      "reemitidas": 0,
+      "muestraGeneracion": 50000,
+      "muestraEnvio": 0,
+      "inconsistentes": 0,
+      "promedioGeneracion": 86400,
+      "medianaGeneracion": 86400,
+      "promedioEnvio": null,
+      "medianaEnvio": null,
+      "tasaGeneradas": 25,
+      "tasaEnviadas": null
+    }
+  },
+  {
+    "fase": "base",
+    "concurrencia": 1,
+    "intentos": 100,
+    "exitos": 100,
+    "errores": 0,
+    "p50": 1337.8413999999993,
+    "p95": 2046.6958000000013,
+    "p99": 2369.1613999999972,
+    "rps": 0.7066681246643415
+  },
+  {
+    "fase": "base",
+    "concurrencia": 5,
+    "intentos": 100,
+    "exitos": 100,
+    "errores": 0,
+    "p50": 3711.880599999975,
+    "p95": 5351.57640000002,
+    "p99": 6288.330900000001,
+    "rps": 1.1528784418713203
+  },
+  {
+    "fase": "base",
+    "concurrencia": 10,
+    "intentos": 100,
+    "exitos": 100,
+    "errores": 0,
+    "p50": 7795.655200000037,
+    "p95": 10643.70080000002,
+    "p99": 11816.412599999981,
+    "rps": 1.0937682883184843
+  },
+  {
+    "fase": "base",
+    "concurrencia": 25,
+    "intentos": 100,
+    "exitos": 0,
+    "errores": 100,
+    "p50": null,
+    "p95": null,
+    "p99": null,
+    "rps": 0
+  },
+  {
+    "fase": "optimizada",
+    "pool": null,
+    "entorno": [
+      {
+        "name": "max_connections",
+        "setting": "100",
+        "unit": null
+      },
+      {
+        "name": "max_parallel_workers",
+        "setting": "8",
+        "unit": null
+      },
+      {
+        "name": "max_parallel_workers_per_gather",
+        "setting": "2",
+        "unit": null
+      },
+      {
+        "name": "shared_buffers",
+        "setting": "16384",
+        "unit": "8kB"
+      },
+      {
+        "name": "work_mem",
+        "setting": "4096",
+        "unit": "kB"
+      }
+    ]
+  },
+  {
+    "fase": "optimizada",
+    "friaMs": 1465.8252,
+    "total": 200000,
+    "resumen": {
+      "generadas": 200000,
+      "pedidos": 200000,
+      "enviadas": 0,
+      "respondidas": 50000,
+      "respondidasConEnvio": 0,
+      "vigentes": 0,
+      "pendientes": 0,
+      "enviadasVigentes": 0,
+      "vencidas": 150000,
+      "revocadas": 0,
+      "reemitidas": 0,
+      "muestraGeneracion": 50000,
+      "muestraEnvio": 0,
+      "inconsistentes": 0,
+      "promedioGeneracion": 86400,
+      "medianaGeneracion": 86400,
+      "promedioEnvio": null,
+      "medianaEnvio": null,
+      "tasaGeneradas": 25,
+      "tasaEnviadas": null
+    }
+  },
+  {
+    "fase": "optimizada",
+    "concurrencia": 1,
+    "intentos": 100,
+    "exitos": 100,
+    "errores": 0,
+    "p50": 1213.861499999999,
+    "p95": 1976.1885000000038,
+    "p99": 2153.2314999999944,
+    "rps": 0.7583191752046852
+  },
+  {
+    "fase": "optimizada",
+    "concurrencia": 5,
+    "intentos": 100,
+    "exitos": 100,
+    "errores": 0,
+    "p50": 3375.477899999998,
+    "p95": 5769.82150000002,
+    "p99": 6425.181000000011,
+    "rps": 0.96843527672349
+  },
+  {
+    "fase": "optimizada",
+    "concurrencia": 10,
+    "intentos": 100,
+    "exitos": 100,
+    "errores": 0,
+    "p50": 4733.9860000000335,
+    "p95": 8785.723500000022,
+    "p99": 9921.963899999973,
+    "rps": 1.1746323369951106
+  },
+  {
+    "fase": "optimizada",
+    "concurrencia": 25,
+    "intentos": 100,
+    "exitos": 100,
+    "errores": 0,
+    "p50": 11620.435800000036,
+    "p95": 22400.060599999968,
+    "p99": 24394.94009999995,
+    "rps": 1.102668032221049
+  }
+]

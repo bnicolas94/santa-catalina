@@ -277,3 +277,7 @@ Las APIs verifican empleado activo y limitan los cuerpos JSON por bytes. El CSV 
 ### Auditoría 6.2
 
 Las escrituras con cuerpo requieren JSON acotado y comprueban Origin cuando está presente contra NEXTAUTH_URL y VOZ_URL_PUBLICA. Las APIs recalculan permisos desde la base y rechazan si no pueden verificarlos. Los resultados locales y sus límites están en docs/auditorias/voz-cliente-etapa-6-2.md.
+
+### Rendimiento 6.2.1
+
+La consulta de cohortes deduplica las reemisiones antes de unirlas. El CSV de invitaciones sólo ejecuta el listado acotado. La vista previa del QR usa SVG y mantiene la validación de disponibilidad. Ver docs/auditorias/voz-cliente-etapa-6-2-1.md.

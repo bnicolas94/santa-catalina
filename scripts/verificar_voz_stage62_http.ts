@@ -68,6 +68,8 @@ async function main() {
             const req = { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', Origin: 'https://otro.example' } }
             assert.equal((await consultar(ruta, token, req)).status, 403, ruta)
             req.headers.Origin = 'http://127.0.0.1:3161'
+            assert.equal((await consultar(ruta, token, { ...req,
+                headers: { ...req.headers, 'Sec-Fetch-Site': 'cross-site' } })).status, 403, ruta)
             assert.equal((await consultar(ruta, token, req)).status, legitimo, ruta)
         }
         const degradado = await sesion('ADMIN')
@@ -81,6 +83,12 @@ async function main() {
         assert.equal((await consultar(detalle, degradado)).status, 401)
         const individual = await sesion('OPERARIO', true, 'permisoVozInvitaciones')
         assert.equal((await consultar(detalle, individual)).status, 200)
+        if (process.env.VOZ_VERIFICAR_CSV_LIMITE === 'true') {
+            const periodo = '/invitaciones/gestion?csv=invitaciones&desde=2024-01-01&hasta=2024-01-02&fuente=stage62-perf'
+            assert.equal((await consultar(periodo, individual)).status, 400)
+            const vacio = await consultar(periodo + '&referencia=inexistente', individual)
+            assert.equal(vacio.status, 200)
+        }
         await prisma.permisoEmpleado.deleteMany({ where: { empleadoId: ultimoEmpleado } })
         assert.equal((await consultar(detalle, individual)).status, 403)
         console.log('HTTP OK: sesión ausente, inválida y deshabilitada; lector, gestor, ADMIN, historial y formato')

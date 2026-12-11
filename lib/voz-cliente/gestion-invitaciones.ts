@@ -14,7 +14,27 @@ export function periodoGestion(p: URLSearchParams) {
     return { inicio, fin }
 }
 
+// Cada resumen distribuye nueve consultas; limitar el trabajo simultáneo
+// mantiene capacidad del pool para el formulario y otras rutas.
+const esperaGestion: Array<() => void> = []
+let gestionesActivas = 0
+
 export async function gestionInvitaciones(p: URLSearchParams, exportar = false) {
+    if (gestionesActivas < 2) gestionesActivas++
+    else {
+        if (esperaGestion.length >= 48) throw new VozClienteError('Gestión ocupada. Volvé a intentar.', 503)
+        await new Promise<void>(resolver => esperaGestion.push(resolver))
+    }
+    try {
+        return await consultarGestion(p, exportar)
+    } finally {
+        const siguiente = esperaGestion.shift()
+        if (siguiente) siguiente()
+        else gestionesActivas--
+    }
+}
+
+async function consultarGestion(p: URLSearchParams, exportar: boolean) {
     const { inicio, fin } = periodoGestion(p)
     const ahora = new Date()
     const proximo = new Date(+ahora + 3 * 86400000)
@@ -41,16 +61,24 @@ export async function gestionInvitaciones(p: URLSearchParams, exportar = false) 
     const sedeSinOpiniones = !sede ? Prisma.empty : sede === '-' ? Prisma.sql`AND e.ubicacion_id IS NULL` : Prisma.sql`AND e.ubicacion_id = ${sede}`
     const origen = Prisma.sql`FROM voz_invitaciones i JOIN voz_pedidos_externos e ON e.id=i.pedido_externo_id
         LEFT JOIN ubicaciones u ON u.id=e.ubicacion_id WHERE ${Prisma.join(filtros, ' AND ')}`
-    const [filas, conteo, resumen, actividad, enlaces, agrupadas, sedes, opinionesSede, config] = await Promise.all([
-        prisma.$queryRaw<Record<string, unknown>[]>`SELECT i.id, e.hoja AS fuente, e.external_id AS referencia, u.nombre AS sucursal,
+    const listar = () => prisma.$queryRaw<Record<string, unknown>[]>`SELECT i.id, e.hoja AS fuente, e.external_id AS referencia, u.nombre AS sucursal,
             e.canal, e.modalidad, i.created_at AS generada, i.enviada_at AS enviada, i.respondida_at AS respondida,
             i.vence_at AS vence, i.creada_por_id AS generador, ${estado} AS estado,
             EXISTS (SELECT 1 FROM voz_auditoria a WHERE a.entidad='INVITACION' AND a.entidad_id=i.id AND a.accion='REEMITIR') AS reemitida
-            ${origen} ORDER BY i.created_at DESC, i.id LIMIT ${limite} OFFSET ${exportar ? 0 : (pagina - 1) * limite}`,
+            ${origen} ORDER BY i.created_at DESC, i.id LIMIT ${limite} OFFSET ${exportar ? 0 : (pagina - 1) * limite}`
+    if (exportar && p.get('csv') === 'invitaciones') {
+        return { filas: await listar(), pagina, limite, total: 0, resumen: {}, comparacion: [],
+            actividad: [], enlaces: [], agrupadas: [], sedes: [],
+            totalEnlaces: 0, totalOpinionesEnlaces: 0, totalAgrupadas: 0, totalOpiniones: 0 }
+    }
+    const [filas, conteo, resumen, actividad, enlaces, agrupadas, sedes, opinionesSede, config] = await Promise.all([
+        listar(),
         prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total ${origen}`,
         prisma.$queryRaw<({ sedeId: string | null; general: boolean } & Record<string, number | null>)[]>`WITH cohorte AS (
-            SELECT i.*, e.ubicacion_id, ${estado} AS estado, EXISTS (SELECT 1 FROM voz_auditoria a WHERE a.entidad='INVITACION' AND a.entidad_id=i.id AND a.accion='REEMITIR') AS reemitida
-            FROM voz_invitaciones i JOIN voz_pedidos_externos e ON e.id=i.pedido_externo_id WHERE ${Prisma.join(filtrosCohorte, ' AND ')}
+            SELECT i.*, e.ubicacion_id, ${estado} AS estado, a.entidad_id IS NOT NULL AS reemitida
+            FROM voz_invitaciones i JOIN voz_pedidos_externos e ON e.id=i.pedido_externo_id
+            LEFT JOIN (SELECT DISTINCT entidad_id FROM voz_auditoria WHERE entidad='INVITACION' AND accion='REEMITIR') a ON a.entidad_id=i.id
+            WHERE ${Prisma.join(filtrosCohorte, ' AND ')}
         ) SELECT ubicacion_id AS "sedeId", grouping(ubicacion_id)=1 AS general,
             count(*)::int AS generadas, count(DISTINCT pedido_externo_id)::int AS pedidos,
             count(enviada_at)::int AS enviadas, count(respondida_at)::int AS respondidas,
