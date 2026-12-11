@@ -304,3 +304,5 @@ Voz del cliente 6.2.5 centraliza la autorización vigente, rechaza con 503 las f
 La etapa 6.3 valida visualmente el formulario y el panel en la base local aislada `voz_stage63_local`. El modo QR local requiere `VOZ_LOCAL_QR=true`, no funciona en producción y rotula el material como `PRUEBA — NO DISTRIBUIR`. Ver docs/auditorias/voz-cliente-etapa-6-3.md.
 
 La corrección 6.3.1 incorpora viewport móvil explícito, sanitiza conflictos públicos y mantiene tokens/credenciales del preparador fuera de consola y Git. El desborde visual no se considera cerrado hasta nuevas capturas reales; ver docs/auditorias/voz-cliente-etapa-6-3-1.md.
+
+La etapa 6.3.2 confirmó PostgreSQL aislado, idempotencia del preparador, consumo real y nueve diagnósticos de integridad. La validación visual permanece bloqueada por el acceso del navegador a localhost; ver docs/auditorias/voz-cliente-etapa-6-3-2.md.

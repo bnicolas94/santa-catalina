@@ -302,4 +302,6 @@ La validación visual local usa PostgreSQL aislado (`voz_stage63_local`) y datos
 
 La corrección 6.3.1 agrega viewport móvil explícito, nombres diferenciados para archivos QR de prueba, sanitización del conflicto de serialización público y un preparador local que no imprime secretos. La captura anterior del desborde se conserva como evidencia; el cierre visual queda pendiente hasta repetir capturas y mediciones con navegador real. Ver `docs/auditorias/voz-cliente-etapa-6-3-1.md`.
 
+La etapa 6.3.2 validó Docker/PostgreSQL local, consumo real, reejecución idempotente, estados expirado/revocado, configuración manual y nueve diagnósticos de integridad. El cierre UX-004/005 sigue bloqueado porque el navegador del agente no pudo alcanzar localhost y Edge headless no produjo capturas. Ver `docs/auditorias/voz-cliente-etapa-6-3-2.md`.
+
 Los enlaces generales pueden generar en desarrollo un QR de prueba con `VOZ_LOCAL_QR=true` únicamente para localhost o redes privadas. La URL y el material imprimible muestran `PRUEBA — NO DISTRIBUIR`; producción continúa exigiendo el origen HTTPS canónico. No se enviaron invitaciones ni comunicaciones reales. Las capturas y el detalle de validación están en `docs/auditorias/voz-cliente-etapa-6-3.md`.

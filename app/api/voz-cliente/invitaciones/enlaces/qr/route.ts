@@ -2,7 +2,7 @@ import { obtenerConfiguracionVoz } from '@/lib/voz-cliente/configuracion'
 import { prisma } from '@/lib/prisma'
 import { autorizarVoz, errorVoz } from '@/lib/voz-cliente/api'
 import { motivosDisponibilidad, urlEnlaceGeneral } from '@/lib/voz-cliente/enlaces-generales'
-import { pngQr, svgQr } from '@/lib/voz-cliente/enlaces-qr'
+import { pngQr, pngQrLocal, svgQr, svgQrLocal } from '@/lib/voz-cliente/enlaces-qr'
 import { texto, VozClienteError } from '@/lib/voz-cliente/reglas'
 
 export async function GET(request: Request) {
@@ -25,7 +25,9 @@ export async function GET(request: Request) {
         })
         const pruebaLocal = process.env.NODE_ENV !== 'production' && process.env.VOZ_LOCAL_QR === 'true'
         if (formato === 'url') return Response.json({ url, pruebaLocal }, { headers: { 'Cache-Control': 'private, no-store' } })
-        const cuerpo = formato === 'svg' ? await svgQr(url) : new Uint8Array(await pngQr(url))
+        const cuerpo = formato === 'svg'
+            ? await (pruebaLocal ? svgQrLocal(url) : svgQr(url))
+            : new Uint8Array(await (pruebaLocal ? pngQrLocal(url) : pngQr(url)))
         const nombreArchivo = pruebaLocal ? `santa-catalina-qr-prueba-local.${formato}` : `santa-catalina-qr.${formato}`
         return new Response(cuerpo, { headers: {
             'Content-Type': formato === 'svg' ? 'image/svg+xml' : 'image/png',

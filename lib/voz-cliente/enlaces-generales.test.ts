@@ -4,7 +4,7 @@ import jsQR from 'jsqr'
 import { PNG } from 'pngjs'
 import { canAccessPath } from '@/lib/access-control'
 import { urlEnlaceGeneral } from './enlaces-generales'
-import { pngQr, svgQr } from './enlaces-qr'
+import { pngQr, pngQrLocal, svgQr, svgQrLocal } from './enlaces-qr'
 
 test('solo usa el origen público configurado y el QR PNG decodifica la URL exacta', async () => {
     const codigo = 'f'.repeat(64)
@@ -37,6 +37,15 @@ test('permite QR local explícito sólo fuera de producción y en redes privadas
         if (previoLocal === undefined) delete process.env.VOZ_LOCAL_QR
         else process.env.VOZ_LOCAL_QR = previoLocal
     }
+})
+test('los QR locales conservan decodificación y advierten fuera del área QR', async () => {
+    const url = 'http://127.0.0.1:3000/opinion/e/LOCAL-63'
+    const png = PNG.sync.read(await pngQrLocal(url))
+    assert.equal(png.width, 1200)
+    assert.equal(png.height, 1312)
+    assert.equal(jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data, url)
+    assert.match(await svgQrLocal(url), /PRUEBA — NO DISTRIBUIR/)
+    assert.match(await svgQrLocal(url), /transform="translate\(0 112\)"/)
 })
 test('administración y QR requieren Gestión de invitaciones', () => {
     for (const ruta of ['/api/voz-cliente/invitaciones/enlaces', '/api/voz-cliente/invitaciones/enlaces/qr']) {
