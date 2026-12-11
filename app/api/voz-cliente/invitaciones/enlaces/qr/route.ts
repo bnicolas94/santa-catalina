@@ -23,7 +23,8 @@ export async function GET(request: Request) {
         if (motivos.length) return Response.json({ error: 'El QR no está disponible para distribuir.', motivos }, {
             status: 409, headers: { 'Cache-Control': 'private, no-store' },
         })
-        if (formato === 'url') return Response.json({ url }, { headers: { 'Cache-Control': 'private, no-store' } })
+        const pruebaLocal = process.env.NODE_ENV !== 'production' && process.env.VOZ_LOCAL_QR === 'true'
+        if (formato === 'url') return Response.json({ url, pruebaLocal }, { headers: { 'Cache-Control': 'private, no-store' } })
         const cuerpo = formato === 'svg' ? await svgQr(url) : new Uint8Array(await pngQr(url))
         return new Response(cuerpo, { headers: {
             'Content-Type': formato === 'svg' ? 'image/svg+xml' : 'image/png',

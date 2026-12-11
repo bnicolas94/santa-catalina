@@ -7,7 +7,7 @@ import styles from './enlaces.module.css'
 const origenes = ['MOSTRADOR', 'PACKAGING', 'CARTELERIA', 'REDES_SOCIALES', 'CAMPANA', 'INSTITUCIONAL', 'OTRO']
 const ruta = '/api/voz-cliente/invitaciones/enlaces'
 const nuevo = { nombre: '', descripcion: '', origen: 'MOSTRADOR', campana: '', ubicacionId: '', activo: true, vence: '' }
-type Enlace = typeof nuevo & { id: string; version: number; venceAt: string | null; url: string | null; motivos: string[]; ubicacion: { nombre: string } | null }
+type Enlace = typeof nuevo & { id: string; version: number; venceAt: string | null; url: string | null; motivos: string[]; pruebaLocal?: boolean; ubicacion: { nombre: string } | null }
 type Sede = { id: string; nombre: string }
 const mensajes = {
     mostrador: ['¡Tu opinión nos importa!', 'Queremos conocer tu experiencia. Escaneá el código y contanos. Solo te llevará un minuto.'],
@@ -118,6 +118,7 @@ export default function EnlacesGeneralesPanel() {
             <label>Formato de impresión<select value={formato} onChange={e => setFormato(e.target.value as keyof typeof mensajes)}><option value="mostrador">Cartelería de mostrador</option><option value="packaging">Tarjeta para packaging</option></select></label>
             <div className={styles.material} data-voz-print>
                 <Image alt="Santa Catalina" src="/logo.png" width={84} height={84} unoptimized />
+                {enlace.pruebaLocal && <strong>PRUEBA — NO DISTRIBUIR</strong>}
                 <h3>{mensajes[formato][0]}</h3><p>{mensajes[formato][1]}</p>
                 <Image alt="Código QR para dejar una opinión" src={qr + '&formato=svg'} width={240} height={240} unoptimized />
                 {enlace.ubicacion && <p>{enlace.ubicacion.nombre}</p>}

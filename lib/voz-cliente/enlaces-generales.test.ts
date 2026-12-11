@@ -19,6 +19,25 @@ test('solo usa el origen público configurado y el QR PNG decodifica la URL exac
     assert.equal(jsQR(pixeles, png.width, png.height)?.data, url)
     assert.match(await svgQr(url), /<svg/)
 })
+test('permite QR local explícito sólo fuera de producción y en redes privadas', () => {
+    const previoEntorno = process.env.NODE_ENV
+    const previoLocal = process.env.VOZ_LOCAL_QR
+    const entorno = process.env as Record<string, string | undefined>
+    try {
+        entorno.NODE_ENV = 'development'
+        process.env.VOZ_LOCAL_QR = 'true'
+        assert.equal(urlEnlaceGeneral('LOCAL-63', 'http://127.0.0.1:3000'), 'http://127.0.0.1:3000/opinion/e/LOCAL-63')
+        assert.equal(urlEnlaceGeneral('LOCAL-63', 'http://192.168.1.20:3000'), 'http://192.168.1.20:3000/opinion/e/LOCAL-63')
+        assert.equal(urlEnlaceGeneral('LOCAL-63', 'http://public.example.com'), null)
+        entorno.NODE_ENV = 'production'
+        assert.equal(urlEnlaceGeneral('LOCAL-63', 'http://127.0.0.1:3000'), null)
+    } finally {
+        if (previoEntorno === undefined) delete entorno.NODE_ENV
+        else entorno.NODE_ENV = previoEntorno
+        if (previoLocal === undefined) delete process.env.VOZ_LOCAL_QR
+        else process.env.VOZ_LOCAL_QR = previoLocal
+    }
+})
 test('administración y QR requieren Gestión de invitaciones', () => {
     for (const ruta of ['/api/voz-cliente/invitaciones/enlaces', '/api/voz-cliente/invitaciones/enlaces/qr']) {
         assert.equal(canAccessPath(ruta, { rol: 'OPERARIO', permisos: { permisoVozVer: true } }), false)

@@ -30,7 +30,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ enlaces: enlaces.map(e => {
             const url = urlEnlaceGeneral(e.codigo)
             const motivos = motivosDisponibilidad(e, config.valor, publicado > 0, url)
-            return { ...e, url: motivos.length ? null : url, motivos }
+            return { ...e, url: motivos.length ? null : url, motivos, pruebaLocal: Boolean(url && process.env.NODE_ENV !== 'production' && process.env.VOZ_LOCAL_QR === 'true') }
         }), sedes, total, pagina }, { headers })
     } catch (e) { return errorVoz(e) }
 }

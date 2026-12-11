@@ -8,8 +8,12 @@ export function urlPublicaVoz(ruta: string, base = process.env.VOZ_URL_PUBLICA) 
     if (!base) return null
     try {
         const url = new URL(base)
-        if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash
-            || url.hostname === 'localhost' || !url.hostname.includes('.') || /^[\d.]+$/.test(url.hostname)) return null
+        const hostLocal = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1'
+            || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)\d+\.\d+$/.test(url.hostname)
+        const pruebaLocal = process.env.NODE_ENV !== 'production' && process.env.VOZ_LOCAL_QR === 'true' && hostLocal
+        if ((!pruebaLocal && (url.protocol !== 'https:' || !url.hostname.includes('.') || /^[\d.]+$/.test(url.hostname)))
+            || (pruebaLocal && url.protocol !== 'http:' && url.protocol !== 'https:')
+            || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null
         return new URL(ruta, url).href
     } catch { return null }
 }
