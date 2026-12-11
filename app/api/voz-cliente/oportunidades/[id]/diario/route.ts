@@ -1,19 +1,17 @@
 import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { tienePermisoEnSesion } from '@/lib/auth/permisosSesion'
 import { prisma } from '@/lib/prisma'
-import { errorVoz } from '@/lib/voz-cliente/api'
+import { autorizarVoz, errorVoz } from '@/lib/voz-cliente/api'
 import { objeto, texto, VozClienteError } from '@/lib/voz-cliente/reglas'
 import { validarRegistro, DiarioError } from '@/lib/diario-errores'
 import { buscarDuplicadosDiario, candidatosDiario, registrosDiarioVinculados } from '@/lib/voz-cliente/diario-candidatos'
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-    const session = await getServerSession(authOptions)
-    if (!session?.user) return NextResponse.json({ error: 'Sesión requerida.' }, { status: 401 })
-    if (!tienePermisoEnSesion(session, 'permisoVozOportunidades') || !tienePermisoEnSesion(session, 'permisoDiarioErrores'))
+    const auth = await autorizarVoz('permisoVozOportunidades')
+    if (auth.rechazo) return auth.rechazo
+    if (!tienePermisoEnSesion(auth.session, 'permisoDiarioErrores'))
         return NextResponse.json({ error: 'Se requieren permisos de ambos módulos.' }, { status: 403 })
     try {
         const id = (await params).id
@@ -25,10 +23,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-    const session = await getServerSession(authOptions)
-    const actor = session?.user as { id?: string; name?: string } | undefined
-    if (!actor?.id) return NextResponse.json({ error: 'Sesión requerida.' }, { status: 401 })
-    if (!tienePermisoEnSesion(session, 'permisoVozOportunidades') || !tienePermisoEnSesion(session, 'permisoDiarioErrores'))
+    const auth = await autorizarVoz('permisoVozOportunidades')
+    if (auth.rechazo) return auth.rechazo
+    const actor = auth.user
+    if (!tienePermisoEnSesion(auth.session, 'permisoDiarioErrores'))
         return NextResponse.json({ error: 'Se requieren permisos de ambos módulos.' }, { status: 403 })
     try {
         const { id } = await params, d = objeto(await leerJsonVoz(request))

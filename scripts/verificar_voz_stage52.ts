@@ -58,6 +58,23 @@ async function main() {
         const opinion = await prisma.vozOpinion.findUniqueOrThrow({ where: { invitacionId: segunda.invitacionId } })
         assert.equal(opinion.pedidoExternoId, guardada.pedidoExternoId)
         await assert.rejects(crear(true), /opinión vinculada/)
+        const carrera = await crearInvitacionParaPedido({ ...sinEstado, externalId: randomUUID() }, 'prueba', 7, prisma,
+            { reemitir: false, confirmarEntrega: true, productos: [] })
+        const accesoCarrera = { tipo: 'invitacion', token: carrera.token }
+        const contextoCarrera = await obtenerContextoPublico(accesoCarrera)
+        const carreraResultados = await Promise.allSettled([
+            gestionarInvitacion(carrera.invitacionId, 'prueba', true, 'Revocación concurrente de prueba'),
+            enviarOpinionPublica({ acceso: accesoCarrera, contextoFirmado: contextoCarrera.publico.contextoFirmado,
+                claveEnvio: randomUUID().replaceAll('-', ''), calificacion: 5, modalidad: 'DELIVERY',
+                aspectos: {}, categorias: [], recompra: 'SI', contacto: { desea: false } }),
+        ])
+        const final = await prisma.vozInvitacion.findUniqueOrThrow({
+            where: { id: carrera.invitacionId }, include: { opinion: true },
+        })
+        assert.ok(!!final.revocadaAt !== !!final.respondidaAt)
+        assert.equal(!!final.respondidaAt, !!final.opinion)
+        assert.equal(carreraResultados.filter(r => r.status === 'fulfilled').length, 1)
+        console.log(JSON.stringify({ carrera: 'revocacion_respuesta', revocada: !!final.revocadaAt, opinion: !!final.opinion }))
         console.log('OK: concurrencia, hash, fotografía intacta, pedido modificado, vencimiento, reemisión, entrega manual, revocación y consumo único')
     } finally {
         await prisma.vozConfiguracion.update({ where, data: { valor: anterior.valor as object } })

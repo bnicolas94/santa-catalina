@@ -1,0 +1,20 @@
+{"ruta":"/formularios","method":"GET","sinPermiso":403,"conPermiso":200}
+{"ruta":"/configuracion","method":"GET","sinPermiso":403,"conPermiso":200}
+{"ruta":"/configuracion","method":"PATCH","sinPermiso":403,"conPermiso":400}
+{"ruta":"/opiniones","method":"GET","sinPermiso":403,"conPermiso":200}
+{"ruta":"/casos","method":"GET","sinPermiso":403,"conPermiso":200}
+{"ruta":"/casos","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/casos/:id/compensaciones","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/oportunidades","method":"GET","sinPermiso":403,"conPermiso":200}
+{"ruta":"/oportunidades/:id/acciones","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/oportunidades/:id/evaluaciones","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/oportunidades/:id/consolidar","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/oportunidades/:id/evidencias","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/recurrencias","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/invitaciones/pedidos","method":"POST","sinPermiso":403,"conPermiso":400}
+{"ruta":"/invitaciones/enlaces","method":"GET","sinPermiso":403,"conPermiso":200}
+{"ruta":"/invitaciones/enlaces/qr","method":"GET","sinPermiso":403,"conPermiso":400}
+{"ruta":"/resumen","method":"GET","sinPermiso":403,"conPermiso":200}
+{"ruta":"/exportar","method":"GET","sinPermiso":403,"conPermiso":400}
+{"ruta":"/oportunidades/:id/diario","method":"POST","permisoParcial":403,"conjunto":400}
+{"ruta":"/opiniones","privacidad":"consentimiento y permiso verificados"}

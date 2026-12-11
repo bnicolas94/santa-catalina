@@ -1,0 +1,22 @@
+{"falloVinculado":20,"http":409,"motivo":{"error":"Hubo cambios simultáneos. Intentá de nuevo.","diagnostico":{"codigo":"CONFLICTO_SERIALIZACION","prisma":"P2034","sqlstate":null,"reintentos":2}},"respondida":false,"revocada":false,"vencida":false,"persistida":false}
+{"falloVinculado":60,"http":409,"motivo":{"error":"Hubo cambios simultáneos. Intentá de nuevo.","diagnostico":{"codigo":"CONFLICTO_SERIALIZACION","prisma":"P2034","sqlstate":null,"reintentos":2}},"respondida":false,"revocada":false,"vencida":false,"persistida":false}
+{"guardadas":[{"_count":111,"tipo":"LIBRE"},{"_count":98,"tipo":"VINCULADA"}]}
+{"operacion":"operativa/bandeja","estados":{"200":99},"exitos":99,"p50":133.16399999999703,"p95":281.52970000000096,"p99":408.34580000000005,"rps":1.1818973397452355}
+{"operacion":"operativa/pagina","estados":{"200":99},"exitos":99,"p50":134.57780000001367,"p95":293.51630000000296,"p99":414.85260000000005,"rps":1.1776485922913318}
+{"operacion":"operativa/opiniones","estados":{"200":99},"exitos":99,"p50":63.899899999996705,"p95":158.11869999999908,"p99":405.53779999999995,"rps":1.222897957889988}
+{"operacion":"operativa/panel","estados":{"200":100},"exitos":100,"p50":194.91890000000421,"p95":305.7026999999998,"p99":391.7560999999987,"rps":1.2296382828765875}
+{"operacion":"operativa/casos","estados":{"200":101},"exitos":101,"p50":1889.7178000000058,"p95":3098.541799999999,"p99":3751.2519999999995,"rps":1.228480062495335}
+{"operacion":"operativa/oportunidades","estados":{"200":102},"exitos":102,"p50":67.86800000000221,"p95":150.18380000000252,"p99":291.52610000000277,"rps":1.2363424881634024}
+{"operacion":"operativa/apertura","estados":{"200":200},"exitos":200,"p50":59.54739999999947,"p95":286.0943000000001,"p99":345.5893,"rps":12.175024252648312}
+{"operacion":"operativa/respuestaLibre","estados":{"200":100},"exitos":100,"p50":121.34430000000066,"p95":228.1875,"p99":271.22530000000006,"rps":6.4572345716438795}
+{"operacion":"operativa/resumen","estados":{"200":101},"exitos":101,"p50":126.40610000000015,"p95":249.63130000000092,"p99":278.3182000000015,"rps":1.2304063169440398}
+{"operacion":"operativa/respuestaVinculada","estados":{"200":98,"409":2},"exitos":98,"p50":160.21270000000004,"p95":385.1699000000008,"p99":448.3605000000007,"rps":6.265442517688031}
+{"operacion":"operativa/sucursales","estados":{"200":100},"exitos":100,"p50":104.2103999999963,"p95":244.3221999999996,"p99":268.7578999999969,"rps":1.2185296485999202}
+{"operacion":"operativa/exportacion","estados":{"200":99},"exitos":99,"p50":110.4403999999995,"p95":229.84470000000147,"p99":329.90520000000106,"rps":1.2072914138112683}
+{"operacion":"operativa/detector","estados":{"200":1},"exitos":1,"p50":2550.4224999999997,"p95":2550.4224999999997,"p99":2550.4224999999997,"rps":0.392091391170839}
+{"operacion":"estres/resumen","estados":{"200":21,"503":4},"exitos":21,"p50":5597.166100000002,"p95":8767.748699999996,"p99":9066.170400000003,"rps":2.315383400698864}
+{"operacion":"estres/apertura","estados":{"200":10},"exitos":10,"p50":293.7346000000107,"p95":310.19349999999395,"p99":310.19349999999395,"rps":32.083149256263745}
+{"operacion":"estres/respuestaLibre","estados":{"200":10},"exitos":10,"p50":73.93559999999707,"p95":83.85490000000573,"p99":83.85490000000573,"rps":107.59120506454127}
+{"operacion":"recuperacion/resumen","estados":{"200":1},"exitos":1,"p50":614.2682999999961,"p95":614.2682999999961,"p99":614.2682999999961,"rps":1.6279433215253252}
+{"operacion":"recuperacion/apertura","estados":{"200":1},"exitos":1,"p50":26.128900000010617,"p95":26.128900000010617,"p99":26.128900000010617,"rps":38.26916232629295}
+{"operacion":"recuperacion/respuestaLibre","estados":{"200":1},"exitos":1,"p50":39.44399999998859,"p95":39.44399999998859,"p99":39.44399999998859,"rps":25.351112913859314}

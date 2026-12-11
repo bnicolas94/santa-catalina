@@ -16,7 +16,10 @@ export async function POST(request: Request) {
         const resultado = await enviarOpinionPublica(await leerJsonVoz(request, 16_000))
         return NextResponse.json(resultado, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } })
     } catch (error) {
-        const respuesta = errorVoz(error)
+        const diagnostico = error instanceof VozClienteError && 'diagnostico' in error ? error.diagnostico : null
+        const respuesta = diagnostico
+            ? NextResponse.json({ error: (error as VozClienteError).message, diagnostico }, { status: 409 })
+            : errorVoz(error)
         respuesta.headers.set('Cache-Control', 'private, no-store')
         respuesta.headers.set('Referrer-Policy', 'no-referrer')
         return respuesta

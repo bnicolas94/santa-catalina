@@ -296,3 +296,5 @@ La etapa 6.2.1 agrupa auditoría de reemisiones antes de unir la cohorte y usa S
 Voz del cliente 6.2.2 separa bandeja, resumen, sucursales y estadísticas. Cada sección tiene límites de espera y las exportaciones ejecutan sólo su consulta. Ver docs/auditorias/voz-cliente-etapa-6-2-2.md.
 
 La gestión de invitaciones refresca bandeja cada minuto y estadísticas cada cinco minutos con la pestaña visible, con reintento individual. Evidencia en docs/auditorias/voz-cliente-etapa-6-2-3.md.
+
+Voz del cliente 6.2.4 registra diagnósticos de serialización y reintenta de forma acotada la recepción vinculada. La clasificación de casos desactiva JIT localmente. Ver docs/auditorias/voz-cliente-etapa-6-2-4.md.

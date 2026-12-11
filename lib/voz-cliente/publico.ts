@@ -119,7 +119,8 @@ export async function enviarOpinionPublica(input: unknown) {
     responder('recompra', envio.recompra)
     responder('contacto', { desea: envio.deseaContacto, usarPedido: envio.usarContactoPedido })
     const prioridad = prioridadInicial(envio.calificacion, envio.categorias, `${envio.detalle} ${envio.comentario}`, contexto.reglasPrioridad)
-    for (let intento = 0; intento < 3; intento++) {
+    const maxReintentos = contexto.invitacionId ? 5 : 2
+    for (let intento = 0; intento <= maxReintentos; intento++) {
         try {
             return await prisma.$transaction(async tx => {
                 await tx.$queryRaw`SELECT clave FROM voz_configuracion WHERE clave = 'general' FOR SHARE`
@@ -181,7 +182,18 @@ export async function enviarOpinionPublica(input: unknown) {
                 if (repetida && mismaSolicitudExistente(repetida, acceso)) return { positiva: esConfirmacionPositiva(repetida.calificacion), deseaContacto: repetida.deseaContacto, yaEnviada: true }
                 throw new VozClienteError('Esta opinión ya fue enviada.', 409)
             }
-            if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2034' || (error.code === 'P2010' && error.meta?.code === '40001')) && intento < 2) continue
+            if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2034' || (error.code === 'P2010' && error.meta?.code === '40001'))) {
+                if (intento < maxReintentos) {
+                    if (contexto.invitacionId) {
+                        const espera = 20 * 2 ** intento + Math.floor(Math.random() * 25)
+                        await new Promise(resolve => setTimeout(resolve, espera))
+                    }
+                    continue
+                }
+                const rechazo = new VozClienteError('Hubo cambios simultáneos. Intentá de nuevo.', 409)
+                throw Object.assign(rechazo, { diagnostico: { codigo: 'CONFLICTO_SERIALIZACION', prisma: error.code,
+                    sqlstate: error.meta?.code === '40001' ? '40001' : null, reintentos: intento } })
+            }
             throw error
         }
     }

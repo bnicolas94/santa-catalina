@@ -18,6 +18,7 @@ async function main() {
     await prisma.vozAuditoria.create({ data: { entidad: 'INVITACION', entidadId: invitacion.id, accion: 'REVOCAR', actorId: id,
         detalle: { motivo: 'Prueba', token: 'NO-EXPOSICION', telefono: 'NO-EXPOSICION' } } })
     const empleados: string[] = []
+    const opiniones: string[] = []
     try {
         let ultimoEmpleado = ""
         async function sesion(rol: string, activo = true, permiso?: string) {
@@ -66,6 +67,70 @@ async function main() {
         ]
         for (const [ruta, method] of rutas) assert.equal((await consultar(ruta, undefined, { method })).status, 401, ruta)
         const casos = await sesion('OPERARIO', true, 'permisoVozCasos')
+        const configuracion = await sesion('OPERARIO', true, 'permisoVozConfiguracion')
+        const oportunidades = await sesion('OPERARIO', true, 'permisoVozOportunidades')
+        const estadisticas = await sesion('OPERARIO', true, 'permisoVozEstadisticas')
+        const matriz = [
+            ['/formularios', 'GET', configuracion, 200],
+            ['/configuracion', 'GET', configuracion, 200],
+            ['/configuracion', 'PATCH', configuracion, 400],
+            ['/opiniones', 'GET', lector, 200],
+            ['/casos', 'GET', casos, 200],
+            ['/casos', 'POST', casos, 400],
+            ['/casos/' + id + '/compensaciones', 'POST', casos, 400],
+            ['/oportunidades', 'GET', oportunidades, 200],
+            ['/oportunidades/' + id + '/acciones', 'POST', oportunidades, 400],
+            ['/oportunidades/' + id + '/evaluaciones', 'POST', oportunidades, 400],
+            ['/oportunidades/' + id + '/consolidar', 'POST', oportunidades, 400],
+            ['/oportunidades/' + id + '/evidencias', 'POST', oportunidades, 400],
+            ['/recurrencias', 'POST', oportunidades, 400],
+            ['/invitaciones/pedidos', 'POST', gestor, 400],
+            ['/invitaciones/enlaces', 'GET', gestor, 200],
+            ['/invitaciones/enlaces/qr', 'GET', gestor, 400],
+            ['/resumen', 'GET', estadisticas, 200],
+            ['/exportar', 'GET', estadisticas, 400],
+        ] as const
+        for (const [ruta, method, correcto, esperado] of matriz) {
+            const init = method === 'GET' ? { method } :
+                { method, body: '{', headers: { 'Content-Type': 'application/json' } }
+            const incorrecto = correcto === lector ? gestor : lector
+            assert.equal((await consultar(ruta, incorrecto, init)).status, 403, ruta)
+            assert.equal((await consultar(ruta, correcto, init)).status, esperado, ruta)
+            console.log(JSON.stringify({ ruta: ruta.replace(id, ':id'), method, sinPermiso: 403, conPermiso: esperado }))
+        }
+        const diario = '/oportunidades/' + id + '/diario'
+        const diarioSolo = await sesion('OPERARIO', true, 'permisoDiarioErrores')
+        for (const token of [oportunidades, diarioSolo]) {
+            assert.equal((await consultar(diario, token)).status, 403)
+        }
+        const idConAmbos = ultimoEmpleado
+        await prisma.permisoEmpleado.create({ data: {
+            empleadoId: idConAmbos, clave: 'permisoVozOportunidades', permitido: true,
+        } })
+        const ambos = await encode({ secret: secreto, token: { id: idConAmbos, rol: 'OPERARIO',
+            permisos: { permisoVozOportunidades: true, permisoDiarioErrores: true } } })
+        const escrituraDiario = { method: 'POST', body: '{', headers: { 'Content-Type': 'application/json' } }
+        assert.equal((await consultar(diario, ambos, escrituraDiario)).status, 400)
+        await prisma.permisoEmpleado.deleteMany({ where: { empleadoId: idConAmbos, clave: 'permisoDiarioErrores' } })
+        assert.equal((await consultar(diario, ambos, escrituraDiario)).status, 403)
+        console.log(JSON.stringify({ ruta: '/oportunidades/:id/diario', method: 'POST', permisoParcial: 403, conjunto: 400 }))
+        for (const deseaContacto of [true, false]) {
+            const opinion = await prisma.vozOpinion.create({ data: {
+                tipo: 'LIBRE', formularioId: formulario.id, calificacion: 5, deseaContacto,
+                contactoNombre: 'Contacto ficticio ' + id, contactoTelefono: '5550000000',
+            } })
+            opiniones.push(opinion.id)
+        }
+        for (const token of [lector, casos]) {
+            const respuesta = await consultar('/opiniones?tamano=100', token)
+            assert.equal(respuesta.status, 200)
+            const cuerpo = await respuesta.json()
+            assert.equal(cuerpo.opiniones.find((o: { id: string }) => o.id === opiniones[0])?.cliente,
+                token === casos ? 'Contacto ficticio ' + id : null)
+            assert.equal(cuerpo.opiniones.find((o: { id: string }) => o.id === opiniones[1])?.cliente, null)
+            assert.doesNotMatch(JSON.stringify(cuerpo), /5550000000/)
+        }
+        console.log(JSON.stringify({ ruta: '/opiniones', privacidad: 'consentimiento y permiso verificados' }))
         for (const [ruta, token, legitimo] of [['/opiniones/' + id + '/revision', casos, 404], ['/recurrencias', admin, 200]] as const) {
             const req = { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', Origin: 'https://otro.example' } }
             assert.equal((await consultar(ruta, token, req)).status, 403, ruta)
@@ -95,6 +160,7 @@ async function main() {
         assert.equal((await consultar(detalle, individual)).status, 403)
         console.log('HTTP OK: sesión ausente, inválida y deshabilitada; lector, gestor, ADMIN, historial y formato')
     } finally {
+        await prisma.vozOpinion.deleteMany({ where: { id: { in: opiniones } } })
         await prisma.vozAuditoria.deleteMany({ where: { entidadId: invitacion.id } })
         await prisma.vozInvitacion.delete({ where: { id: invitacion.id } })
         await prisma.vozPedidoExterno.delete({ where: { id: pedido.id } })

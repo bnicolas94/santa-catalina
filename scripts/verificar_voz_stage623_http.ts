@@ -37,23 +37,33 @@ async function main() {
         } finally { grupo.ultimo = performance.now() }
     }
 
-    async function opinion(token?: string) {
+    async function opinion(token?: string, indice?: number) {
         const acceso = token ? { tipo: 'invitacion', token } : { tipo: 'libre' }
         const headers = { 'Content-Type': 'application/json', 'X-Real-IP': '198.18.0.' + (++ips) }
         const contexto = await llamada('apertura', '/publico/contexto', { method: 'POST', headers, body: JSON.stringify(acceso) })
         if (contexto.status !== 200) return
         const { contextoFirmado } = JSON.parse(contexto.texto)
-        await llamada(token ? 'respuestaVinculada' : 'respuestaLibre', '/publico/enviar', {
+        const resultado = await llamada(token ? 'respuestaVinculada' : 'respuestaLibre', '/publico/enviar', {
             method: 'POST', headers, body: JSON.stringify({ acceso, contextoFirmado,
                 claveEnvio: randomUUID().replaceAll('-', ''), calificacion: 5, modalidad: 'DELIVERY',
                 aspectos: {}, categorias: [], recompra: 'SI', contacto: { desea: false }, comentario: marca }),
         })
+        if (token && resultado.status !== 200) {
+            const id = marca + '-' + indice
+            const invitacion = await prisma.vozInvitacion.findFirst({ where: { pedidoExternoId: id },
+                select: { respondidaAt: true, revocadaAt: true, venceAt: true, opinion: { select: { id: true } } } })
+            let motivo: unknown = null
+            try { motivo = JSON.parse(resultado.texto) } catch {}
+            console.log(JSON.stringify({ falloVinculado: indice, http: resultado.status, motivo,
+                respondida: !!invitacion?.respondidaAt, revocada: !!invitacion?.revocadaAt,
+                vencida: !!invitacion && invitacion.venceAt <= new Date(), persistida: !!invitacion?.opinion }))
+        }
     }
 
     try {
         await prisma.vozConfiguracion.update({ where, data: { valor: { ...CONFIG_INICIAL, ...(config.valor as object),
             formularioLibreHabilitado: true, formularioVinculadoHabilitado: true } } })
-        const tokens = Array.from({ length: 100 }, () => randomBytes(32).toString('hex'))
+        const tokens = Array.from({ length: 110 }, () => randomBytes(32).toString('hex'))
         await prisma.vozPedidoExterno.createMany({ data: tokens.map((_, i) => ({
             id: marca + '-' + i, externalId: String(i), hoja: marca, spreadsheetId: marca, modalidad: 'DELIVERY',
         })) })
@@ -86,7 +96,7 @@ async function main() {
             }),
             ...Array.from({ length: 10 }, async (_, i) => {
                 for (let n = 0; n < 20; n++) {
-                    await opinion(n % 2 ? tokens[i * 10 + Math.floor(n / 2)] : undefined)
+                    await opinion(n % 2 ? tokens[i * 10 + Math.floor(n / 2)] : undefined, i * 10 + Math.floor(n / 2))
                     await pausa(350 + i * 30)
                 }
             }),
@@ -95,12 +105,20 @@ async function main() {
         const ruta = '/invitaciones/gestion?seccion=resumen&desde=2024-01-01&hasta=2024-01-02&fuente=stage62-perf'
         const carga = Promise.all(Array.from({ length: 25 }, () => llamada('resumen', ruta, { headers: { cookie: cookies[0] } })))
         await pausa(250)
-        await Promise.all([carga, ...Array.from({ length: 10 }, () => opinion())])
+        await Promise.all([carga, ...tokens.slice(100).map((token, i) => opinion(token, 100 + i))])
         fase = 'recuperacion'
         assert.equal((await llamada('resumen', ruta, { headers: { cookie: cookies[0] } })).status, 200)
         await opinion()
         const guardadas = await prisma.vozOpinion.groupBy({ by: ['tipo'], where: { comentario: marca }, _count: true })
         console.log(JSON.stringify({ guardadas }))
+        const invitaciones = await prisma.vozInvitacion.findMany({
+            where: { creadaPorId: marca }, select: { respondidaAt: true, opinion: { select: { id: true } } },
+        })
+        const consumidas = invitaciones.filter(i => i.respondidaAt && i.opinion)
+        console.log(JSON.stringify({ invitaciones: invitaciones.length, consumidas: consumidas.length }))
+        assert.equal(invitaciones.length, tokens.length)
+        assert.equal(consumidas.length, tokens.length)
+        assert.equal(new Set(consumidas.map(i => i.opinion?.id)).size, tokens.length)
     } finally {
         await prisma.vozConfiguracion.update({ where, data: { valor: config.valor as object } })
         await prisma.empleado.deleteMany({ where: { id: { in: empleados } } })

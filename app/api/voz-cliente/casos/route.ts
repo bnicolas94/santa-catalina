@@ -27,18 +27,24 @@ export async function GET(request: Request) {
         ] }], caso: { is: null }, OR: [{ revisadaAt: null }, { riesgoAlimentario: true }], ...(prioridad ? { prioridad: prioridad as 'BAJA' } : {}) }
         const incluirSinCaso = !estado || estado === 'SIN_CASO'
         const incluirCasos = estado !== 'SIN_CASO'
+        // En el fixture grande, el plan de clasificación dedicaba más tiempo a JIT que a ejecutar el filtro.
+        const clasificar = <T,>(consulta: (tx: Prisma.TransactionClient) => Promise<T>) =>
+            prisma.$transaction(async tx => {
+                await tx.$executeRaw`SET LOCAL jit = off`
+                return consulta(tx)
+            })
         const [totalCasos, totalSinCaso] = await Promise.all([incluirCasos ? prisma.vozCaso.count({ where: casosWhere }) : 0,
-            incluirSinCaso && (!responsable || responsable === 'sin_asignar') ? prisma.vozOpinion.count({ where: sinCasoWhere }) : 0])
+            incluirSinCaso && (!responsable || responsable === 'sin_asignar') ? clasificar(tx => tx.vozOpinion.count({ where: sinCasoWhere })) : 0])
         const [pendientes, reseñasCriticas] = await Promise.all([incluirCasos ? prisma.vozCaso.findMany({ where: casosWhere,
             select: { id: true, estado: true, prioridad: true, responsableId: true, seguimientoAt: true, createdAt: true,
                 opinion: { select: { id: true, calificacion: true, riesgoAlimentario: true, createdAt: true, ubicacion: { select: { nombre: true } } } } },
             orderBy: [{ prioridad: 'desc' }, { createdAt: 'asc' }], skip: Math.max(0, (pagina - 1) * tamano - totalSinCaso), take: tamano }) : [],
-            incluirSinCaso && (!responsable || responsable === 'sin_asignar') ? prisma.vozOpinion.findMany({ where: sinCasoWhere,
+            incluirSinCaso && (!responsable || responsable === 'sin_asignar') ? clasificar(tx => tx.vozOpinion.findMany({ where: sinCasoWhere,
                 select: { id: true, prioridad: true, calificacion: true, riesgoAlimentario: true, recompra: true, comentario: true,
                     respuestas: { where: { pregunta: { tipo: 'ASPECTO' }, OR: [{ valor: { equals: 1 } }, { valor: { equals: 2 } }] }, select: { id: true }, take: 1 },
                     categorias: { where: { categoria: { codigo: { not: 'ninguno' } } }, select: { categoria: { select: { nombre: true } } } },
                     ubicacion: { select: { nombre: true } } },
-                orderBy: [{ riesgoAlimentario: 'desc' }, { prioridad: 'desc' }, { createdAt: 'asc' }], skip: (pagina - 1) * tamano, take: tamano }) : []])
+                orderBy: [{ riesgoAlimentario: 'desc' }, { prioridad: 'desc' }, { createdAt: 'asc' }], skip: (pagina - 1) * tamano, take: tamano })) : []])
         const config = await obtenerConfiguracionVoz()
         const plazo = Number((config.valor as Record<string, unknown>).plazoResolucionHoras)
         const ahora = Date.now()

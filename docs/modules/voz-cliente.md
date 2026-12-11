@@ -287,3 +287,7 @@ La API de gestión admite seccion para cargar bandeja, resumen, sucursales, esta
 ### Validación operativa 6.2.3
 
 Refresco por sección, sólo con pestaña visible. La bandeja usa un minuto y las estadísticas cinco minutos. Actualizar y Reintentar actúan sobre su sección. Ver docs/auditorias/voz-cliente-etapa-6-2-3.md.
+
+### Incidencias 6.2.4
+
+La recepción vinculada aplica espera progresiva ante serialización. Las consultas de clasificación usan SET LOCAL jit=off. Ver docs/auditorias/voz-cliente-etapa-6-2-4.md.
