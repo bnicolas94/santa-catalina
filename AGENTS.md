@@ -284,3 +284,5 @@ La pestaña Invitaciones incluye enlaces reutilizables con código permanente y 
 ### Gestión de invitaciones y QR
 
 La etapa 5.4 usa PostgreSQL para bandeja, cohortes, actividad y CSV bajo Gestión de invitaciones. VOZ_URL_PUBLICA es el origen canónico para invitaciones y QR. La disponibilidad pública se verifica antes de compartir o distribuir. Ver docs/modules/voz-cliente.md.
+
+El resumen 5.4 separa cohorte estadística de filtros operativos. La comparación de invitaciones usa la sede fotografiada; las opiniones por enlace se agrupan por sede registrada. Ver docs/modules/voz-cliente.md.

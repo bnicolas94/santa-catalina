@@ -6,7 +6,7 @@ import styles from './page.module.css'
 const base = '/api/voz-cliente/invitaciones'
 type Fila = Record<string, string | number | boolean | null>
 type Datos = { filas: Fila[]; total: number; resumen: Fila; actividad: Fila[]; enlaces: Fila[]; agrupadas: Fila[];
-    sedes: { id: string; nombre: string }[] }
+    comparacion: Fila[]; totalEnlaces: number; totalOpinionesEnlaces: number; totalAgrupadas: number; totalOpiniones: number; sedes: { id: string; nombre: string }[] }
 const nombres: Record<string, string> = {
     generadas: 'Generadas', pedidos: 'Pedidos únicos', enviadas: 'Con envío confirmado', respondidas: 'Respondidas',
     respondidasConEnvio: 'Respondidas con envío confirmado', vigentes: 'Vigentes sin respuesta', pendientes: 'Pendientes de envío',
@@ -69,7 +69,7 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
                 {v == null ? 'N/D' : typeof v === 'number' && k.startsWith('tasa') ? v.toFixed(1) + '%' :
                     typeof v === 'number' && /promedio|mediana/.test(k) ? (v / 3600).toFixed(2) + ' h' : String(v)}</p>)}</div>
             <p>Actividad global por fecha del evento · Generadas {datos.actividad[0]?.generadas} · Envíos confirmados {datos.actividad[0]?.enviadas} · Respuestas {datos.actividad[0]?.respondidas}</p>
-            <h2>Bandeja de invitaciones</h2>
+            <h2>Bandeja de invitaciones</h2><p>{datos.total} en bandeja · {datos.resumen.generadas} en la cohorte</p>
             <div>{[['GENERADA','Pendientes'],['ENVIADA','Enviadas vigentes'],['RESPONDIDA','Respondidas'],['VENCIDA','Vencidas'],['REVOCADA','Revocadas'],['','Próximas a vencer']].map(([estado,label]) =>
                 <button key={label} className={styles.secondary} onClick={() => { const v = { ...f, estado, vence: estado ? '' : 'pronto' }; setF(v); filtrar(v) }}>{label}</button>)}</div>
             {!datos.filas.length && <p>No hay invitaciones para los filtros.</p>}
@@ -82,17 +82,27 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
                 }).catch(e => setError(e.message))}>Ver historial</button>
                 {i.estado === 'GENERADA' && <button className={styles.secondary} onClick={() => void accion(String(i.id), 'MARCAR_ENVIADA')}>Confirmar envío</button>}
                 {['GENERADA','ENVIADA','VENCIDA'].includes(String(i.estado)) && <button className={styles.secondary} onClick={() => void accion(String(i.id), 'REVOCAR')}>Revocar</button>}
-                {detalle?.id === i.id && <ul>{detalle.eventos.map((e, j) => <li key={j}>{e.accion} · {e.actorId} · {fecha(e.createdAt)}</li>)}</ul>}
+                {detalle?.id === i.id && <ul>{detalle.eventos.map((e, j) => <li key={j}>{e.accion} · {e.actorId} · {fecha(e.createdAt)}{e.motivo ? " · Motivo: " + e.motivo : ""}{e.anteriorId ? " · Invitación anterior: " + e.anteriorId : ""}{e.entregaConfirmada ? " · Entrega confirmada administrativamente" : ""}</li>)}</ul>}
             </article>)}
             <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>Anterior</button>
             <button disabled={pagina * 25 >= datos.total} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
             <h2>Estadísticas por sucursal, origen y campaña</h2>
             <p>Opiniones del período. La sede del pedido, la fija del enlace y la seleccionada por el cliente se muestran por separado.</p>
+            <div style={{ overflowX: 'auto' }}><table>
+                <caption>Comparación por sucursal. Invitaciones por sede fotografiada y opiniones de enlace por sede registrada.</caption>
+                <thead><tr><th>Sucursal</th>{[...Object.keys(datos.resumen), 'opinionesEnlace'].map(k => <th key={k}>{nombres[k] ?? 'Opiniones de enlace'}</th>)}</tr></thead>
+                <tbody>{datos.comparacion.map((r, j) => <tr key={j}><th>{r.sucursal}</th>{[...Object.keys(datos.resumen), 'opinionesEnlace'].map(k => {
+                    const v = r[k]
+                    return <td key={k}>{v == null ? 'N/D' : typeof v === 'number' && k.startsWith('tasa') ? v.toFixed(1) + '%' :
+                        typeof v === 'number' && /promedio|mediana/.test(k) ? (v / 3600).toFixed(2) + ' h' : String(v)}</td>
+                })}</tr>)}</tbody>
+            </table></div>
+            <p>Mostrando {datos.agrupadas.length} de {datos.totalAgrupadas} grupos · {datos.totalOpiniones} opiniones en total.</p>
             {datos.agrupadas.slice(0, 100).map((r,j) => <p key={j}>{r.dia} · {r.sucursal} · {r.atribucion} · {r.origen} · {r.campana ?? 'Sin campaña'} · {r.opiniones}</p>)}
             {!datos.agrupadas.length && <p>No hay opiniones en el período.</p>}
             <h3>Participación por enlace</h3>
-            {datos.enlaces.map(e => <p key={String(e.id)}>{e.nombre} · {e.origen} · {e.campana ?? 'Sin campaña'} · {e.sucursal ?? 'Sin sucursal'} · {e.activo ? 'Activo' : 'Desactivado'} · {e.opiniones} opiniones</p>)}
-            <div>{['invitaciones','resumen','enlaces','opiniones'].map(tipo =>
+            <p>Mostrando {datos.enlaces.length} de {datos.totalEnlaces} grupos · {datos.totalOpinionesEnlaces} opiniones en total.</p>{datos.enlaces.map((e,j) => <p key={j}>{e.nombre} · {e.origen} · {e.campana ?? 'Sin campaña'} · Sede fija: {e.sucursalPredeterminada ?? 'Sin sede fija'} · Sede de opinión: {e.sucursalOpinion ?? 'Sin sede registrada'} · {e.activo ? 'Activo' : 'Desactivado'} · {e.opiniones} opiniones</p>)}
+            <div>{['invitaciones','resumen','enlaces','opiniones','sucursales'].map(tipo =>
                 <p key={tipo}><a href={`${base}/gestion?${query}&csv=${tipo}`}>Descargar CSV de {tipo}</a></p>)}</div>
         </>}
     </section>

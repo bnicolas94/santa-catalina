@@ -259,3 +259,13 @@ VOZ_URL_PUBLICA se exige antes de emitir una invitación individual. Copiar el m
 Validación: 58 pruebas del módulo aprobadas. Suite general: 683/684; persiste la falla ajena en capacidad-productiva.test.ts (Nota libre). Integraciones 5.4, 5.3 y 5.2 aprobadas en PostgreSQL aislado con datos ficticios. No hubo captura autenticada disponible. Etapa 6 queda fuera de esta entrega.
 
 TypeScript, lint dirigido y build Webpack completos, con 236 páginas estáticas generadas.
+
+### Cierre de observaciones 5.4
+
+Período de generación, sede fotografiada, fuente, canal y modalidad se aplican a cohorte y bandeja. Referencia, generador, estado, envío confirmado y vencimiento sólo filtran bandeja y su CSV. El total de bandeja es independiente del total de cohorte. La actividad es global por fecha de evento y respeta sólo el período.
+
+La comparación por sucursal y su CSV usan la sede histórica del pedido para métricas de invitaciones y la sede registrada en la opinión para opiniones por enlace. Incluyen locales habilitados sin actividad y el grupo sin identificación. El total se calcula directamente sobre la cohorte mediante GROUPING SETS, con pedidos distintos y tasas sobre sus denominadores propios. Los informes de opiniones usan fecha de respuesta y sede registrada. El rendimiento de un enlace distingue sede fija y sede registrada, incluso en enlaces institucionales que reciben respuestas de varios locales. Los resultados limitados muestran cantidad visible, total de grupos y total de opiniones previo al límite. Los CSV conservan su límite general de 10.000 filas.
+
+El historial muestra motivo, invitación anterior y confirmación administrativa cuando están registrados, junto con actor y fecha.
+
+Validación del cierre: TypeScript, lint dirigido, 58/58 pruebas del módulo, integración aislada con 102 grupos ficticios y build Webpack aprobados.
