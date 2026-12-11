@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { prisma } from '@/lib/prisma'
 
 const url = new URL(process.env.DATABASE_URL ?? '')
-assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname), 'Sólo base local')
+assert.ok(['127.0.0.1', 'localhost', 'host.docker.internal'].includes(url.hostname), 'Sólo base local')
+assert.equal(url.port, '55433')
+assert.ok(['/voz_stage4_baseline', '/voz_stage625_clean', '/voz_stage63_local', '/voz_stage642_restore', '/voz_stage6423_linux'].includes(url.pathname), 'Base no autorizada')
 
 async function main() {
   const [resultado] = await prisma.$queryRaw<Record<string, number>[]>`

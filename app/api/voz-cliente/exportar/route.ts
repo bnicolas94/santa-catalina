@@ -13,7 +13,10 @@ export async function GET(request: Request) {
     if (auth.rechazo) return auth.rechazo
     try {
         if (!['resenas', 'aspectos', 'sucursales', 'motivos', 'casos_abiertos', 'casos_resueltos'].includes(tipo)) throw new VozClienteError('Exportación inválida.')
-        const f = leerFiltrosVoz(params)
+        // «tipo» selecciona el informe aquí; no es el filtro LIBRE/VINCULADA.
+        const filtros = new URLSearchParams(params)
+        filtros.delete('tipo')
+        const f = leerFiltrosVoz(filtros)
         let csv = ''
         if (tipo === 'resenas' || tipo.startsWith('casos_')) {
             const base = whereVoz(f, false, tipo.startsWith('casos_'))
