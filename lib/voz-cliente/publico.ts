@@ -122,6 +122,7 @@ export async function enviarOpinionPublica(input: unknown) {
     for (let intento = 0; intento < 3; intento++) {
         try {
             return await prisma.$transaction(async tx => {
+                await tx.$queryRaw`SELECT clave FROM voz_configuracion WHERE clave = 'general' FOR SHARE`
                 const configActual = await tx.vozConfiguracion.findUnique({ where: { clave: 'general' } })
                 const habilitado = configActual?.valor && typeof configActual.valor === 'object' && !Array.isArray(configActual.valor)
                     ? (configActual.valor as Record<string, unknown>)[acceso.tipo === 'invitacion' ? 'formularioVinculadoHabilitado' : 'formularioLibreHabilitado'] === true
@@ -145,6 +146,15 @@ export async function enviarOpinionPublica(input: unknown) {
                         throw new VozClienteError('La sucursal del enlace no está disponible.', 410)
                     }
                     if (!enlace?.activo || (enlace.venceAt && enlace.venceAt <= new Date())) throw new VozClienteError('El enlace ya no está vigente.', 410)
+                }
+                if (envio.ubicacionId) {
+                    await tx.$queryRaw`SELECT id FROM ubicaciones WHERE id = ${envio.ubicacionId} FOR SHARE`
+                    const sede = await tx.ubicacion.findUnique({ where: { id: envio.ubicacionId } })
+                    const habilitadas = (configActual?.valor as Record<string, unknown>)?.sucursalesHabilitadas
+                    if (!sede?.activo || sede.tipo !== 'LOCAL' || (!contexto.invitacionId
+                        && (!Array.isArray(habilitadas) || !habilitadas.includes(sede.id)))) {
+                        throw new VozClienteError('La sucursal ya no está disponible.', 410)
+                    }
                 }
                 const opinion = await tx.vozOpinion.create({ data: {
                     tipo: contexto.invitacionId ? 'VINCULADA' : 'LIBRE', formularioId: contexto.formularioId,

@@ -1,0 +1,93 @@
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { rangoDiaArgentinaSheet } from '@/lib/google-sheets-caja'
+import { fechaArgentina, VozClienteError } from './reglas'
+
+export function periodoGestion(p: URLSearchParams) {
+    const hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
+    const desde = fechaArgentina(p.get('desde') || hoy, 'Desde')
+    const hasta = fechaArgentina(p.get('hasta') || hoy, 'Hasta')
+    const inicio = rangoDiaArgentinaSheet(desde).gte
+    const fin = rangoDiaArgentinaSheet(hasta).lt
+    if (fin <= inicio || +fin - +inicio > 366 * 86400000) throw new VozClienteError('Elegí un período de hasta 366 días.')
+    return { inicio, fin }
+}
+
+export async function gestionInvitaciones(p: URLSearchParams, exportar = false) {
+    const { inicio, fin } = periodoGestion(p)
+    const ahora = new Date()
+    const proximo = new Date(+ahora + 3 * 86400000)
+    const pagina = Math.max(1, Math.min(10000, Math.trunc(Number(p.get('pagina')) || 1)))
+    const limite = exportar ? 10001 : 25
+    const condicionEstado = Prisma.raw("CASE WHEN revocada_at IS NOT NULL THEN 'REVOCADA' WHEN respondida_at IS NOT NULL THEN 'RESPONDIDA' WHEN vence_at <= ")
+    const estado = Prisma.sql`${condicionEstado}${ahora} THEN 'VENCIDA' WHEN enviada_at IS NOT NULL THEN 'ENVIADA' ELSE 'GENERADA' END`
+    const filtros = [Prisma.sql`i.created_at >= ${inicio} AND i.created_at < ${fin}`]
+    for (const [nombre, columna] of Object.entries({ sede: 'e.ubicacion_id', fuente: 'e.hoja', canal: 'e.canal', modalidad: 'e.modalidad',
+        referencia: 'e.external_id', generador: 'i.creada_por_id' })) {
+        const valor = p.get(nombre)?.trim()
+        if (valor) filtros.push(nombre === 'sede' && valor === '-' ? Prisma.sql`e.ubicacion_id IS NULL` : Prisma.sql`${Prisma.raw(columna)} = ${valor.slice(0, 200)}`)
+    }
+    if (p.get('estado')) filtros.push(Prisma.sql`(${estado}) = ${p.get('estado')}`)
+    if (p.get('enviada') === 'si') filtros.push(Prisma.sql`i.enviada_at IS NOT NULL`)
+    if (p.get('enviada') === 'no') filtros.push(Prisma.sql`i.enviada_at IS NULL`)
+    if (p.get('vence') === 'pronto') filtros.push(Prisma.sql`i.vence_at > ${ahora} AND i.vence_at <= ${proximo} AND i.revocada_at IS NULL AND i.respondida_at IS NULL`)
+    if (p.get('vence') === 'vencida') filtros.push(Prisma.sql`(${estado}) = 'VENCIDA'`)
+    const sede = p.get('sede')
+    const sedeOpinion = !sede ? Prisma.empty : sede === '-' ? Prisma.sql`AND o.ubicacion_id IS NULL` : Prisma.sql`AND o.ubicacion_id = ${sede}`
+    const sedeEnlace = !sede ? Prisma.empty : sede === '-' ? Prisma.sql`WHERE e.ubicacion_id IS NULL` : Prisma.sql`WHERE e.ubicacion_id = ${sede}`
+    const origen = Prisma.sql`FROM voz_invitaciones i JOIN voz_pedidos_externos e ON e.id=i.pedido_externo_id
+        LEFT JOIN ubicaciones u ON u.id=e.ubicacion_id WHERE ${Prisma.join(filtros, ' AND ')}`
+    const [filas, resumen, actividad, enlaces, agrupadas, sedes] = await Promise.all([
+        prisma.$queryRaw<Record<string, unknown>[]>`SELECT i.id, e.hoja AS fuente, e.external_id AS referencia, u.nombre AS sucursal,
+            e.canal, e.modalidad, i.created_at AS generada, i.enviada_at AS enviada, i.respondida_at AS respondida,
+            i.vence_at AS vence, i.creada_por_id AS generador, ${estado} AS estado,
+            EXISTS (SELECT 1 FROM voz_auditoria a WHERE a.entidad='INVITACION' AND a.entidad_id=i.id AND a.accion='REEMITIR') AS reemitida
+            ${origen} ORDER BY i.created_at DESC, i.id LIMIT ${limite} OFFSET ${exportar ? 0 : (pagina - 1) * limite}`,
+        prisma.$queryRaw<Record<string, number | null>[]>`WITH cohorte AS (
+            SELECT i.*, ${estado} AS estado, EXISTS (SELECT 1 FROM voz_auditoria a WHERE a.entidad='INVITACION' AND a.entidad_id=i.id AND a.accion='REEMITIR') AS reemitida
+            ${origen}
+        ) SELECT count(*)::int AS generadas, count(DISTINCT pedido_externo_id)::int AS pedidos,
+            count(enviada_at)::int AS enviadas, count(respondida_at)::int AS respondidas,
+            count(*) FILTER (WHERE enviada_at IS NOT NULL AND respondida_at IS NOT NULL)::int AS "respondidasConEnvio",
+            count(*) FILTER (WHERE estado IN ('GENERADA','ENVIADA'))::int AS vigentes,
+            count(*) FILTER (WHERE estado='GENERADA')::int AS pendientes,
+            count(*) FILTER (WHERE estado='ENVIADA')::int AS "enviadasVigentes",
+            count(*) FILTER (WHERE estado='VENCIDA')::int AS vencidas,
+            count(*) FILTER (WHERE estado='REVOCADA')::int AS revocadas,
+            count(*) FILTER (WHERE reemitida)::int AS reemitidas,
+            count(*) FILTER (WHERE respondida_at >= created_at)::int AS "muestraGeneracion",
+            count(*) FILTER (WHERE enviada_at >= created_at AND respondida_at >= enviada_at)::int AS "muestraEnvio",
+            count(*) FILTER (WHERE respondida_at < created_at OR (respondida_at IS NOT NULL AND enviada_at IS NOT NULL
+                AND (enviada_at < created_at OR enviada_at > respondida_at)))::int AS inconsistentes,
+            avg(extract(epoch FROM respondida_at-created_at)) FILTER (WHERE respondida_at >= created_at)::float8 AS "promedioGeneracion",
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM respondida_at-created_at)) FILTER (WHERE respondida_at >= created_at) AS "medianaGeneracion",
+            avg(extract(epoch FROM respondida_at-enviada_at)) FILTER (WHERE enviada_at >= created_at AND respondida_at >= enviada_at)::float8 AS "promedioEnvio",
+            percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM respondida_at-enviada_at)) FILTER (WHERE enviada_at >= created_at AND respondida_at >= enviada_at) AS "medianaEnvio"
+            FROM cohorte`,
+        prisma.$queryRaw<Record<string, number>[]>`SELECT count(*) FILTER (WHERE created_at >= ${inicio} AND created_at < ${fin})::int AS generadas,
+            count(*) FILTER (WHERE enviada_at >= ${inicio} AND enviada_at < ${fin})::int AS enviadas,
+            count(*) FILTER (WHERE respondida_at >= ${inicio} AND respondida_at < ${fin})::int AS respondidas FROM voz_invitaciones`,
+        prisma.$queryRaw<Record<string, unknown>[]>`SELECT e.id, e.nombre, e.origen, e.campana, e.activo, u.nombre AS sucursal,
+            count(o.id)::int AS opiniones FROM voz_enlaces_generales e LEFT JOIN ubicaciones u ON u.id=e.ubicacion_id
+            LEFT JOIN voz_opiniones o ON o.enlace_general_id=e.id AND o.created_at >= ${inicio} AND o.created_at < ${fin}
+            ${sedeEnlace} GROUP BY e.id,u.nombre ORDER BY opiniones DESC,e.id LIMIT ${exportar ? 10001 : 100}`,
+        prisma.$queryRaw<Record<string, unknown>[]>`SELECT (o.created_at - interval '3 hours')::date::text AS dia,
+            coalesce(u.nombre,'Sin sucursal identificada') AS sucursal,
+            CASE WHEN o.tipo='VINCULADA' THEN 'PEDIDO' WHEN e.ubicacion_id IS NOT NULL THEN 'ENLACE_PREDETERMINADA'
+                 WHEN o.ubicacion_id IS NOT NULL THEN 'CLIENTE' ELSE 'SIN_SUCURSAL' END AS atribucion,
+            coalesce(e.origen, CASE WHEN o.tipo='VINCULADA' THEN 'INVITACION' ELSE 'LIBRE_SIN_ENLACE' END) AS origen,
+            e.campana, e.activo, count(*)::int AS opiniones
+            FROM voz_opiniones o LEFT JOIN voz_enlaces_generales e ON e.id=o.enlace_general_id
+            LEFT JOIN ubicaciones u ON u.id=o.ubicacion_id WHERE o.created_at >= ${inicio} AND o.created_at < ${fin}
+            ${sedeOpinion} GROUP BY 1,2,3,4,5,6 ORDER BY 1,2,3,4,5,6 LIMIT ${exportar ? 10001 : 100}`,
+        prisma.ubicacion.findMany({ where: { tipo: 'LOCAL', activo: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } }),
+    ])
+    const r = resumen[0]
+    return { filas, pagina, limite, total: r.generadas, resumen: { ...r,
+        tasaGeneradas: porcentaje(r.respondidas, r.generadas), tasaEnviadas: porcentaje(r.respondidasConEnvio, r.enviadas) } as Record<string, number | null>,
+        actividad, enlaces, agrupadas, sedes }
+}
+
+export function porcentaje(n: number | null, d: number | null) {
+    return d ? 100 * (n ?? 0) / d : null
+}

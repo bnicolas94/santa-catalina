@@ -4,13 +4,13 @@ import { fechaArgentina, objeto, texto, tokenNuevo, VozClienteError } from './re
 
 const ORIGENES = ['MOSTRADOR', 'PACKAGING', 'CARTELERIA', 'REDES_SOCIALES', 'CAMPANA', 'INSTITUCIONAL', 'OTRO']
 
-export function urlEnlaceGeneral(codigo: string, base = process.env.VOZ_URL_PUBLICA) {
+export function urlPublicaVoz(ruta: string, base = process.env.VOZ_URL_PUBLICA) {
     if (!base) return null
     try {
         const url = new URL(base)
         if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash
             || url.hostname === 'localhost' || !url.hostname.includes('.') || /^[\d.]+$/.test(url.hostname)) return null
-        return new URL('/opinion/e/' + encodeURIComponent(codigo), url).href
+        return new URL(ruta, url).href
     } catch { return null }
 }
 
@@ -57,4 +57,19 @@ export async function guardarEnlaceGeneral(input: unknown, actorId: string) {
                 despues: { nombre, descripcion, venceAt: venceAt?.toISOString() ?? null } } } })
         return enlace
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+}
+
+export const urlEnlaceGeneral = (codigo: string, base?: string) => urlPublicaVoz('/opinion/e/' + encodeURIComponent(codigo), base)
+
+export function motivosDisponibilidad(enlace: { activo: boolean; venceAt: Date | null; ubicacionId: string | null; ubicacion: { activo: boolean; tipo: string } | null },
+    config: { formularioLibreHabilitado: unknown; sucursalesHabilitadas: unknown }, publicado: boolean, url: string | null, ahora = new Date()) {
+    const motivos: string[] = []
+    if (!enlace.activo) motivos.push('DESACTIVADO')
+    if (enlace.venceAt && enlace.venceAt <= ahora) motivos.push('VENCIDO')
+    if (config.formularioLibreHabilitado !== true) motivos.push('FORMULARIO_DESHABILITADO')
+    if (!publicado) motivos.push('SIN_FORMULARIO_PUBLICADO')
+    if (enlace.ubicacionId && (!enlace.ubicacion?.activo || enlace.ubicacion.tipo !== 'LOCAL'
+        || !Array.isArray(config.sucursalesHabilitadas) || !config.sucursalesHabilitadas.includes(enlace.ubicacionId))) motivos.push('SUCURSAL_NO_DISPONIBLE')
+    if (!url) motivos.push('URL_PUBLICA_INVALIDA')
+    return motivos
 }

@@ -245,3 +245,17 @@ VOZ_URL_PUBLICA debe contener el origen HTTPS canónico del ERP, sin ruta ni cre
 La migración se comprobó con su SQL únicamente en PostgreSQL aislado. Se usaron códigos y opiniones ficticios. No se obtuvieron capturas autenticadas en esta entrega.
 
 Validación aprobada: TypeScript, lint dirigido, 56/56 pruebas del módulo, decodificación real del PNG a su URL original, integración PostgreSQL aislada (enlaces generales e invitaciones individuales) y build Webpack.
+
+## Etapa 5.4 — Gestión y estadísticas
+
+La bandeja y sus CSV se consultan en GET /api/voz-cliente/invitaciones/gestion. GET /api/voz-cliente/invitaciones/[id] devuelve estado efectivo y eventos auditados sin recuperar el token. La bandeja usa páginas de 25 y filtros por fechas argentinas (hasta 366 días), sede, estado, hoja, canal, modalidad, referencia, generador, envío y vencimiento. Los filtros rápidos incluyen próximos tres días. GET de enlaces generales también pagina de a 25 y filtra por nombre, sede, origen y estado. Todos requieren Gestión de invitaciones y las respuestas exitosas usan private, no-store.
+
+La cohorte se define por generación dentro del período y por los filtros de la bandeja. Tasa sobre generadas = respondidas de la cohorte / generadas. Tasa sobre enviadas = respondidas con envío confirmado / total con envío confirmado de la cohorte. Un denominador cero se presenta como N/D. Una respuesta no confirma el envío. Se cuentan reemisiones por auditoría y pedidos únicos por referencia persistida. Los estados efectivos se consultan a la fecha actual; algunos indicadores se superponen. La actividad global cuenta por separado los eventos ocurridos en el período, aunque provengan de otras cohortes. Promedios y medianas usan segundos en API/CSV y horas en el panel. Cada reloj excluye cronologías inválidas y muestra su muestra.
+
+El rendimiento de enlaces incluye los que no recibieron opiniones. La evolución diaria y los grupos por sede, atribución, origen y campaña se calculan en PostgreSQL. Se distinguen libres sin enlace, libres por enlace e invitaciones vinculadas. Las estadísticas de opiniones usan fecha y sede, y los filtros propios de una invitación no se aplican a opiniones generales. El panel muestra hasta 100 grupos y 100 enlaces ordenados por participación; los CSV admiten hasta 10.000 filas y protegen contra fórmulas. No estiman conversión ni alcance de QR. No se agregaron índices ni migraciones.
+
+VOZ_URL_PUBLICA se exige antes de emitir una invitación individual. Copiar el mensaje o abrir WhatsApp consulta vigencia por ID. La copia, descarga e impresión de QR vuelven a comprobar disponibilidad en servidor. La vista administrativa muestra motivos aun cuando no se puede distribuir. La recepción bloquea y comprueba configuración y sede en la transacción. En invitaciones se conserva la sede fotografiada si sigue siendo un local activo.
+
+Validación: 58 pruebas del módulo aprobadas. Suite general: 683/684; persiste la falla ajena en capacidad-productiva.test.ts (Nota libre). Integraciones 5.4, 5.3 y 5.2 aprobadas en PostgreSQL aislado con datos ficticios. No hubo captura autenticada disponible. Etapa 6 queda fuera de esta entrega.
+
+TypeScript, lint dirigido y build Webpack completos, con 236 páginas estáticas generadas.

@@ -6,7 +6,6 @@ import styles from './page.module.css'
 type Pedido = { spreadsheetId: string; hoja: string; externalId: string; fechaCompra: string | null; fechaEntrega: string | null;
     ubicacionFuente: string | null; modalidad: string | null; estadoFuente: string | null; bloqueo: string | null;
     version: string | null; productos: { texto: string | null; cantidad: number | null } }
-type Invitacion = { id: string; estado: string; venceAt: string; pedidoExterno: { hoja: string; externalId: string } }
 type Consulta = { pedidos: Pedido[]; parcial: boolean; total: number; pagina: number; limite: number }
 
 const motivos: Record<string, string> = {
@@ -28,12 +27,11 @@ async function peticion(ruta: string, method = 'GET', payload?: unknown) {
     return datos
 }
 
-export default function InvitacionesPanel() {
+export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => void }) {
     const hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
     const [filtros, setFiltros] = useState({ desde: hoy, hasta: hoy, sucursal: '', referencia: '', canal: '', modalidad: '', contacto: '', campoFecha: 'compra' })
     const [datos, setDatos] = useState<Consulta>()
     const [seleccion, setSeleccion] = useState<Pedido>()
-    const [invitaciones, setInvitaciones] = useState<Invitacion[]>([])
     const [confirmarEntrega, setConfirmarEntrega] = useState(false)
     const [reemitir, setReemitir] = useState(false)
     const [contactoAutorizado, setContactoAutorizado] = useState(false)
@@ -42,10 +40,7 @@ export default function InvitacionesPanel() {
     const [error, setError] = useState('')
     const [estado, setEstado] = useState('')
     const [busy, setBusy] = useState(false)
-    const [revocacion, setRevocacion] = useState('')
-    const [motivo, setMotivo] = useState('')
 
-    useEffect(() => { void peticion('').then(setInvitaciones).catch(e => setError(e.message)) }, [])
 
     useEffect(() => {
         if (!compartir) return
@@ -54,14 +49,21 @@ export default function InvitacionesPanel() {
         const timer = window.setInterval(() => { if (Date.parse(venceAt) <= Date.now()) limpiar() }, 1000)
         const revisar = () => {
             if (Date.parse(venceAt) <= Date.now()) limpiar()
-            void peticion('').then((filas: Invitacion[]) => {
-                setInvitaciones(filas)
-                if (!filas.some(i => i.id === id && ['GENERADA', 'ENVIADA'].includes(i.estado))) limpiar()
-            }).catch(() => {})
+            void peticion('/' + encodeURIComponent(id)).then(r => { if (!r.compartir) limpiar() }).catch(limpiar)
         }
         window.addEventListener('focus', revisar)
         return () => { window.clearInterval(timer); window.removeEventListener('focus', revisar) }
     }, [compartir])
+
+    async function verificarCompartir(id: string) {
+        try {
+            const r = await peticion('/' + encodeURIComponent(id))
+            if (!r.compartir) throw new Error('La invitación ya no está disponible para compartir.')
+        } catch (e) {
+            setCompartir(actual => actual?.id === id ? undefined : actual)
+            throw e
+        }
+    }
 
     async function ejecutar(fn: () => Promise<void>) {
         setBusy(true)
@@ -117,40 +119,31 @@ export default function InvitacionesPanel() {
             <button className={styles.primary} disabled={busy} onClick={() => ejecutar(async () => {
                 const r = await peticion('', 'POST', { spreadsheetId: seleccion.spreadsheetId, hoja: seleccion.hoja,
                     externalId: seleccion.externalId, version: seleccion.version, confirmarEntrega, reemitir, contactoAutorizado })
-                const url = new URL(r.enlace, window.location.origin).href
+                const url = r.enlace
                 setCompartir({ id: r.invitacionId, venceAt: r.venceAt, enlace: url, telefono: r.telefonoWhatsApp, mensaje: '¡Hola! 👋❤️\n\nMuchas gracias por elegir Santa Catalina.\n\nNos gustaría conocer cómo fue tu experiencia con tu pedido. Tu opinión es muy importante para nosotros y nos ayuda a seguir mejorando.\n\n¿Nos regalás un minuto para responder una breve encuesta?\n\n' + url + '\n\n¡Muchas gracias por acompañarnos! 🥪' })
                 setSeleccion(undefined)
-                setInvitaciones(await peticion(''))
+                onGenerada()
             })}>Confirmar y generar enlace</button>
         </div>}
         {enlace && <div className={styles.group}>
             <label>Enlace individual<input value={enlace} readOnly /></label>
-            {telefonoWhatsApp && <a href={`https://wa.me/${telefonoWhatsApp}?text=${encodeURIComponent(mensaje)}`} target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>}
+            {telefonoWhatsApp && <button disabled={busy} onClick={() => {
+                const ventana = window.open('about:blank', '_blank')
+                if (!ventana) { setError('El navegador bloqueó la ventana de WhatsApp.'); return }
+                ventana.opener = null
+                void ejecutar(async () => {
+                    try {
+                        await verificarCompartir(compartir!.id)
+                        ventana.location.replace(`https://wa.me/${telefonoWhatsApp}?text=${encodeURIComponent(mensaje)}`)
+                    } catch (e) { ventana.close(); throw e }
+                })
+            }}>Abrir WhatsApp</button>}
             <label>Mensaje editable<textarea rows={9} value={mensaje} onChange={e => setCompartir({ ...compartir!, mensaje: e.target.value })} /></label>
             <button className={styles.secondary} disabled={busy} onClick={() => ejecutar(async () => {
+                await verificarCompartir(compartir!.id)
                 await navigator.clipboard.writeText(mensaje)
                 setEstado('Mensaje copiado.')
             })}>Copiar mensaje</button>
         </div>}
-        <h3>Invitaciones recientes</h3>
-        {invitaciones.map(i => <div key={i.id} className={styles.group}>
-            <p>{i.pedidoExterno.externalId} · {i.pedidoExterno.hoja} · {i.estado} · vence {new Date(i.venceAt).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}</p>
-            {i.estado === 'GENERADA' && <button className={styles.secondary} disabled={busy} onClick={() => ejecutar(async () => {
-                await peticion('', 'PATCH', { id: i.id, accion: 'MARCAR_ENVIADA' })
-                setInvitaciones(await peticion(''))
-            })}>Confirmar que fue enviada</button>}
-            {['GENERADA', 'ENVIADA', 'VENCIDA'].includes(i.estado) && <button className={styles.secondary} disabled={busy} onClick={() => {
-                setRevocacion(i.id); setMotivo('')
-            }}>Revocar</button>}
-            {revocacion === i.id && <div>
-                <label>Motivo<input value={motivo} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label>
-                <button className={styles.primary} disabled={busy || !motivo.trim()} onClick={() => ejecutar(async () => {
-                    await peticion('', 'PATCH', { id: i.id, motivo, accion: 'REVOCAR' })
-                    setCompartir(actual => actual?.id === i.id ? undefined : actual)
-                    setRevocacion('')
-                    setInvitaciones(await peticion(''))
-                })}>Confirmar revocación</button>
-            </div>}
-        </div>)}
     </section>
 }

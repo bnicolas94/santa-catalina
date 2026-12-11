@@ -7,23 +7,24 @@ import styles from './enlaces.module.css'
 const origenes = ['MOSTRADOR', 'PACKAGING', 'CARTELERIA', 'REDES_SOCIALES', 'CAMPANA', 'INSTITUCIONAL', 'OTRO']
 const ruta = '/api/voz-cliente/invitaciones/enlaces'
 const nuevo = { nombre: '', descripcion: '', origen: 'MOSTRADOR', campana: '', ubicacionId: '', activo: true, vence: '' }
-type Enlace = typeof nuevo & { id: string; version: number; venceAt: string | null; url: string | null; ubicacion: { nombre: string } | null }
+type Enlace = typeof nuevo & { id: string; version: number; venceAt: string | null; url: string | null; motivos: string[]; ubicacion: { nombre: string } | null }
 type Sede = { id: string; nombre: string }
 const mensajes = {
     mostrador: ['¡Tu opinión nos importa!', 'Queremos conocer tu experiencia. Escaneá el código y contanos. Solo te llevará un minuto.'],
     packaging: ['¿Disfrutaste tus sándwiches?', 'Ayudanos a seguir mejorando. Escaneá el código y contanos tu experiencia.'],
 }
 
-async function consultar(payload?: unknown) {
-    const r = await fetch(ruta, payload ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : { cache: 'no-store' })
+async function consultar(payload?: unknown, filtros = '') {
+    const r = await fetch(ruta + filtros, payload ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) } : { cache: 'no-store' })
     const data = await r.json()
     if (!r.ok) throw new Error(data.error ?? 'No se pudo guardar el enlace.')
     return data
 }
 
 export default function EnlacesGeneralesPanel() {
-    const [datos, setDatos] = useState<{ enlaces: Enlace[]; sedes: Sede[] }>({ enlaces: [], sedes: [] })
+    const [datos, setDatos] = useState<{ enlaces: Enlace[]; sedes: Sede[]; total: number }>({ enlaces: [], sedes: [], total: 0 })
     const [f, setF] = useState({ nombre: '', origen: '', sede: '', estado: '' })
+    const [pagina, setPagina] = useState(1)
     const [editando, setEditando] = useState<Enlace>()
     const [form, setForm] = useState(nuevo)
     const [elegido, setElegido] = useState('')
@@ -31,19 +32,35 @@ export default function EnlacesGeneralesPanel() {
     const [error, setError] = useState('')
     const [busy, setBusy] = useState(false)
     const [copiado, setCopiado] = useState(false)
-    useEffect(() => { void consultar().then(setDatos).catch(e => setError(e.message)) }, [])
+    const query = '?' + new URLSearchParams({ ...f, pagina: String(pagina) })
+    useEffect(() => {
+        let vigente = true
+        void consultar(undefined, query).then(r => { if (vigente) setDatos(r) }).catch(e => { if (vigente) setError(e.message) })
+        return () => { vigente = false }
+    }, [query])
     const enlace = datos.enlaces.find(e => e.id === elegido)
     const qr = ruta + '/qr?id=' + encodeURIComponent(elegido)
-    const listado = datos.enlaces.filter(e => e.nombre.toLowerCase().includes(f.nombre.trim().toLowerCase())
-        && (!f.origen || e.origen === f.origen) && (!f.sede || (e.ubicacionId ?? '-') === f.sede)
-        && (!f.estado || e.activo === (f.estado === 'activo')))
+    const listado = datos.enlaces
+    async function distribuir(accion: 'copiar' | 'imprimir') {
+        try {
+            const r = await fetch(qr + '&formato=url', { cache: 'no-store' })
+            const data = await r.json()
+            if (!r.ok) {
+                setElegido('')
+                setDatos(await consultar(undefined, query))
+                throw new Error(data.error)
+            }
+            if (accion === 'imprimir') window.print()
+            else { await navigator.clipboard.writeText(data.url); setCopiado(true) }
+        } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo distribuir el material.') }
+    }
 
     async function guardar(payload: unknown) {
         setError('')
         setBusy(true)
         try {
             const r = await consultar(payload)
-            setDatos(await consultar())
+            setDatos(await consultar(undefined, query))
             setElegido(r.id)
             setForm(nuevo)
             setEditando(undefined)
@@ -78,10 +95,10 @@ export default function EnlacesGeneralesPanel() {
         </form>
         <h3>Buscar enlaces</h3>
         <div className={styles.grid}>
-            <label>Nombre<input value={f.nombre} onChange={e => setF({ ...f, nombre: e.target.value })} /></label>
-            <label>Sucursal<select value={f.sede} onChange={e => setF({ ...f, sede: e.target.value })}><option value="">Todas</option><option value="-">Sin sucursal</option>{datos.sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
-            <label>Origen<select value={f.origen} onChange={e => setF({ ...f, origen: e.target.value })}><option value="">Todos</option>{origenes.map(o => <option key={o}>{o}</option>)}</select></label>
-            <label>Estado<select value={f.estado} onChange={e => setF({ ...f, estado: e.target.value })}><option value="">Todos</option><option value="activo">Activo</option><option value="inactivo">Desactivado</option></select></label>
+            <label>Nombre<input value={f.nombre} onChange={e => { setPagina(1); setF({ ...f, nombre: e.target.value }) }} /></label>
+            <label>Sucursal<select value={f.sede} onChange={e => { setPagina(1); setF({ ...f, sede: e.target.value }) }}><option value="">Todas</option><option value="-">Sin sucursal</option>{datos.sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
+            <label>Origen<select value={f.origen} onChange={e => { setPagina(1); setF({ ...f, origen: e.target.value }) }}><option value="">Todos</option>{origenes.map(o => <option key={o}>{o}</option>)}</select></label>
+            <label>Estado<select value={f.estado} onChange={e => { setPagina(1); setF({ ...f, estado: e.target.value }) }}><option value="">Todos</option><option value="activo">Activo</option><option value="inactivo">Desactivado</option></select></label>
         </div>
         {listado.map(e => <article key={e.id}>
             <strong>{e.nombre}</strong> · {e.origen} · {e.ubicacion?.nombre ?? 'Sin sucursal'} · {e.activo ? 'Activo' : 'Desactivado'}
@@ -95,7 +112,9 @@ export default function EnlacesGeneralesPanel() {
                     void guardar({ id: e.id, version: e.version, nombre: e.nombre, descripcion: e.descripcion, activo: !e.activo, vence, motivo })
                 }}>{e.activo ? 'Desactivar' : 'Activar'}</button></div>
         </article>)}
-        {enlace && (!enlace.url ? <p role="alert">Configurá VOZ_URL_PUBLICA con la URL HTTPS pública del ERP para generar el QR.</p> : <>
+                <button disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>Anterior</button>
+        <button disabled={pagina * 25 >= datos.total} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
+        {enlace && (!enlace.url ? <p role="alert">Vista administrativa. No disponible para distribuir: {enlace.motivos.join(', ')}.</p> : <>
             <label>Formato de impresión<select value={formato} onChange={e => setFormato(e.target.value as keyof typeof mensajes)}><option value="mostrador">Cartelería de mostrador</option><option value="packaging">Tarjeta para packaging</option></select></label>
             <div className={styles.material} data-voz-print>
                 <Image alt="Santa Catalina" src="/logo.png" width={84} height={84} unoptimized />
@@ -103,10 +122,10 @@ export default function EnlacesGeneralesPanel() {
                 <Image alt="Código QR para dejar una opinión" src={qr} width={240} height={240} unoptimized />
                 {enlace.ubicacion && <p>{enlace.ubicacion.nombre}</p>}
             </div>
-            <button onClick={() => { void navigator.clipboard.writeText(enlace.url!).then(() => setCopiado(true)).catch(() => setError('No se pudo copiar el enlace.')) }}>{copiado ? 'Copiado' : 'Copiar URL'}</button>
+            <button onClick={() => void distribuir('copiar')}>{copiado ? 'Copiado' : 'Copiar URL'}</button>
             <a href={qr + '&descarga=1'}>Descargar PNG</a>
             <a href={qr + '&descarga=1&formato=svg'}>Descargar SVG</a>
-            <button onClick={() => window.print()}>Imprimir</button>
+            <button onClick={() => void distribuir('imprimir')}>Imprimir</button>
         </>)}
     </section>
 }

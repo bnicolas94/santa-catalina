@@ -280,3 +280,7 @@ La pestaña Invitaciones permite consultar, revisar, emitir, revocar, reemitir y
 ### Enlaces generales y QR de Voz del cliente
 
 La pestaña Invitaciones incluye enlaces reutilizables con código permanente y atribución inmutable. La ruta pública sigue siendo /opinion/e/[codigo]. El material QR se genera localmente con VOZ_URL_PUBLICA como origen HTTPS canónico. La migración de etapa 5.3 añade metadatos administrativos y versión a VozEnlaceGeneral. Ver docs/modules/voz-cliente.md.
+
+### Gestión de invitaciones y QR
+
+La etapa 5.4 usa PostgreSQL para bandeja, cohortes, actividad y CSV bajo Gestión de invitaciones. VOZ_URL_PUBLICA es el origen canónico para invitaciones y QR. La disponibilidad pública se verifica antes de compartir o distribuir. Ver docs/modules/voz-cliente.md.
