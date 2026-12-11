@@ -1,6 +1,6 @@
 import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { NextResponse } from 'next/server'
-import { errorVoz } from '@/lib/voz-cliente/api'
+import { errorConflictoPublico, errorVoz } from '@/lib/voz-cliente/api'
 import { exigirLimitePublico } from '@/lib/voz-cliente/limite-publico'
 import { enviarOpinionPublica } from '@/lib/voz-cliente/publico'
 import { VozClienteError } from '@/lib/voz-cliente/reglas'
@@ -16,10 +16,9 @@ export async function POST(request: Request) {
         const resultado = await enviarOpinionPublica(await leerJsonVoz(request, 16_000))
         return NextResponse.json(resultado, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } })
     } catch (error) {
-        const diagnostico = error instanceof VozClienteError && 'diagnostico' in error ? error.diagnostico : null
-        const respuesta = diagnostico
-            ? NextResponse.json({ error: (error as VozClienteError).message, diagnostico }, { status: 409 })
-            : errorVoz(error)
+        const diagnostico = error instanceof VozClienteError && 'diagnostico' in error
+        if (diagnostico) console.warn('Voz del cliente: conflicto de serialización en recepción pública')
+        const respuesta = diagnostico ? errorConflictoPublico(error as VozClienteError) : errorVoz(error)
         respuesta.headers.set('Cache-Control', 'private, no-store')
         respuesta.headers.set('Referrer-Policy', 'no-referrer')
         return respuesta

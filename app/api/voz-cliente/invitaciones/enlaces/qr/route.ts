@@ -26,10 +26,11 @@ export async function GET(request: Request) {
         const pruebaLocal = process.env.NODE_ENV !== 'production' && process.env.VOZ_LOCAL_QR === 'true'
         if (formato === 'url') return Response.json({ url, pruebaLocal }, { headers: { 'Cache-Control': 'private, no-store' } })
         const cuerpo = formato === 'svg' ? await svgQr(url) : new Uint8Array(await pngQr(url))
+        const nombreArchivo = pruebaLocal ? `santa-catalina-qr-prueba-local.${formato}` : `santa-catalina-qr.${formato}`
         return new Response(cuerpo, { headers: {
             'Content-Type': formato === 'svg' ? 'image/svg+xml' : 'image/png',
             'Cache-Control': 'private, no-store',
-            'Content-Disposition': (params.get('descarga') === '1' ? 'attachment' : 'inline') + '; filename="santa-catalina-qr.' + formato + '"',
+            'Content-Disposition': (params.get('descarga') === '1' ? 'attachment' : 'inline') + `; filename="${nombreArchivo}"`,
         } })
     } catch (e) { return errorVoz(e) }
 }

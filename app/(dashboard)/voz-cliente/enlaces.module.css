@@ -5,6 +5,7 @@
 .panel button, .panel a { margin: .35rem .5rem .35rem 0; }
 .panel :is(button, a, input, select, textarea):focus-visible { outline: 3px solid #540302; outline-offset: 3px; }
 .material { margin-block: 1rem; padding: 1.4rem; max-width: 27rem; text-align: center; color: #540302; background: #fdfbee; border: 3px solid #d11f35; }
+.material strong { display: block; margin-bottom: .5rem; color: #a31328; letter-spacing: .08em; }
 .material img { display: block; margin: .7rem auto; max-width: 100%; height: auto; }
 @media print {
     :global(body):has(.material) :global(*) { visibility: hidden; }

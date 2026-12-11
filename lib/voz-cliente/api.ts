@@ -59,3 +59,7 @@ export function errorVoz(error: unknown) {
         ? { tipo: 'Prisma', codigo: error.code } : { tipo: error instanceof Error ? error.name : 'desconocido' })
     return NextResponse.json({ error: 'No se pudo completar la operación.' }, { status: 500 })
 }
+
+export function errorConflictoPublico(error: VozClienteError) {
+    return NextResponse.json({ error: error.message, codigo: 'CONFLICTO_SERIALIZACION' }, { status: 409 })
+}

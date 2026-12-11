@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import FormularioOpinion from './FormularioOpinion'
 import type { AccesoPublico, ContextoPublico } from '@/lib/voz-cliente/publico-validacion'
 
@@ -6,6 +6,11 @@ export const metadata: Metadata = {
     title: 'Tu opinión | Santa Catalina',
     description: 'Contanos cómo fue tu experiencia con Santa Catalina.',
     robots: { index: false, follow: false },
+}
+
+export const viewport: Viewport = {
+    width: 'device-width',
+    initialScale: 1,
 }
 
 const preguntas = ['calidad', 'sabor', 'frescura', 'presentacion', 'precio_calidad', 'atencion', 'facilidad', 'puntualidad', 'exactitud']

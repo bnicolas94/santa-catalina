@@ -300,4 +300,6 @@ La autorización de Voz del cliente centraliza la consulta de permisos vigentes 
 
 La validación visual local usa PostgreSQL aislado (`voz_stage63_local`) y datos sintéticos. Se conservaron las 15 preguntas y 19 categorías del formulario inicial, con modalidad antes de sucursal: Retiro permite elegir local y Delivery no muestra selector de sucursal. El formulario y el panel mantienen foco visible, tipografía de identidad con alternativas seguras y comportamiento responsive; en móvil los botones de modalidad y textos largos se ajustan al ancho disponible.
 
+La corrección 6.3.1 agrega viewport móvil explícito, nombres diferenciados para archivos QR de prueba, sanitización del conflicto de serialización público y un preparador local que no imprime secretos. La captura anterior del desborde se conserva como evidencia; el cierre visual queda pendiente hasta repetir capturas y mediciones con navegador real. Ver `docs/auditorias/voz-cliente-etapa-6-3-1.md`.
+
 Los enlaces generales pueden generar en desarrollo un QR de prueba con `VOZ_LOCAL_QR=true` únicamente para localhost o redes privadas. La URL y el material imprimible muestran `PRUEBA — NO DISTRIBUIR`; producción continúa exigiendo el origen HTTPS canónico. No se enviaron invitaciones ni comunicaciones reales. Las capturas y el detalle de validación están en `docs/auditorias/voz-cliente-etapa-6-3.md`.
