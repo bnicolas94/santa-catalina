@@ -292,3 +292,5 @@ Auditoría de Voz del cliente 6.1: las APIs administrativas verifican empleado a
 Auditoría 6.2 de Voz del cliente: las APIs resuelven permisos vigentes y rechazan escrituras de origen no autorizado. Ver docs/auditorias/voz-cliente-etapa-6-2.md.
 
 La etapa 6.2.1 agrupa auditoría de reemisiones antes de unir la cohorte y usa SVG para la vista previa de QR. Ver docs/auditorias/voz-cliente-etapa-6-2-1.md.
+
+Voz del cliente 6.2.2 separa bandeja, resumen, sucursales y estadísticas. Cada sección tiene límites de espera y las exportaciones ejecutan sólo su consulta. Ver docs/auditorias/voz-cliente-etapa-6-2-2.md.

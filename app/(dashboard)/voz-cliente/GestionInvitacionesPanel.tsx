@@ -5,7 +5,7 @@ import styles from './page.module.css'
 
 const base = '/api/voz-cliente/invitaciones'
 type Fila = Record<string, string | number | boolean | null>
-type Datos = { filas: Fila[]; total: number; resumen: Fila; actividad: Fila[]; enlaces: Fila[]; agrupadas: Fila[];
+type Datos = { actualizadoAt: string; filas: Fila[]; total: number; resumen: Fila; actividad: Fila[]; enlaces: Fila[]; agrupadas: Fila[];
     comparacion: Fila[]; totalEnlaces: number; totalOpinionesEnlaces: number; totalAgrupadas: number; totalOpiniones: number; sedes: { id: string; nombre: string }[] }
 const nombres: Record<string, string> = {
     generadas: 'Generadas', pedidos: 'Pedidos únicos', enviadas: 'Con envío confirmado', respondidas: 'Respondidas',
@@ -19,26 +19,59 @@ const nombres: Record<string, string> = {
 const hoy = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
 const fecha = (v: Fila[string]) => v ? new Date(String(v)).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : '—'
 
+function useSeccion(seccion: string, query: string, revision: string) {
+    const clave = seccion + query + revision
+    const [resultado, setResultado] = useState<{ clave: string; datos?: Datos; error?: string }>()
+    useEffect(() => {
+        const c = new AbortController()
+        async function leer() {
+            try {
+                const r = await fetch(`${base}/gestion?seccion=${seccion}&${query}`, { signal: c.signal, cache: 'no-store' })
+                const datos = await r.json()
+                if (!r.ok) throw new Error(datos.error)
+                if (!c.signal.aborted) setResultado({ clave, datos })
+            } catch (e) {
+                if (!c.signal.aborted) setResultado({ clave, error: e instanceof Error ? e.message : 'Error de consulta.' })
+            }
+        }
+        void leer()
+        return () => c.abort()
+    }, [clave, seccion, query])
+    return resultado?.clave === clave ? resultado : undefined
+}
+
+function EstadoSeccion({ resultado }: { resultado?: { datos?: Datos; error?: string } }) {
+    if (!resultado) return <p role="status">Cargando…</p>
+    if (resultado.error) return <p role="alert">{resultado.error}</p>
+    return <p>Actualizado {fecha(resultado.datos?.actualizadoAt ?? null)}</p>
+}
 export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: number }) {
     const [f, setF] = useState(() => ({ desde: hoy().slice(0, 8) + '01', hasta: hoy(), sede: '', estado: '', fuente: '',
         canal: '', modalidad: '', referencia: '', generador: '', enviada: '', vence: '' }))
     const [query, setQuery] = useState(() => new URLSearchParams(f).toString())
     const [pagina, setPagina] = useState(1)
-    const [datos, setDatos] = useState<Datos>()
+
     const [error, setError] = useState('')
     const [detalle, setDetalle] = useState<{ id: string; eventos: Fila[] }>()
     const [actualizar, setActualizar] = useState(0)
+    const filtrosEstadisticos = new URLSearchParams(query)
+    for (const campo of ['referencia', 'generador', 'estado', 'enviada', 'vence']) filtrosEstadisticos.delete(campo)
+    const estadistico = filtrosEstadisticos.toString()
+    const [refresco, setRefresco] = useState(0)
+    const revisionActual = `${revision}:${actualizar}:${refresco}`
+    const bandeja = useSeccion('bandeja', `${query}&pagina=${pagina}`, revisionActual)
+    const resumen = useSeccion('resumen', estadistico, revisionActual)
+    const sucursales = useSeccion('sucursales', estadistico, revisionActual)
+    const estadisticas = useSeccion('estadisticas', estadistico, revisionActual)
+    const sedes = useSeccion('sedes', '', '')
     useEffect(() => {
-        const c = new AbortController()
-        void fetch(`${base}/gestion?${query}&pagina=${pagina}`, { signal: c.signal }).then(async r => {
-            const d = await r.json()
-            if (!r.ok) throw new Error(d.error)
-            setDatos(d)
-        }).catch(e => { if (!c.signal.aborted) setError(e.message) })
-        return () => c.abort()
-    }, [query, pagina, actualizar, revision])
+        const actualizarVisible = () => { if (document.visibilityState === 'visible') setRefresco(n => n + 1) }
+        const timer = window.setInterval(actualizarVisible, 60_000)
+        window.addEventListener('focus', actualizarVisible)
+        return () => { window.clearInterval(timer); window.removeEventListener('focus', actualizarVisible) }
+    }, [])
     function filtrar(valores = f) {
-        setError(''); setDatos(undefined); setPagina(1); setQuery(new URLSearchParams(valores).toString()); setActualizar(n => n + 1)
+        setError(''); setPagina(1); setQuery(new URLSearchParams(valores).toString())
     }
     async function accion(id: string, accion: string) {
         const motivo = accion === 'REVOCAR' ? window.prompt('Motivo de revocación')?.trim() : undefined
@@ -54,7 +87,7 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
         <form onSubmit={e => { e.preventDefault(); filtrar() }}>
             <div className={styles.editGrid}>
                 {(['desde', 'hasta'] as const).map(k => <label key={k}>{k}<input type="date" required value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}
-                <label>Sucursal<select value={f.sede} onChange={e => setF({ ...f, sede: e.target.value })}><option value="">Todas</option><option value="-">Sin sucursal identificada</option>{datos?.sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
+                <label>Sucursal<select value={f.sede} onChange={e => setF({ ...f, sede: e.target.value })}><option value="">Todas</option><option value="-">Sin sucursal identificada</option>{sedes?.datos?.sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
                 {(['fuente', 'canal', 'modalidad', 'referencia', 'generador'] as const).map(k => <label key={k}>{k}<input value={f[k]} maxLength={150} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}
                 <label>Estado<select value={f.estado} onChange={e => setF({ ...f, estado: e.target.value })}><option value="">Todos</option>{['GENERADA','ENVIADA','RESPONDIDA','VENCIDA','REVOCADA'].map(e => <option key={e}>{e}</option>)}</select></label>
                 <label>Envío confirmado<select value={f.enviada} onChange={e => setF({ ...f, enviada: e.target.value })}><option value="">Todos</option><option value="si">Sí</option><option value="no">No</option></select></label>
@@ -62,18 +95,21 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
             </div><button className={styles.primary}>Aplicar filtros</button>
         </form>
         {error && <p role="alert">{error}</p>}
-        {!datos && !error && <p role="status">Cargando gestión…</p>}
-        {datos && <>
+        <EstadoSeccion resultado={resumen} />
+        {resumen?.datos && <>
             <p>Cohorte por fecha de generación. Los estados vigentes se calculan al consultar. Las tasas usan su propio denominador.</p>
-            <div className={styles.editGrid}>{Object.entries(datos.resumen).map(([k,v]) => <p key={k}><strong>{nombres[k] ?? k}</strong>{' '}
+            <div className={styles.editGrid}>{Object.entries(resumen.datos.resumen).map(([k,v]) => <p key={k}><strong>{nombres[k] ?? k}</strong>{' '}
                 {v == null ? 'N/D' : typeof v === 'number' && k.startsWith('tasa') ? v.toFixed(1) + '%' :
                     typeof v === 'number' && /promedio|mediana/.test(k) ? (v / 3600).toFixed(2) + ' h' : String(v)}</p>)}</div>
-            <p>Actividad global por fecha del evento · Generadas {datos.actividad[0]?.generadas} · Envíos confirmados {datos.actividad[0]?.enviadas} · Respuestas {datos.actividad[0]?.respondidas}</p>
-            <h2>Bandeja de invitaciones</h2><p>{datos.total} en bandeja · {datos.resumen.generadas} en la cohorte</p>
+            <p>Actividad global por fecha del evento · Generadas {resumen.datos.actividad[0]?.generadas} · Envíos confirmados {resumen.datos.actividad[0]?.enviadas} · Respuestas {resumen.datos.actividad[0]?.respondidas}</p>
+        </>}
+        <EstadoSeccion resultado={bandeja} />
+        {bandeja?.datos && <>
+            <h2>Bandeja de invitaciones</h2><p>{bandeja.datos.total} en bandeja · {resumen?.datos?.resumen.generadas ?? "—"} en la cohorte</p>
             <div>{[['GENERADA','Pendientes'],['ENVIADA','Enviadas vigentes'],['RESPONDIDA','Respondidas'],['VENCIDA','Vencidas'],['REVOCADA','Revocadas'],['','Próximas a vencer']].map(([estado,label]) =>
                 <button key={label} className={styles.secondary} onClick={() => { const v = { ...f, estado, vence: estado ? '' : 'pronto' }; setF(v); filtrar(v) }}>{label}</button>)}</div>
-            {!datos.filas.length && <p>No hay invitaciones para los filtros.</p>}
-            {datos.filas.map(i => <article className={styles.group} key={String(i.id)}>
+            {!bandeja.datos.filas.length && <p>No hay invitaciones para los filtros.</p>}
+            {bandeja.datos.filas.map(i => <article className={styles.group} key={String(i.id)}>
                 <strong>{i.referencia} · {i.fuente} · {i.estado}{i.reemitida ? ' · Reemitida' : ''}</strong>
                 <p>{i.sucursal ?? 'Sin sucursal identificada'} · {i.canal ?? 'Sin canal'} · {i.modalidad ?? 'Sin modalidad'} · Generó {i.generador}</p>
                 <p>Generada {fecha(i.generada)} · Enviada {fecha(i.enviada)} · Respondida {fecha(i.respondida)} · Vence {fecha(i.vence)}</p>
@@ -85,25 +121,29 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
                 {detalle?.id === i.id && <ul>{detalle.eventos.map((e, j) => <li key={j}>{e.accion} · {e.actorId} · {fecha(e.createdAt)}{e.motivo ? " · Motivo: " + e.motivo : ""}{e.anteriorId ? " · Invitación anterior: " + e.anteriorId : ""}{e.entregaConfirmada ? " · Entrega confirmada administrativamente" : ""}</li>)}</ul>}
             </article>)}
             <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>Anterior</button>
-            <button disabled={pagina * 25 >= datos.total} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
+            <button disabled={pagina * 25 >= bandeja.datos.total} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
+        </>}
             <h2>Estadísticas por sucursal, origen y campaña</h2>
             <p>Opiniones del período. La sede del pedido, la fija del enlace y la seleccionada por el cliente se muestran por separado.</p>
-            <div style={{ overflowX: 'auto' }}><table>
+            <EstadoSeccion resultado={sucursales} />
+            {sucursales?.datos && <div style={{ overflowX: 'auto' }}><table>
                 <caption>Comparación por sucursal. Invitaciones por sede fotografiada y opiniones de enlace por sede registrada.</caption>
-                <thead><tr><th>Sucursal</th>{[...Object.keys(datos.resumen), 'opinionesEnlace'].map(k => <th key={k}>{nombres[k] ?? 'Opiniones de enlace'}</th>)}</tr></thead>
-                <tbody>{datos.comparacion.map((r, j) => <tr key={j}><th>{r.sucursal}</th>{[...Object.keys(datos.resumen), 'opinionesEnlace'].map(k => {
+                <thead><tr><th>Sucursal</th>{[...Object.keys(sucursales.datos!.resumen), 'opinionesEnlace'].map(k => <th key={k}>{nombres[k] ?? 'Opiniones de enlace'}</th>)}</tr></thead>
+                <tbody>{sucursales.datos.comparacion.map((r, j) => <tr key={j}><th>{r.sucursal}</th>{[...Object.keys(sucursales.datos!.resumen), 'opinionesEnlace'].map(k => {
                     const v = r[k]
                     return <td key={k}>{v == null ? 'N/D' : typeof v === 'number' && k.startsWith('tasa') ? v.toFixed(1) + '%' :
                         typeof v === 'number' && /promedio|mediana/.test(k) ? (v / 3600).toFixed(2) + ' h' : String(v)}</td>
                 })}</tr>)}</tbody>
-            </table></div>
-            <p>Mostrando {datos.agrupadas.length} de {datos.totalAgrupadas} grupos · {datos.totalOpiniones} opiniones en total.</p>
-            {datos.agrupadas.slice(0, 100).map((r,j) => <p key={j}>{r.dia} · {r.sucursal} · {r.atribucion} · {r.origen} · {r.campana ?? 'Sin campaña'} · {r.opiniones}</p>)}
-            {!datos.agrupadas.length && <p>No hay opiniones en el período.</p>}
+            </table></div>}
+            <EstadoSeccion resultado={estadisticas} />
+            {estadisticas?.datos && <>
+            <p>Mostrando {estadisticas.datos.agrupadas.length} de {estadisticas.datos.totalAgrupadas} grupos · {estadisticas.datos.totalOpiniones} opiniones en total.</p>
+            {estadisticas.datos.agrupadas.slice(0, 100).map((r,j) => <p key={j}>{r.dia} · {r.sucursal} · {r.atribucion} · {r.origen} · {r.campana ?? 'Sin campaña'} · {r.opiniones}</p>)}
+            {!estadisticas.datos.agrupadas.length && <p>No hay opiniones en el período.</p>}
             <h3>Participación por enlace</h3>
-            <p>Mostrando {datos.enlaces.length} de {datos.totalEnlaces} grupos · {datos.totalOpinionesEnlaces} opiniones en total.</p>{datos.enlaces.map((e,j) => <p key={j}>{e.nombre} · {e.origen} · {e.campana ?? 'Sin campaña'} · Sede fija: {e.sucursalPredeterminada ?? 'Sin sede fija'} · Sede de opinión: {e.sucursalOpinion ?? 'Sin sede registrada'} · {e.activo ? 'Activo' : 'Desactivado'} · {e.opiniones} opiniones</p>)}
+            <p>Mostrando {estadisticas.datos.enlaces.length} de {estadisticas.datos.totalEnlaces} grupos · {estadisticas.datos.totalOpinionesEnlaces} opiniones en total.</p>{estadisticas.datos.enlaces.map((e,j) => <p key={j}>{e.nombre} · {e.origen} · {e.campana ?? 'Sin campaña'} · Sede fija: {e.sucursalPredeterminada ?? 'Sin sede fija'} · Sede de opinión: {e.sucursalOpinion ?? 'Sin sede registrada'} · {e.activo ? 'Activo' : 'Desactivado'} · {e.opiniones} opiniones</p>)}
+            </>}
             <div>{['invitaciones','resumen','enlaces','opiniones','sucursales'].map(tipo =>
                 <p key={tipo}><a href={`${base}/gestion?${query}&csv=${tipo}`}>Descargar CSV de {tipo}</a></p>)}</div>
-        </>}
     </section>
 }

@@ -16,25 +16,53 @@ export function periodoGestion(p: URLSearchParams) {
 
 // Cada resumen distribuye nueve consultas; limitar el trabajo simultáneo
 // mantiene capacidad del pool para el formulario y otras rutas.
-const esperaGestion: Array<() => void> = []
-let gestionesActivas = 0
-
-export async function gestionInvitaciones(p: URLSearchParams, exportar = false) {
-    if (gestionesActivas < 2) gestionesActivas++
-    else {
-        if (esperaGestion.length >= 48) throw new VozClienteError('Gestión ocupada. Volvé a intentar.', 503)
-        await new Promise<void>(resolver => esperaGestion.push(resolver))
-    }
-    try {
-        return await consultarGestion(p, exportar)
-    } finally {
-        const siguiente = esperaGestion.shift()
-        if (siguiente) siguiente()
-        else gestionesActivas--
+function crearCola(maximo: number) {
+    let activas = 0
+    const pendientes: (() => void)[] = []
+    return async function ejecutar<T>(fn: () => Promise<T>, signal?: AbortSignal) {
+        const ocupado = () => new VozClienteError('Gestión ocupada. Volvé a intentar.', 503)
+        if (signal?.aborted) throw ocupado()
+        if (activas < maximo) activas++
+        else {
+            if (pendientes.length >= 48) throw ocupado()
+            await new Promise<void>((resolve, reject) => {
+                const limpiar = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancelar) }
+                const cancelar = () => {
+                    const i = pendientes.indexOf(entrar)
+                    if (i >= 0) pendientes.splice(i, 1)
+                    limpiar()
+                    reject(ocupado())
+                }
+                const entrar = () => { limpiar(); resolve() }
+                const timer = setTimeout(cancelar, 8000)
+                pendientes.push(entrar)
+                signal?.addEventListener('abort', cancelar, { once: true })
+            })
+        }
+        try {
+            if (signal?.aborted) throw ocupado()
+            return await fn()
+        } finally {
+            const siguiente = pendientes.shift()
+            if (siguiente) siguiente()
+            else activas--
+        }
     }
 }
 
-async function consultarGestion(p: URLSearchParams, exportar: boolean) {
+const rapida = crearCola(3)
+const pesada = crearCola(2)
+export const seccionesGestion = ['bandeja', 'resumen', 'sucursales', 'enlaces', 'opiniones', 'estadisticas', 'sedes'] as const
+
+export function gestionInvitaciones(p: URLSearchParams, exportar = false, signal?: AbortSignal) {
+    const seccion = exportar ? (p.get('csv') === 'invitaciones' ? 'bandeja' : p.get('csv')) : p.get('seccion')
+    if (seccion && !seccionesGestion.some(s => s === seccion)) throw new VozClienteError('Sección inválida.')
+    const cola = !exportar && (seccion === 'bandeja' || seccion === 'sedes') ? rapida : pesada
+    return cola(() => consultarGestion(p, exportar, seccion), signal)
+}
+
+async function consultarGestion(p: URLSearchParams, exportar: boolean, seccion: string | null) {
+    const incluye = (...nombres: string[]) => !seccion || nombres.includes(seccion)
     const { inicio, fin } = periodoGestion(p)
     const ahora = new Date()
     const proximo = new Date(+ahora + 3 * 86400000)
@@ -67,19 +95,19 @@ async function consultarGestion(p: URLSearchParams, exportar: boolean) {
             EXISTS (SELECT 1 FROM voz_auditoria a WHERE a.entidad='INVITACION' AND a.entidad_id=i.id AND a.accion='REEMITIR') AS reemitida
             ${origen} ORDER BY i.created_at DESC, i.id LIMIT ${limite} OFFSET ${exportar ? 0 : (pagina - 1) * limite}`
     if (exportar && p.get('csv') === 'invitaciones') {
-        return { filas: await listar(), pagina, limite, total: 0, resumen: {}, comparacion: [],
+        return { filas: await listar(), pagina, limite, total: 0, resumen: {} as Record<string, number | null>, comparacion: [],
             actividad: [], enlaces: [], agrupadas: [], sedes: [],
             totalEnlaces: 0, totalOpinionesEnlaces: 0, totalAgrupadas: 0, totalOpiniones: 0 }
     }
     const [filas, conteo, resumen, actividad, enlaces, agrupadas, sedes, opinionesSede, config] = await Promise.all([
-        listar(),
-        prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total ${origen}`,
-        prisma.$queryRaw<({ sedeId: string | null; general: boolean } & Record<string, number | null>)[]>`WITH cohorte AS (
+        incluye('bandeja') ? listar() : [],
+        incluye('bandeja') ? prisma.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total ${origen}` : [],
+        incluye('resumen', 'sucursales') ? prisma.$queryRaw<({ sedeId: string | null; general: boolean } & Record<string, number | null>)[]>`WITH cohorte AS (
             SELECT i.*, e.ubicacion_id, ${estado} AS estado, a.entidad_id IS NOT NULL AS reemitida
             FROM voz_invitaciones i JOIN voz_pedidos_externos e ON e.id=i.pedido_externo_id
             LEFT JOIN (SELECT DISTINCT entidad_id FROM voz_auditoria WHERE entidad='INVITACION' AND accion='REEMITIR') a ON a.entidad_id=i.id
             WHERE ${Prisma.join(filtrosCohorte, ' AND ')}
-        ) SELECT ubicacion_id AS "sedeId", grouping(ubicacion_id)=1 AS general,
+        ) SELECT ${seccion === 'resumen' ? Prisma.sql`NULL::text AS "sedeId", true AS general` : Prisma.sql`ubicacion_id AS "sedeId", grouping(ubicacion_id)=1 AS general`},
             count(*)::int AS generadas, count(DISTINCT pedido_externo_id)::int AS pedidos,
             count(enviada_at)::int AS enviadas, count(respondida_at)::int AS respondidas,
             count(*) FILTER (WHERE enviada_at IS NOT NULL AND respondida_at IS NOT NULL)::int AS "respondidasConEnvio",
@@ -97,18 +125,18 @@ async function consultarGestion(p: URLSearchParams, exportar: boolean) {
             percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM respondida_at-created_at)) FILTER (WHERE respondida_at >= created_at) AS "medianaGeneracion",
             avg(extract(epoch FROM respondida_at-enviada_at)) FILTER (WHERE enviada_at >= created_at AND respondida_at >= enviada_at)::float8 AS "promedioEnvio",
             percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM respondida_at-enviada_at)) FILTER (WHERE enviada_at >= created_at AND respondida_at >= enviada_at) AS "medianaEnvio"
-            FROM cohorte GROUP BY GROUPING SETS ((), (ubicacion_id))`,
-        prisma.$queryRaw<Record<string, number>[]>`SELECT count(*) FILTER (WHERE created_at >= ${inicio} AND created_at < ${fin})::int AS generadas,
+            FROM cohorte GROUP BY ${seccion === 'resumen' ? Prisma.sql`GROUPING SETS (())` : Prisma.sql`GROUPING SETS ((), (ubicacion_id))`}` : [],
+        incluye('resumen') ? prisma.$queryRaw<Record<string, number>[]>`SELECT count(*) FILTER (WHERE created_at >= ${inicio} AND created_at < ${fin})::int AS generadas,
             count(*) FILTER (WHERE enviada_at >= ${inicio} AND enviada_at < ${fin})::int AS enviadas,
-            count(*) FILTER (WHERE respondida_at >= ${inicio} AND respondida_at < ${fin})::int AS respondidas FROM voz_invitaciones`,
-        prisma.$queryRaw<Record<string, unknown>[]>`SELECT e.id, e.nombre, e.origen, e.campana, e.activo,
+            count(*) FILTER (WHERE respondida_at >= ${inicio} AND respondida_at < ${fin})::int AS respondidas FROM voz_invitaciones` : [],
+        incluye('enlaces', 'estadisticas') ? prisma.$queryRaw<Record<string, unknown>[]>`SELECT e.id, e.nombre, e.origen, e.campana, e.activo,
             u.nombre AS "sucursalPredeterminada", os.nombre AS "sucursalOpinion", count(o.id)>0 AS participacion,
             count(*) OVER ()::int AS "totalGrupos", sum(count(o.id)) OVER ()::int AS "totalOpiniones",
             count(o.id)::int AS opiniones FROM voz_enlaces_generales e LEFT JOIN ubicaciones u ON u.id=e.ubicacion_id
             LEFT JOIN voz_opiniones o ON o.enlace_general_id=e.id AND o.created_at >= ${inicio} AND o.created_at < ${fin} ${sedeOpinion}
             LEFT JOIN ubicaciones os ON os.id=o.ubicacion_id WHERE o.id IS NOT NULL OR (true ${sedeSinOpiniones})
-            GROUP BY e.id,u.nombre,os.id,os.nombre ORDER BY opiniones DESC,e.id,os.id LIMIT ${exportar ? 10001 : 100}`,
-        prisma.$queryRaw<Record<string, unknown>[]>`SELECT (o.created_at - interval '3 hours')::date::text AS dia,
+            GROUP BY e.id,u.nombre,os.id,os.nombre ORDER BY opiniones DESC,e.id,os.id LIMIT ${exportar ? 10001 : 100}` : [],
+        incluye('opiniones', 'estadisticas') ? prisma.$queryRaw<Record<string, unknown>[]>`SELECT (o.created_at - interval '3 hours')::date::text AS dia,
             coalesce(u.nombre,'Sin sucursal identificada') AS sucursal,
             CASE WHEN o.tipo='VINCULADA' THEN 'PEDIDO' WHEN e.ubicacion_id IS NOT NULL THEN 'ENLACE_PREDETERMINADA'
                  WHEN o.ubicacion_id IS NOT NULL THEN 'CLIENTE' ELSE 'SIN_SUCURSAL' END AS atribucion,
@@ -117,21 +145,22 @@ async function consultarGestion(p: URLSearchParams, exportar: boolean) {
             sum(count(*)) OVER ()::int AS "totalOpiniones"
             FROM voz_opiniones o LEFT JOIN voz_enlaces_generales e ON e.id=o.enlace_general_id
             LEFT JOIN ubicaciones u ON u.id=o.ubicacion_id WHERE o.created_at >= ${inicio} AND o.created_at < ${fin}
-            ${sedeOpinion} GROUP BY 1,2,3,4,5,6 ORDER BY 1,2,3,4,5,6 LIMIT ${exportar ? 10001 : 100}`,
-        prisma.ubicacion.findMany({ select: { id: true, nombre: true, tipo: true, activo: true }, orderBy: { nombre: 'asc' } }),
-        prisma.$queryRaw<{ sedeId: string | null; total: number }[]>`SELECT o.ubicacion_id AS "sedeId", count(*)::int AS total
+            ${sedeOpinion} GROUP BY 1,2,3,4,5,6 ORDER BY 1,2,3,4,5,6 LIMIT ${exportar ? 10001 : 100}` : [],
+        incluye('sucursales', 'sedes') ? prisma.ubicacion.findMany({ select: { id: true, nombre: true, tipo: true, activo: true }, orderBy: { nombre: 'asc' } }) : [],
+        incluye('sucursales') ? prisma.$queryRaw<{ sedeId: string | null; total: number }[]>`SELECT o.ubicacion_id AS "sedeId", count(*)::int AS total
             FROM voz_opiniones o WHERE o.enlace_general_id IS NOT NULL AND o.created_at >= ${inicio} AND o.created_at < ${fin}
-            ${sedeOpinion} GROUP BY o.ubicacion_id`,
-        obtenerConfiguracionVoz(),
+            ${sedeOpinion} GROUP BY o.ubicacion_id` : [],
+        incluye('sucursales') ? obtenerConfiguracionVoz() : null,
     ])
     function metricas({ sedeId, general, ...m }: typeof resumen[number]) {
         return { sedeId, general, valores: { ...m, tasaGeneradas: porcentaje(m.respondidas, m.generadas),
             tasaEnviadas: porcentaje(m.respondidasConEnvio, m.enviadas) } as Record<string, number | null> }
     }
-    const r = metricas(resumen.find(x => x.general)!).valores
+    const general = resumen.find(x => x.general)
+    const r: Record<string, number | null> = general ? metricas(general).valores : {}
     const actividadSede = new Map(resumen.filter(x => !x.general).map(x => [x.sedeId, metricas(x).valores]))
     const opiniones = new Map(opinionesSede.map(x => [x.sedeId, x.total]))
-    const habilitadas = new Set(config.valor.sucursalesHabilitadas as string[])
+    const habilitadas = new Set((config?.valor.sucursalesHabilitadas ?? []) as string[])
     const locales = sedes.filter(s => s.tipo === 'LOCAL' && s.activo)
     const ids = new Set([...locales.filter(x => habilitadas.has(x.id)).map(x => x.id), ...actividadSede.keys(), ...opiniones.keys(), null])
     const vacio = Object.fromEntries(Object.keys(r).map(k => [k, /^(tasa|promedio|mediana)/.test(k) ? null : 0]))
@@ -139,8 +168,8 @@ async function consultarGestion(p: URLSearchParams, exportar: boolean) {
         sucursal: id === null ? 'Sin sucursal identificada' : sedes.find(s => s.id === id)?.nombre ?? id,
         ...(actividadSede.get(id) ?? vacio), opinionesEnlace: opiniones.get(id) ?? 0,
     }))
-    return { filas, pagina, limite, total: conteo[0].total, resumen: r, comparacion,
-        actividad, enlaces, agrupadas, sedes: locales,
+    return { filas, pagina, limite, total: conteo[0]?.total ?? 0, resumen: r, comparacion,
+        actividad, enlaces, agrupadas, sedes: locales, actualizadoAt: new Date().toISOString(),
         totalEnlaces: Number(enlaces[0]?.totalGrupos ?? 0), totalOpinionesEnlaces: Number(enlaces[0]?.totalOpiniones ?? 0),
         totalAgrupadas: Number(agrupadas[0]?.totalGrupos ?? 0), totalOpiniones: Number(agrupadas[0]?.totalOpiniones ?? 0) }
 }

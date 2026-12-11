@@ -281,3 +281,5 @@ Las escrituras con cuerpo requieren JSON acotado y comprueban Origin cuando est�
 ### Rendimiento 6.2.1
 
 La consulta de cohortes deduplica las reemisiones antes de unirlas. El CSV de invitaciones sólo ejecuta el listado acotado. La vista previa del QR usa SVG y mantiene la validación de disponibilidad. Ver docs/auditorias/voz-cliente-etapa-6-2-1.md.
+
+La API de gestión admite seccion para cargar bandeja, resumen, sucursales, estadísticas o sedes en forma independiente. Las colas limitan el trabajo y la espera por proceso. Ver docs/auditorias/voz-cliente-etapa-6-2-2.md.

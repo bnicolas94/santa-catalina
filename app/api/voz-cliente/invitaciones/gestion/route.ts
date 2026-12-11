@@ -13,7 +13,7 @@ export async function GET(request: Request) {
         const p = new URL(request.url).searchParams
         const tipo = p.get('csv')
         if (tipo && !['invitaciones', 'resumen', 'enlaces', 'opiniones', 'sucursales'].includes(tipo)) throw new VozClienteError('Exportación inválida.')
-        const d = await gestionInvitaciones(p, !!tipo)
+        const d = await gestionInvitaciones(p, !!tipo, request.signal)
         if (!tipo) return NextResponse.json(d, { headers })
         const filas = tipo === 'invitaciones' ? d.filas : tipo === 'enlaces' ? d.enlaces : tipo === 'opiniones' ? d.agrupadas : tipo === 'sucursales' ? d.comparacion : [
             ...Object.entries(d.resumen).map(([metrica, valor]) => ({ metrica, valor: valor ?? 'N/D',
