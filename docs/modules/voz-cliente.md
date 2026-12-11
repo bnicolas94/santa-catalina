@@ -305,3 +305,6 @@ La corrección 6.3.1 agrega viewport móvil explícito, nombres diferenciados pa
 La etapa 6.3.2 validó Docker/PostgreSQL local, consumo real, reejecución idempotente, estados expirado/revocado, configuración manual y nueve diagnósticos de integridad. El cierre UX-004/005 sigue bloqueado porque el navegador del agente no pudo alcanzar localhost y Edge headless no produjo capturas. Ver `docs/auditorias/voz-cliente-etapa-6-3-2.md`.
 
 Los enlaces generales pueden generar en desarrollo un QR de prueba con `VOZ_LOCAL_QR=true` únicamente para localhost o redes privadas. La URL y el material imprimible muestran `PRUEBA — NO DISTRIBUIR`; producción continúa exigiendo el origen HTTPS canónico. No se enviaron invitaciones ni comunicaciones reales. Las capturas y el detalle de validación están en `docs/auditorias/voz-cliente-etapa-6-3.md`.
+### Preparación técnica 6.4.1
+
+La candidata se trabaja en `codex/voz-cliente-etapa-6-4`, a partir del cierre 6.3.2. La corrección UX-014 conserva el `viewBox` original dentro de un SVG anidado de 1200×1200, mantiene el banner `PRUEBA — NO DISTRIBUIR` y fue rasterizada y decodificada correctamente en pruebas. No se habilita producción ni se modifican variables de Railway. La auditoría técnica y sus limitaciones están en `docs/auditorias/voz-cliente-etapa-6-4-1.md`.
