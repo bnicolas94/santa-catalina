@@ -1,3 +1,4 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { autorizarVoz, errorVoz } from '@/lib/voz-cliente/api'
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
     const auth = await autorizarVoz('permisoVozCasos')
     if (auth.rechazo) return auth.rechazo
     try {
-        const d = objeto(await request.json())
+        const d = objeto(await leerJsonVoz(request))
         if (typeof d.opinionId !== 'string' || Object.keys(d).some(k => k !== 'opinionId')) throw new VozClienteError('Opinión inválida.')
         return NextResponse.json(await crearCaso(d.opinionId, auth.user.id!), { status: 201, headers: { 'Cache-Control': 'no-store' } })
     } catch (error) { return errorVoz(error) }

@@ -1,3 +1,4 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { obtenerConfiguracionVoz } from '@/lib/voz-cliente/configuracion'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     const auth = await autorizarVoz('permisoVozInvitaciones')
     if (auth.rechazo) return auth.rechazo
     try {
-        const enlace = await guardarEnlaceGeneral(await request.json(), auth.user.id!)
+        const enlace = await guardarEnlaceGeneral(await leerJsonVoz(request), auth.user.id!)
         return NextResponse.json({ id: enlace.id }, { headers })
     } catch (e) { return errorVoz(e) }
 }

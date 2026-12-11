@@ -38,6 +38,7 @@ export async function gestionInvitaciones(p: URLSearchParams, exportar = false) 
     if (p.get('vence') === 'vencida') filtros.push(Prisma.sql`(${estado}) = 'VENCIDA'`)
     const sede = p.get('sede')
     const sedeOpinion = !sede ? Prisma.empty : sede === '-' ? Prisma.sql`AND o.ubicacion_id IS NULL` : Prisma.sql`AND o.ubicacion_id = ${sede}`
+    const sedeSinOpiniones = !sede ? Prisma.empty : sede === '-' ? Prisma.sql`AND e.ubicacion_id IS NULL` : Prisma.sql`AND e.ubicacion_id = ${sede}`
     const origen = Prisma.sql`FROM voz_invitaciones i JOIN voz_pedidos_externos e ON e.id=i.pedido_externo_id
         LEFT JOIN ubicaciones u ON u.id=e.ubicacion_id WHERE ${Prisma.join(filtros, ' AND ')}`
     const [filas, conteo, resumen, actividad, enlaces, agrupadas, sedes, opinionesSede, config] = await Promise.all([
@@ -73,11 +74,11 @@ export async function gestionInvitaciones(p: URLSearchParams, exportar = false) 
             count(*) FILTER (WHERE enviada_at >= ${inicio} AND enviada_at < ${fin})::int AS enviadas,
             count(*) FILTER (WHERE respondida_at >= ${inicio} AND respondida_at < ${fin})::int AS respondidas FROM voz_invitaciones`,
         prisma.$queryRaw<Record<string, unknown>[]>`SELECT e.id, e.nombre, e.origen, e.campana, e.activo,
-            u.nombre AS "sucursalPredeterminada", os.nombre AS "sucursalOpinion",
+            u.nombre AS "sucursalPredeterminada", os.nombre AS "sucursalOpinion", count(o.id)>0 AS participacion,
             count(*) OVER ()::int AS "totalGrupos", sum(count(o.id)) OVER ()::int AS "totalOpiniones",
             count(o.id)::int AS opiniones FROM voz_enlaces_generales e LEFT JOIN ubicaciones u ON u.id=e.ubicacion_id
-            LEFT JOIN voz_opiniones o ON o.enlace_general_id=e.id AND o.created_at >= ${inicio} AND o.created_at < ${fin}
-            LEFT JOIN ubicaciones os ON os.id=o.ubicacion_id WHERE true ${sedeOpinion}
+            LEFT JOIN voz_opiniones o ON o.enlace_general_id=e.id AND o.created_at >= ${inicio} AND o.created_at < ${fin} ${sedeOpinion}
+            LEFT JOIN ubicaciones os ON os.id=o.ubicacion_id WHERE o.id IS NOT NULL OR (true ${sedeSinOpiniones})
             GROUP BY e.id,u.nombre,os.id,os.nombre ORDER BY opiniones DESC,e.id,os.id LIMIT ${exportar ? 10001 : 100}`,
         prisma.$queryRaw<Record<string, unknown>[]>`SELECT (o.created_at - interval '3 hours')::date::text AS dia,
             coalesce(u.nombre,'Sin sucursal identificada') AS sucursal,

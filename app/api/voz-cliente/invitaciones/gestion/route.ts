@@ -23,10 +23,10 @@ export async function GET(request: Request) {
             ...Object.entries(d.actividad[0] ?? {}).map(([metrica, valor]) => ({ metrica, valor, definicion: 'Actividad global por fecha del evento' })),
         ]
         if (filas.length > 10000) throw new VozClienteError('La exportación supera 10.000 filas. Acotá el período o los filtros.')
-        const columnas = Object.keys(filas[0] ?? {})
+        const columnas = Object.keys(filas[0] ?? {}).filter(c => !['totalGrupos', 'totalOpiniones'].includes(c))
         return new Response(generarCsv(columnas, filas.map(f => columnas.map(c => {
             const v = (f as Record<string, unknown>)[c]
-            return v instanceof Date ? v.toISOString() : v
+            return v instanceof Date ? v.toISOString() : tipo === 'sucursales' && v == null ? 'N/D' : v
         }))), { headers: { ...headers, 'Content-Type': 'text/csv; charset=utf-8',
             'Content-Disposition': `attachment; filename="voz-${tipo}.csv"` } })
     } catch (e) { return errorVoz(e) }

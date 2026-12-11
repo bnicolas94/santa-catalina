@@ -1,3 +1,4 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
@@ -5,7 +6,7 @@ import { autorizarVoz, errorVoz } from '@/lib/voz-cliente/api'
 import { crearOportunidad } from '@/lib/voz-cliente/oportunidades'
 import { filtrosOportunidad } from '@/lib/voz-cliente/oportunidades-filtros'
 import { tienePermisoEnSesion } from '@/lib/auth/permisosSesion'
-import { VozClienteError } from '@/lib/voz-cliente/reglas'
+import { objeto, VozClienteError } from '@/lib/voz-cliente/reglas'
 
 export async function GET(request: Request) {
     const auth = await autorizarVoz('permisoVozOportunidades')
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
     const auth = await autorizarVoz('permisoVozOportunidades')
     if (auth.rechazo) return auth.rechazo
     try {
-        const input = await request.json()
+        const input = objeto(await leerJsonVoz(request))
         if (input?.casoId && !tienePermisoEnSesion(auth.session, 'permisoVozCasos')) throw new VozClienteError('Para usar un caso se requiere el permiso de Gestión de casos.', 403)
         return NextResponse.json(await crearOportunidad(input, auth.user.id!), { status: 201, headers: { 'Cache-Control': 'no-store' } })
     }

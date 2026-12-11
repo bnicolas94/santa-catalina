@@ -269,3 +269,7 @@ La comparación por sucursal y su CSV usan la sede histórica del pedido para m�
 El historial muestra motivo, invitación anterior y confirmación administrativa cuando están registrados, junto con actor y fecha.
 
 Validación del cierre: TypeScript, lint dirigido, 58/58 pruebas del módulo, integración aislada con 102 grupos ficticios y build Webpack aprobados.
+
+### Auditoría 6.1
+
+Las APIs verifican empleado activo y limitan los cuerpos JSON por bytes. El CSV de sucursales presenta N/D y los CSV agrupados omiten totales globales repetidos. Ver docs/auditorias/voz-cliente-etapa-6-1.md.

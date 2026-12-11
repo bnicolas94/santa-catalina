@@ -1,3 +1,4 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { urlPublicaVoz } from '@/lib/voz-cliente/enlaces-generales'
 import { telefonoManual, ubicacionInequivoca } from '@/lib/voz-cliente/invitaciones-reglas'
 import { NextResponse } from 'next/server'
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
     const auth = await autorizarVoz('permisoVozInvitaciones')
     if (auth.rechazo) return auth.rechazo
     try {
-        const d = objeto(await request.json())
+        const d = objeto(await leerJsonVoz(request))
         const referencia = { spreadsheetId: texto(d.spreadsheetId, 'Spreadsheet', 150), hoja: texto(d.hoja, 'Hoja', 80),
             externalId: texto(d.externalId, 'ID externo', 150) }
         const origen = urlPublicaVoz('/')
@@ -37,7 +38,7 @@ export async function PATCH(request: Request) {
     const auth = await autorizarVoz('permisoVozInvitaciones')
     if (auth.rechazo) return auth.rechazo
     try {
-        const d = objeto(await request.json())
+        const d = objeto(await leerJsonVoz(request))
         const id = texto(d.id, 'Invitación', 100)
         const revocar = d.accion === 'REVOCAR'
         if (!revocar && d.accion !== 'MARCAR_ENVIADA') throw new VozClienteError('Acción inválida.')

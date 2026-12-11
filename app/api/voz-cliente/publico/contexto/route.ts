@@ -1,3 +1,4 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { NextResponse } from 'next/server'
 import { exigirLimitePublico } from '@/lib/voz-cliente/limite-publico'
 import { obtenerContextoPublico } from '@/lib/voz-cliente/publico'
@@ -10,11 +11,9 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: Request) {
     try {
         if (Number(request.headers.get('content-length') ?? 0) > 2048) throw new VozClienteError('Solicitud demasiado extensa.', 413)
-        const raw = await request.text()
-        if (raw.length > 2048) throw new VozClienteError('Solicitud demasiado extensa.', 413)
         const ip = ipPublica(request.headers)
         await exigirLimitePublico(ip, 'contexto_opinion', 60)
-        const contexto = await obtenerContextoPublico(JSON.parse(raw))
+        const contexto = await obtenerContextoPublico(await leerJsonVoz(request, 4096))
         return NextResponse.json(contexto.publico, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } })
     } catch (error) {
         const respuesta = errorVoz(error)

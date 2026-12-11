@@ -1,3 +1,4 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { getServerSession } from 'next-auth'
@@ -30,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!tienePermisoEnSesion(session, 'permisoVozOportunidades') || !tienePermisoEnSesion(session, 'permisoDiarioErrores'))
         return NextResponse.json({ error: 'Se requieren permisos de ambos módulos.' }, { status: 403 })
     try {
-        const { id } = await params, d = objeto(await request.json())
+        const { id } = await params, d = objeto(await leerJsonVoz(request))
         if (d.confirmado !== true || !texto(d.justificacion, 'Justificación', 1000)) throw new VozClienteError('Confirmá el error interno y justificá el vínculo.')
         if (!!d.registroId === !!d.registro) throw new VozClienteError('Elegí un registro existente o ingresá uno nuevo.')
         const resultado = await prisma.$transaction(async tx => {

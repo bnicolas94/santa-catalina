@@ -1,3 +1,4 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { NextResponse } from 'next/server'
 import { errorVoz } from '@/lib/voz-cliente/api'
 import { exigirLimitePublico } from '@/lib/voz-cliente/limite-publico'
@@ -12,9 +13,7 @@ export async function POST(request: Request) {
         if (Number(request.headers.get('content-length') ?? 0) > 16_000) throw new VozClienteError('La respuesta es demasiado extensa.', 413)
         const ip = ipPublica(request.headers)
         await exigirLimitePublico(ip, 'enviar_opinion', 8)
-        const raw = await request.text()
-        if (raw.length > 16_000) throw new VozClienteError('La respuesta es demasiado extensa.', 413)
-        const resultado = await enviarOpinionPublica(JSON.parse(raw))
+        const resultado = await enviarOpinionPublica(await leerJsonVoz(request, 16_000))
         return NextResponse.json(resultado, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } })
     } catch (error) {
         const respuesta = errorVoz(error)
