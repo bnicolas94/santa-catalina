@@ -1,0 +1,5 @@
+{"scenario":"pedido_valido_sin_invitacion","mode":"parcial","http":503,"snapshotsAntes":0,"snapshotsDespues":0,"invitacionesNuevas":0}
+{"scenario":"pedido_valido_sin_invitacion","mode":"total","http":503,"snapshotsAntes":0,"snapshotsDespues":0,"invitacionesNuevas":0}
+{"scenario":"cliente_anonimo","tipo":"invitacion","cookies":false,"authorization":false,"contexto":200,"recepcion":200,"persistidas":1}
+{"scenario":"cliente_anonimo","tipo":"libre","cookies":false,"authorization":false,"contexto":200,"recepcion":200,"persistidas":1}
+{"scenario":"cliente_anonimo","tipo":"enlace","cookies":false,"authorization":false,"contexto":200,"recepcion":200,"persistidas":1}
