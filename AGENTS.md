@@ -288,3 +288,5 @@ La etapa 5.4 usa PostgreSQL para bandeja, cohortes, actividad y CSV bajo Gestió
 El resumen 5.4 separa cohorte estadística de filtros operativos. La comparación de invitaciones usa la sede fotografiada; las opiniones por enlace se agrupan por sede registrada. Ver docs/modules/voz-cliente.md.
 
 Auditoría de Voz del cliente 6.1: las APIs administrativas verifican empleado activo y los controladores con cuerpo usan JSON acotado. Ver docs/auditorias/voz-cliente-etapa-6-1.md.
+
+Auditoría 6.2 de Voz del cliente: las APIs resuelven permisos vigentes y rechazan escrituras de origen no autorizado. Ver docs/auditorias/voz-cliente-etapa-6-2.md.

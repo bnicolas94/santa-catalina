@@ -1,6 +1,8 @@
+import { verificarOrigenVoz } from './origen'
 import { VozClienteError } from './reglas'
 
 export async function leerJsonVoz(request: Request, maximo = 128_000): Promise<unknown> {
+    if (!new URL(request.url).pathname.includes('/publico/')) verificarOrigenVoz(request)
     if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) {
         throw new VozClienteError('Se requiere un cuerpo JSON.', 415)
     }

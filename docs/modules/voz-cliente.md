@@ -273,3 +273,7 @@ Validación del cierre: TypeScript, lint dirigido, 58/58 pruebas del módulo, in
 ### Auditoría 6.1
 
 Las APIs verifican empleado activo y limitan los cuerpos JSON por bytes. El CSV de sucursales presenta N/D y los CSV agrupados omiten totales globales repetidos. Ver docs/auditorias/voz-cliente-etapa-6-1.md.
+
+### Auditoría 6.2
+
+Las escrituras con cuerpo requieren JSON acotado y comprueban Origin cuando está presente contra NEXTAUTH_URL y VOZ_URL_PUBLICA. Las APIs recalculan permisos desde la base y rechazan si no pueden verificarlos. Los resultados locales y sus límites están en docs/auditorias/voz-cliente-etapa-6-2.md.

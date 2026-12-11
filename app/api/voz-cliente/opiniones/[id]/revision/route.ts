@@ -1,13 +1,15 @@
+import { leerJsonVoz } from '@/lib/voz-cliente/leer-json'
 import { Prisma } from '@prisma/client'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { autorizarVoz, errorVoz } from '@/lib/voz-cliente/api'
 import { VozClienteError } from '@/lib/voz-cliente/reglas'
 
-export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
     const auth = await autorizarVoz('permisoVozCasos')
     if (auth.rechazo) return auth.rechazo
     try {
+        await leerJsonVoz(request, 4096)
         const { id } = await params
         return NextResponse.json(await prisma.$transaction(async tx => {
             const opinion = await tx.vozOpinion.findUnique({ where: { id }, select: { id: true } })
