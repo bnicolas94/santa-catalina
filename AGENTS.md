@@ -1,6 +1,6 @@
 # Contexto operativo de Santa Catalina
 
-Etapa Voz 6.4.2.4: se corrigió la colisión de `tipo` de informe con el filtro de opinión en el CSV. Verificadores HTTP y carreras usan exclusivamente `voz_stage6423_linux`; externos ahora ejecuta recepciones y consultas reales durante cuatro fallos inyectados. Build Linux, TypeScript, lint y 63 pruebas Voz pasan; suite ERP 688/689 conserva Nota libre histórica. NO-GO formal por reversa de consolidación ausente, deadlock de consolidaciones opuestas y recorridos HTTP completos pendientes. Ver `docs/auditorias/voz-cliente-etapa-6-4-2-4.md`.
+Etapa Voz 6.4.2.5: consolidar bloquea ambas oportunidades en orden de ID y traduce conflictos serializables a 409; diez carreras HTTP pasaron sin 500. El recorrido real de emisión/recepción HTTP se validó con fetch interceptado sólo por un runner aislado, sin bypass productivo. CSV usa `informe` y conserva el filtro `tipo`, con compatibilidad histórica. Consolidar es irreversible; las reversas originales corresponden a exclusiones. La UI solicita confirmación explícita. Build Linux, TypeScript, lint y 63 pruebas Voz pasan; ERP 688/689 conserva Nota libre histórica. GO técnico de estas incidencias, sujeto a auditoría y autorización antes de producción. Ver `docs/auditorias/voz-cliente-etapa-6-4-2-5.md`.
 
 > Última verificación: 2026-12-10. Este es el punto de entrada para trabajar en el repositorio sin relevar la aplicación completa en cada tarea.
 

@@ -1,0 +1,4 @@
+{"recorridoHttp":true,"snapshot":true,"auditoria":true,"consumoUnico":true,"idempotencia":true,"atribucion":true,"permisos":true}
+{"mode":"parcial","emisionHttp":503,"invitacionesNuevas":0,"libreHttp":200,"enlaceHttp":200}
+{"mode":"total","emisionHttp":503,"invitacionesNuevas":0,"libreHttp":200,"enlaceHttp":200}
+{"fetchInterceptadoEnServidor":true,"lecturas":12}

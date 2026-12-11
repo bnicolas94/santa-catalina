@@ -241,6 +241,18 @@ export async function consolidarOportunidades(principalId: string, input: unknow
     const justificacion = texto(d.justificacion, 'Justificación', 1000)
     if (principalId === secundariaId) throw new VozClienteError('Seleccioná dos oportunidades distintas.')
     return prisma.$transaction(async tx => {
+        // Ambas direcciones adquieren las mismas filas en el mismo orden.
+        // Evita el ciclo A espera B / B espera A sin reducir el aislamiento.
+        try {
+            await tx.$queryRaw`SELECT id FROM voz_oportunidades WHERE id IN (${principalId}, ${secundariaId}) ORDER BY id FOR UPDATE`
+        } catch (error) {
+            // $queryRaw representa la serialización como P2010, no P2034.
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2010'
+                && ['40001', '40P01'].includes(String(error.meta?.code))) {
+                throw new VozClienteError('Las oportunidades cambiaron en otra operación. Recargá antes de consolidar.', 409)
+            }
+            throw error
+        }
         const [principal, secundaria] = await Promise.all([
             tx.vozOportunidad.findUnique({ where: { id: principalId }, include: { opiniones: true, exclusiones: { where: { revertidaAt: null } } } }),
             tx.vozOportunidad.findUnique({ where: { id: secundariaId }, include: { opiniones: true, exclusiones: { where: { revertidaAt: null } } } }),

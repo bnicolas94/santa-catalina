@@ -7,15 +7,21 @@ import { leerFiltrosVoz, whereVoz } from '@/lib/voz-cliente/panel-filtros'
 import { VozClienteError } from '@/lib/voz-cliente/reglas'
 
 export async function GET(request: Request) {
-    const params = new URL(request.url).searchParams, tipo = params.get('tipo') ?? ''
+    const params = new URL(request.url).searchParams, tipos = params.getAll('tipo')
+    const tipo = params.get('informe') ?? tipos.at(-1) ?? ''
     const permiso = ['resenas'].includes(tipo) ? 'permisoVozVer' : ['casos_abiertos', 'casos_resueltos'].includes(tipo) ? 'permisoVozCasos' : 'permisoVozEstadisticas'
     const auth = await autorizarVoz(permiso)
     if (auth.rechazo) return auth.rechazo
     try {
         if (!['resenas', 'aspectos', 'sucursales', 'motivos', 'casos_abiertos', 'casos_resueltos'].includes(tipo)) throw new VozClienteError('Exportación inválida.')
-        // «tipo» selecciona el informe aquí; no es el filtro LIBRE/VINCULADA.
+        // Las URLs antiguas usan tipo para el informe; las nuevas conservan
+        // tipo=LIBRE/VINCULADA y seleccionan el CSV con informe.
         const filtros = new URLSearchParams(params)
-        filtros.delete('tipo')
+        if (!params.has('informe')) {
+            filtros.delete('tipo')
+            const tipoOpinion = tipos.find(valor => valor === 'LIBRE' || valor === 'VINCULADA')
+            if (tipoOpinion) filtros.set('tipo', tipoOpinion)
+        }
         const f = leerFiltrosVoz(filtros)
         let csv = ''
         if (tipo === 'resenas' || tipo.startsWith('casos_')) {

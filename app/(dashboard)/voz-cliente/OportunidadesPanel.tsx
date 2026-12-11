@@ -26,7 +26,10 @@ type DuplicadoDiario = { id: string; fecha: string; error: string; area: { nombr
 class ErrorConDatos extends Error { constructor(message: string, public data?: Record<string, unknown>) { super(message) } }
 
 const leer = async <T,>(url: string): Promise<T> => { const r = await fetch(url); const d = await r.json(); if (!r.ok) throw new Error(d.error || 'No se pudo cargar.'); return d }
-const enviar = async (url: string, method: string, body: unknown) => { const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await r.json(); if (!r.ok) throw new ErrorConDatos(d.error || 'No se pudo guardar.', d); return d }
+const enviar = async (url: string, method: string, body: unknown) => {
+    if (url.endsWith('/consolidar') && !window.confirm('La consolidación es irreversible: no podrás separar nuevamente estas oportunidades. Se conservarán el historial, las evidencias, las acciones y las evaluaciones; la gestión continuará desde la principal. ¿Confirmás la consolidación?')) throw new Error('Consolidación cancelada.')
+    const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await r.json(); if (!r.ok) throw new ErrorConDatos(d.error || 'No se pudo guardar.', d); return d
+}
 const fecha = (v: string | null) => v ? new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short' }).format(new Date(v)) : '—'
 const estados = ['DETECTADA', 'EN_ANALISIS', 'ACCION_PLANIFICADA', 'EN_EJECUCION', 'EN_SEGUIMIENTO', 'CERRADA']
 const transiciones: Record<string, string[]> = { DETECTADA: ['EN_ANALISIS'], EN_ANALISIS: ['ACCION_PLANIFICADA'], ACCION_PLANIFICADA: ['EN_EJECUCION', 'EN_ANALISIS'], EN_EJECUCION: ['EN_SEGUIMIENTO', 'EN_ANALISIS', 'ACCION_PLANIFICADA'], EN_SEGUIMIENTO: ['CERRADA', 'EN_ANALISIS', 'ACCION_PLANIFICADA'], CERRADA: ['EN_ANALISIS'] }
