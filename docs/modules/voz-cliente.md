@@ -311,3 +311,6 @@ La candidata se trabaja en `codex/voz-cliente-etapa-6-4`, a partir del cierre 6.
 ### Cierre técnico 6.4.1.1
 
 `pngjs` es dependencia de ejecución porque el endpoint genera PNG local; `jsqr` continúa reservado a pruebas. El detector automático requiere `VOZ_RECURRENCIAS_AUTO=true`; producción debe usar `false` explícito y la ejecución manual mantiene su permiso. El build Webpack y la matriz HTTP aislada de permisos se aprobaron en la candidata. Ver `docs/auditorias/voz-cliente-etapa-6-4-1.md`.
+### Simulación productiva 6.4.2
+
+Se verificó un backup cifrado y su restauración en `voz_stage642_restore`. La migración pendiente de enlaces generales se aplicó sólo en esa copia, con integraciones deshabilitadas. El arranque mediante `scripts/start-erp.cjs` respondió correctamente y se detuvo al finalizar. No se modificó producción. Ver `docs/auditorias/voz-cliente-etapa-6-4-2.md`.
