@@ -3,6 +3,7 @@ import { aplicarPermisosIndividuales } from '@/lib/auth/permisosEmpleado'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
 import { getServerSession } from 'next-auth'
+import type { Session } from 'next-auth'
 import { NextResponse } from 'next/server'
 import { authOptions } from '@/lib/auth'
 import { tienePermisoEnSesion } from '@/lib/auth/permisosSesion'
@@ -13,17 +14,15 @@ export function autorizarVoz(permiso: PermissionKey) {
     return autorizarVozAlguno([permiso])
 }
 
-export async function autorizarVozAlguno(permisos: PermissionKey[]) {
-    try {
-        const session = await getServerSession(authOptions)
+export async function resolverPermisosVoz(session: Session | null, permisos: PermissionKey[], db: typeof prisma = prisma) {
         const id = (session?.user as { id?: string } | undefined)?.id
         if (!id) return { rechazo: NextResponse.json({ error: 'Sesión requerida.' }, { status: 401 }) }
-        const empleado = await prisma.empleado.findUnique({ where: { id }, select: {
+        const empleado = await db.empleado.findUnique({ where: { id }, select: {
             activo: true, rol: true, rolRel: true, ubicacion: { select: { tipo: true } },
             permisosIndividuales: { select: { clave: true, permitido: true } },
         } })
         if (!empleado?.activo) return { rechazo: NextResponse.json({ error: 'Sesión requerida.' }, { status: 401 }) }
-        const asignado = empleado.rolRel ?? await prisma.rolEmpleado.findFirst({
+        const asignado = empleado.rolRel ?? await db.rolEmpleado.findFirst({
             where: { nombre: { equals: empleado.rol, mode: 'insensitive' } },
         })
         const rol = asignado?.nombre || empleado.rol
@@ -36,6 +35,12 @@ export async function autorizarVozAlguno(permisos: PermissionKey[]) {
             return { rechazo: NextResponse.json({ error: 'No tenés permiso para esta acción.' }, { status: 403 }) }
         }
         return { user, session: sesionActual }
+}
+
+export async function autorizarVozAlguno(permisos: PermissionKey[]) {
+    try {
+        const session = await getServerSession(authOptions)
+        return await resolverPermisosVoz(session, permisos)
     } catch {
         return { rechazo: NextResponse.json({ error: 'No se pudieron verificar tus permisos.', retentar: true }, { status: 503 }) }
     }

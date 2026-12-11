@@ -298,3 +298,5 @@ Voz del cliente 6.2.2 separa bandeja, resumen, sucursales y estadísticas. Cada 
 La gestión de invitaciones refresca bandeja cada minuto y estadísticas cada cinco minutos con la pestaña visible, con reintento individual. Evidencia en docs/auditorias/voz-cliente-etapa-6-2-3.md.
 
 Voz del cliente 6.2.4 registra diagnósticos de serialización y reintenta de forma acotada la recepción vinculada. La clasificación de casos desactiva JIT localmente. Ver docs/auditorias/voz-cliente-etapa-6-2-4.md.
+
+Voz del cliente 6.2.5 centraliza la autorización vigente, rechaza con 503 las fallas simuladas de permisos y conserva la exigencia conjunta con Diario de errores. La integridad final se ejecutó sobre una base limpia y las fuentes externas se simularon sin acceder a producción. Ver docs/auditorias/voz-cliente-etapa-6-2-5.md.

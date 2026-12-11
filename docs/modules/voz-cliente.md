@@ -291,3 +291,7 @@ Refresco por sección, sólo con pestaña visible. La bandeja usa un minuto y la
 ### Incidencias 6.2.4
 
 La recepción vinculada aplica espera progresiva ante serialización. Las consultas de clasificación usan SET LOCAL jit=off. Ver docs/auditorias/voz-cliente-etapa-6-2-4.md.
+
+### Cierre de seguridad 6.2.5
+
+La autorización de Voz del cliente centraliza la consulta de permisos vigentes y devuelve 503 ante una falla de esa consulta. La integridad se comprobó en una base local limpia. Las simulaciones de fuentes externas bloquean nuevas capturas cuando no se puede verificar el pedido y conservan las lecturas disponibles. Ver docs/auditorias/voz-cliente-etapa-6-2-5.md.
