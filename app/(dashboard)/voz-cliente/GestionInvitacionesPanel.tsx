@@ -19,13 +19,14 @@ const nombres: Record<string, string> = {
 const hoy = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
 const fecha = (v: Fila[string]) => v ? new Date(String(v)).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : '—'
 
-function useSeccion(seccion: string, query: string, revision: string, intervalo = 0) {
+function useSeccion(seccion: string, query: string, revision: string, intervalo = 0, activa = true) {
     const [intento, setIntento] = useState(0)
     const reintentar = () => setIntento(n => n + 1)
     const ultimoInicio = useRef(0)
     const clave = JSON.stringify([seccion, query, revision, intento])
     const [resultado, setResultado] = useState<{ clave: string; datos?: Datos; error?: string }>()
     useEffect(() => {
+        if (!activa) return
         let c: AbortController | undefined
         async function leer(c: AbortController) {
             try {
@@ -62,7 +63,7 @@ function useSeccion(seccion: string, query: string, revision: string, intervalo 
             document.removeEventListener('visibilitychange', refrescarSiVencio)
             window.removeEventListener('focus', refrescarSiVencio)
         }
-    }, [clave, seccion, query, intervalo])
+    }, [clave, seccion, query, intervalo, activa])
     return { ...(resultado?.clave === clave ? resultado : undefined), reintentar }
 }
 
@@ -75,7 +76,7 @@ function EstadoSeccion({ resultado }: { resultado: ReturnType<typeof useSeccion>
         </button>}
     </div>
 }
-export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: number }) {
+export default function GestionInvitacionesPanel({ revision = 0, vista = 'resumen', cambiarVista }: { revision?: number; vista?: 'resumen' | 'individuales' | 'estadisticas'; cambiarVista?: (vista: 'resumen' | 'individuales' | 'enlaces' | 'estadisticas') => void }) {
     const [f, setF] = useState(() => ({ desde: hoy().slice(0, 8) + '01', hasta: hoy(), sede: '', estado: '', fuente: '',
         canal: '', modalidad: '', referencia: '', generador: '', enviada: '', vence: '' }))
     const [query, setQuery] = useState(() => new URLSearchParams(f).toString())
@@ -88,11 +89,11 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
     for (const campo of ['referencia', 'generador', 'estado', 'enviada', 'vence']) filtrosEstadisticos.delete(campo)
     const estadistico = filtrosEstadisticos.toString()
     const revisionActual = `${revision}:${actualizar}`
-    const bandeja = useSeccion('bandeja', `${query}&pagina=${pagina}`, revisionActual, 60_000)
-    const resumen = useSeccion('resumen', estadistico, revisionActual, 300_000)
-    const sucursales = useSeccion('sucursales', estadistico, revisionActual, 300_000)
-    const estadisticas = useSeccion('estadisticas', estadistico, '', 300_000)
-    const sedes = useSeccion('sedes', '', '')
+    const bandeja = useSeccion('bandeja', `${query}&pagina=${pagina}`, revisionActual, 60_000, vista !== 'estadisticas')
+    const resumen = useSeccion('resumen', estadistico, revisionActual, 300_000, vista !== 'individuales')
+    const sucursales = useSeccion('sucursales', estadistico, revisionActual, 300_000, vista === 'estadisticas')
+    const estadisticas = useSeccion('estadisticas', estadistico, '', 300_000, vista === 'estadisticas')
+    const sedes = useSeccion('sedes', '', '', 0, vista !== 'resumen')
     function filtrar(valores = f) {
         setError('')
         const siguiente = new URLSearchParams(valores).toString()
@@ -115,7 +116,8 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
         } catch (e) { setError(e instanceof Error ? e.message : 'Error al actualizar.') }
     }
     return <section className={styles.panel}>
-        <h2>Resumen de gestión</h2>
+        <div className={styles.sectionHead}><h2>{vista === 'resumen' ? 'Resumen de invitaciones' : vista === 'individuales' ? 'Bandeja de invitaciones' : 'Estadísticas de invitaciones'}</h2></div>
+        {vista !== 'resumen' && <details className={styles.invFilters} open={vista === 'individuales'}><summary>Filtros {vista === 'estadisticas' ? 'estadísticos' : 'de la bandeja'}</summary>
         <form onSubmit={e => { e.preventDefault(); filtrar() }}>
             <div className={styles.editGrid}>
                 {(['desde', 'hasta'] as const).map(k => <label key={k}>{k}<input type="date" required value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}
@@ -125,8 +127,10 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
                 <label>Envío confirmado<select value={f.enviada} onChange={e => setF({ ...f, enviada: e.target.value })}><option value="">Todos</option><option value="si">Sí</option><option value="no">No</option></select></label>
                 <label>Vencimiento<select value={f.vence} onChange={e => setF({ ...f, vence: e.target.value })}><option value="">Todos</option><option value="pronto">Próximos 3 días</option><option value="vencida">Vencidas</option></select></label>
             </div><button className={styles.primary}>Aplicar filtros</button>
-        </form>
+        </form></details>}
         {error && <p role="alert">{error}</p>}
+        {vista === 'resumen' && <><EstadoSeccion resultado={resumen} />{resumen.datos && <><div className={styles.invKpis}>{(['generadas','pendientes','enviadas','respondidas','tasaGeneradas'] as const).map(k => <article key={k}><span>{nombres[k]}</span><strong>{resumen.datos!.resumen[k] == null ? 'N/D' : k === 'tasaGeneradas' ? Number(resumen.datos!.resumen[k]).toFixed(1) + '%' : String(resumen.datos!.resumen[k])}</strong></article>)}</div><p>La tasa usa la cohorte completa de invitaciones generadas.</p><div className={styles.actions}><button className={styles.primary} onClick={() => cambiarVista?.('individuales')}>Gestionar invitaciones</button><button className={styles.secondary} onClick={() => cambiarVista?.('enlaces')}>Ver enlaces y QR</button><button className={styles.secondary} onClick={() => cambiarVista?.('estadisticas')}>Analizar estadísticas</button></div><h3>Actividad por fecha de evento</h3><div className={styles.invTrend}>{resumen.datos.actividad.map((dia, i) => <div key={i}><small>{String(dia.dia ?? dia.fecha ?? '')}</small><span title={`Generadas ${dia.generadas ?? 0}`} style={{ height: `${Math.max(4, Math.min(100, Number(dia.generadas ?? 0) * 8))}%` }} /><span title={`Respondidas ${dia.respondidas ?? 0}`} style={{ height: `${Math.max(4, Math.min(100, Number(dia.respondidas ?? 0) * 8))}%` }} /></div>)}</div><small>Rojo: generadas · Bordó: respondidas. Actividad global.</small></>}{bandeja.datos && <><h3>Últimas invitaciones</h3><div className={styles.tableWrap}><table><thead><tr><th>Referencia</th><th>Sucursal</th><th>Estado</th><th>Generada</th></tr></thead><tbody>{bandeja.datos.filas.slice(0, 5).map(i => <tr key={String(i.id)}><td>{i.referencia}</td><td>{i.sucursal ?? 'Sin identificar'}</td><td>{i.estado}</td><td>{fecha(i.generada)}</td></tr>)}</tbody></table></div>{!bandeja.datos.filas.length && <p>Sin invitaciones en el período.</p>}</>}</>}
+        {vista === 'estadisticas' && <>
         <EstadoSeccion resultado={resumen} />
         {resumen?.datos && <>
             <p>Cohorte por fecha de generación. Los estados vigentes se calculan al consultar. Las tasas usan su propio denominador.</p>
@@ -135,7 +139,8 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
                     typeof v === 'number' && /promedio|mediana/.test(k) ? (v / 3600).toFixed(2) + ' h' : String(v)}</p>)}</div>
             <p>Actividad global por fecha del evento · Generadas {resumen.datos.actividad[0]?.generadas} · Envíos confirmados {resumen.datos.actividad[0]?.enviadas} · Respuestas {resumen.datos.actividad[0]?.respondidas}</p>
         </>}
-        <EstadoSeccion resultado={bandeja} />
+        </>}
+        {vista === 'individuales' && <><EstadoSeccion resultado={bandeja} />
         {bandeja?.datos && <>
             <h2>Bandeja de invitaciones</h2><p>{bandeja.datos.total} en bandeja · {resumen?.datos?.resumen.generadas ?? "—"} en la cohorte</p>
             <div>{[['GENERADA','Pendientes'],['ENVIADA','Enviadas vigentes'],['RESPONDIDA','Respondidas'],['VENCIDA','Vencidas'],['REVOCADA','Revocadas'],['','Próximas a vencer']].map(([estado,label]) =>
@@ -155,6 +160,8 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
             <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>Anterior</button>
             <button disabled={pagina * 25 >= bandeja.datos.total} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
         </>}
+        </>}
+        {vista === 'estadisticas' && <>
             <h2>Estadísticas por sucursal, origen y campaña</h2>
             <p>Opiniones del período. La sede del pedido, la fija del enlace y la seleccionada por el cliente se muestran por separado.</p>
             <EstadoSeccion resultado={sucursales} />
@@ -175,7 +182,8 @@ export default function GestionInvitacionesPanel({ revision = 0 }: { revision?: 
             <h3>Participación por enlace</h3>
             <p>Mostrando {estadisticas.datos.enlaces.length} de {estadisticas.datos.totalEnlaces} grupos · {estadisticas.datos.totalOpinionesEnlaces} opiniones en total.</p>{estadisticas.datos.enlaces.map((e,j) => <p key={j}>{e.nombre} · {e.origen} · {e.campana ?? 'Sin campaña'} · Sede fija: {e.sucursalPredeterminada ?? 'Sin sede fija'} · Sede de opinión: {e.sucursalOpinion ?? 'Sin sede registrada'} · {e.activo ? 'Activo' : 'Desactivado'} · {e.opiniones} opiniones</p>)}
             </>}
-            <div>{['invitaciones','resumen','enlaces','opiniones','sucursales'].map(tipo =>
+            <details className={styles.invFilters}><summary>Exportaciones CSV</summary><div>{['invitaciones','resumen','enlaces','opiniones','sucursales'].map(tipo =>
                 <p key={tipo}><a href={`${base}/gestion?${query}&csv=${tipo}`}>Descargar CSV de {tipo}</a></p>)}</div>
+            </details></>}
     </section>
 }

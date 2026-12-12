@@ -40,6 +40,7 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
     const [error, setError] = useState('')
     const [estado, setEstado] = useState('')
     const [busy, setBusy] = useState(false)
+    const [busquedaAbierta, setBusquedaAbierta] = useState(false)
 
 
     useEffect(() => {
@@ -82,7 +83,8 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
     }
 
     return <section className={styles.panel}>
-        <h2>Invitaciones individuales</h2>
+        <div className={styles.sectionHead}><div><h2>Nueva invitación individual</h2><p>Buscá un pedido, revisá sus datos y confirmá el enlace.</p></div><button type="button" className={styles.primary} onClick={() => setBusquedaAbierta(v => !v)}>{busquedaAbierta ? 'Cerrar búsqueda' : 'Buscar pedido'}</button></div>
+        {busquedaAbierta && <>
         <form onSubmit={e => { e.preventDefault(); void consultar() }}>
             <div className={styles.editGrid}>
                 <label>Desde<input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} required /></label>
@@ -109,6 +111,7 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
             <button className={styles.secondary} disabled={busy || datos.pagina <= 1} onClick={() => consultar(datos.pagina - 1)}>Anterior</button>
             <button className={styles.secondary} disabled={busy || datos.pagina * datos.limite >= datos.total} onClick={() => consultar(datos.pagina + 1)}>Siguiente</button>
         </div>}
+        </>}
         {seleccion && <div className={styles.group}>
             <h3>Revisar pedido {seleccion.externalId}</h3>
             <p>{seleccion.hoja} · {seleccion.modalidad ?? 'Modalidad sin confirmar'} · Entrega prevista {seleccion.fechaEntrega ?? 'sin fecha'}</p>

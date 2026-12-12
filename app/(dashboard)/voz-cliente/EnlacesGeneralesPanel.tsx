@@ -32,6 +32,7 @@ export default function EnlacesGeneralesPanel() {
     const [error, setError] = useState('')
     const [busy, setBusy] = useState(false)
     const [copiado, setCopiado] = useState(false)
+    const [formAbierto, setFormAbierto] = useState(false)
     const query = '?' + new URLSearchParams({ ...f, pagina: String(pagina) })
     useEffect(() => {
         let vigente = true
@@ -68,15 +69,16 @@ export default function EnlacesGeneralesPanel() {
         finally { setBusy(false) }
     }
     function editar(e: Enlace) {
+        setFormAbierto(true)
         setEditando(e)
         setForm({ ...e, vence: e.venceAt ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(e.venceAt)) : '',
             descripcion: e.descripcion ?? '', campana: e.campana ?? '', ubicacionId: e.ubicacionId ?? '' })
     }
 
     return <section className={styles.panel}>
-        <h2>Enlaces generales y QR</h2>
+        <div className={styles.sectionHead}><h2>Enlaces generales y QR</h2><button className={styles.primary} onClick={() => { setEditando(undefined); setForm(nuevo); setFormAbierto(true) }}>Nuevo enlace</button></div>
         {error && <p role="alert">{error}</p>}
-        <form onSubmit={e => {
+        {formAbierto && <div className={styles.overlay} role="presentation" onClick={() => setFormAbierto(false)}><div className={styles.drawer} role="dialog" aria-modal="true" aria-label={editando ? 'Editar enlace' : 'Nuevo enlace'} onClick={e => e.stopPropagation()}><button type="button" onClick={() => setFormAbierto(false)}>Cerrar</button><form onSubmit={e => {
             e.preventDefault()
             const { nombre, descripcion, vence } = form
             void guardar(editando ? { id: editando.id, version: editando.version, nombre, descripcion, vence, activo: editando.activo } : form)
@@ -91,8 +93,8 @@ export default function EnlacesGeneralesPanel() {
                 <label>Vencimiento<input type="date" value={form.vence} onChange={e => setForm({ ...form, vence: e.target.value })} /></label>
             </div>
             <button disabled={busy}>Guardar</button>
-            {editando && <button type="button" onClick={() => { setEditando(undefined); setForm(nuevo) }}>Cancelar edición</button>}
-        </form>
+            {editando && <button type="button" onClick={() => { setEditando(undefined); setForm(nuevo); setFormAbierto(false) }}>Cancelar edición</button>}
+        </form></div></div>}
         <h3>Buscar enlaces</h3>
         <div className={styles.grid}>
             <label>Nombre<input value={f.nombre} onChange={e => { setPagina(1); setF({ ...f, nombre: e.target.value }) }} /></label>

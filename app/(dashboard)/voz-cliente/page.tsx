@@ -151,6 +151,16 @@ export default function VozClientePage() {
 
 function InvitacionesCompleto() {
     const [revision, setRevision] = useState(0)
-    return <><InvitacionesPanel onGenerada={() => setRevision(n => n + 1)} />
-        <GestionInvitacionesPanel revision={revision} /><EnlacesGeneralesPanel /></>
+    const [vista, setVista] = useState<'resumen' | 'individuales' | 'enlaces' | 'estadisticas'>('resumen')
+    const opciones = [['resumen', 'Resumen'], ['individuales', 'Invitaciones individuales'], ['enlaces', 'Enlaces y QR'], ['estadisticas', 'Estadísticas']] as const
+    return <div className={styles.invWorkspace}>
+        <nav className={styles.invTabs} aria-label="Secciones de invitaciones">
+            {opciones.map(([id, titulo]) => <button key={id} type="button" aria-current={vista === id ? 'page' : undefined}
+                className={vista === id ? styles.invTabActive : ''} onClick={() => setVista(id)}>{titulo}</button>)}
+        </nav>
+        {vista === 'resumen' && <GestionInvitacionesPanel key="resumen" vista="resumen" revision={revision} cambiarVista={setVista} />}
+        {vista === 'individuales' && <><InvitacionesPanel onGenerada={() => setRevision(n => n + 1)} /><GestionInvitacionesPanel key="individuales" vista="individuales" revision={revision} /></>}
+        {vista === 'enlaces' && <EnlacesGeneralesPanel />}
+        {vista === 'estadisticas' && <GestionInvitacionesPanel key="estadisticas" vista="estadisticas" revision={revision} />}
+    </div>
 }
