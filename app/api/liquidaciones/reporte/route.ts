@@ -22,7 +22,7 @@ export async function GET(request: Request) {
         const fechaInicio = new Date(`${desde}T00:00:00.000Z`)
         const fechaFin = new Date(`${hasta}T23:59:59.999Z`)
 
-        const [liquidaciones, liquidacionesFinales] = await Promise.all([
+        const [liquidaciones, liquidacionesFinales, cajas] = await Promise.all([
             prisma.liquidacionSueldo.findMany({
                 where: {
                     fechaGeneracion: {
@@ -34,6 +34,15 @@ export async function GET(request: Request) {
                 include: {
                     empleado: true,
                     items: true,
+                    movimientosCaja: {
+                        where: {
+                            tipo: 'egreso',
+                            estado: 'activo',
+                            movimientoReversaDeId: null,
+                        },
+                        select: { id: true, cajaOrigen: true, monto: true, estado: true },
+                        orderBy: { createdAt: 'asc' },
+                    },
                     cierreMensualMixto: {
                         select: {
                             periodo: true,
@@ -67,6 +76,7 @@ export async function GET(request: Request) {
                         select: {
                             id: true,
                             cajaOrigen: true,
+                            monto: true,
                             concepto: true,
                             estado: true,
                         },
@@ -76,8 +86,26 @@ export async function GET(request: Request) {
                 orderBy: {
                     fechaEgreso: 'asc'
                 }
-            })
+            }),
+            prisma.saldoCaja.findMany({
+                select: {
+                    tipo: true,
+                    nombre: true,
+                    ubicacion: { select: { nombre: true } },
+                },
+            }),
         ])
+
+        const nombresCaja = new Map(cajas.map(caja => [
+            caja.tipo,
+            [caja.nombre || caja.tipo, caja.ubicacion?.nombre].filter(Boolean).join(' · '),
+        ]))
+        const pagoCaja = (movimiento: { id: string; cajaOrigen: string | null; monto: number; estado: string }) => ({
+            ...movimiento,
+            nombreCaja: movimiento.cajaOrigen
+                ? nombresCaja.get(movimiento.cajaOrigen) || movimiento.cajaOrigen
+                : 'Sin caja registrada',
+        })
 
         // Map the data for easier consumption in the frontend
         const reporteSueldos = liquidaciones.map(liq => {
@@ -95,6 +123,7 @@ export async function GET(request: Request) {
             
             return {
                 id: liq.id,
+                empleadoId: liq.empleadoId,
                 tipo: liq.tipo,
                 manualData: esMixto ? {
                     origen: 'MENSUAL_MIXTA_EFECTIVO',
@@ -125,6 +154,7 @@ export async function GET(request: Request) {
                 descuentos: esMixto ? 0 : totalEgresos,
                 totalNeto: esMixto ? efectivoMixto : liq.totalNeto,
                 esMixtoEfectivo: esMixto,
+                pagosCaja: liq.movimientosCaja.map(pagoCaja),
             }
         })
 
@@ -135,12 +165,14 @@ export async function GET(request: Request) {
 
             return {
                 id: liq.id,
+                empleadoId: liq.empleadoId,
                 tipo: 'FINAL',
                 estado: liq.estado,
                 motivoAnulacion: liq.motivoAnulacion,
                 anuladoAt: liq.anuladoAt,
                 anuladoPor: liq.anuladoPor,
                 movimientoCaja: liq.estado === 'pagado' ? movimientoCaja : null,
+                pagosCaja: liq.movimientosCaja.map(pagoCaja),
                 manualData: { 
                     esLiquidacionFinal: true,
                     tipoEgreso: liq.tipoEgreso,

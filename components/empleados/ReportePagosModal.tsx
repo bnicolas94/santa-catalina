@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { imprimirRecibosLiquidacion, MODELOS_RECIBO, type ModeloRecibo } from '@/components/empleados/recibosLiquidacion'
 import { CambiarCajaPagoButton } from '@/components/empleados/CambiarCajaPagoButton'
-import { ordenarReportePagosAlfabeticamente } from '@/lib/payroll/reportePagos'
+import { ordenarReportePagosAlfabeticamente, resumirPagosPorCaja, type PagoCajaReporte } from '@/lib/payroll/reportePagos'
 
 interface ReportePagosModalProps {
     onClose: () => void
@@ -13,6 +13,7 @@ interface ReportePagosModalProps {
 
 interface ReporteFila {
     id: string
+    empleadoId?: string
     tipo: string
     manualData: Record<string, unknown> | null
     empleado: string
@@ -42,6 +43,7 @@ interface ReporteFila {
     anuladoAt?: string | null
     anuladoPor?: { id: string; nombre: string; apellido: string | null } | null
     movimientoCaja?: { id: string; cajaOrigen: string | null; estado: string } | null
+    pagosCaja?: PagoCajaReporte[]
 }
 
 const formatearHoras = (horas: number) => horas.toLocaleString('es-AR', {
@@ -112,6 +114,8 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
 
     const datosVigentes = datosOrdenados.filter(fila => fila.estado !== 'anulado')
     const totalGeneral = datosVigentes.reduce((acc, curr) => acc + curr.totalNeto, 0)
+    const resumenPorCaja = useMemo(() => resumirPagosPorCaja(datosOrdenados), [datosOrdenados])
+    const totalPorCaja = resumenPorCaja.reduce((total, caja) => total + caja.monto, 0)
 
     const confirmarAnulacionFinal = async () => {
         if (!finalAAnular) return
@@ -158,6 +162,9 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
                     .number { text-align: right; }
                     .total-row { font-weight: bold; background-color: #eaeaea; }
                     .total-box { border: 2px solid #000; padding: 15px; width: 300px; margin-left: auto; text-align: right; font-size: 14pt; background-color: #f9f9f9; }
+                    .resumen-cajas { margin: 0 0 18px; }
+                    .resumen-cajas h2 { font-size: 12pt; margin: 0 0 7px; }
+                    .resumen-cajas table { margin-bottom: 0; }
                     @media print { 
                         .no-print { display: none; } 
                         * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -172,6 +179,14 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
                         <div class="subtitle">Período: ${fDesdeStr} al ${fHastaStr}</div>
                         <div style="font-size: 9pt;">Generado el ${dImp.toLocaleString('es-AR')}</div>
                     </div>
+                </div>
+
+                <div class="resumen-cajas">
+                    <h2>Pagos por caja de origen</h2>
+                    <table>
+                        <thead><tr><th>Caja</th><th class="number">Empleados</th><th class="number">Total pagado</th></tr></thead>
+                        <tbody>${resumenPorCaja.length > 0 ? resumenPorCaja.map(caja => `<tr><td>${caja.nombreCaja}</td><td class="number">${caja.empleados}</td><td class="number">$${caja.monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>`).join('') : '<tr><td colspan="3">Sin pagos en el período.</td></tr>'}</tbody>
+                    </table>
                 </div>
 
                 <table>
@@ -206,7 +221,7 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
                 </table>
 
                 <div class="total-box">
-                    EFECTIVO TOTAL A SEPARAR:<br/>
+                    TOTAL PAGADO EN EL PERÍODO:<br/>
                     <strong style="font-size: 18pt;">$${totalGeneral.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
                 </div>
 
@@ -291,6 +306,27 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
                             <input type="text" className="form-input" placeholder="Buscar empleado..." value={filtroNombre} onChange={e => setFiltroNombre(e.target.value)} />
                         </div>
                     </div>
+
+                    {!loading && (
+                        <section style={{ marginBottom: 'var(--space-5)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 'var(--space-3)', marginBottom: 'var(--space-2)' }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: 'var(--text-base)' }}>Pagos por caja de origen</h3>
+                                    <p style={{ margin: '3px 0 0', color: 'var(--color-gray-500)', fontSize: 'var(--text-xs)' }}>Movimientos contables vigentes del período seleccionado.</p>
+                                </div>
+                                <strong style={{ color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>${totalPorCaja.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-2)' }}>
+                                {resumenPorCaja.length > 0 ? resumenPorCaja.map(caja => (
+                                    <article key={caja.cajaOrigen || '__sin_caja__'} style={{ padding: 'var(--space-3)', border: `1px solid ${caja.cajaOrigen ? 'var(--color-gray-200)' : 'var(--color-warning)'}`, borderRadius: 'var(--radius-md)', background: caja.cajaOrigen ? 'white' : 'var(--color-warning-light)' }}>
+                                        <div style={{ color: 'var(--color-gray-600)', fontSize: 'var(--text-xs)', minHeight: 30 }}>{caja.nombreCaja}</div>
+                                        <strong style={{ display: 'block', marginTop: 3, fontSize: 'var(--text-lg)' }}>${caja.monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                                        <span style={{ color: 'var(--color-gray-500)', fontSize: '10px' }}>{caja.empleados} empleado{caja.empleados === 1 ? '' : 's'} · {caja.movimientos} pago{caja.movimientos === 1 ? '' : 's'}</span>
+                                    </article>
+                                )) : <div style={{ gridColumn: '1 / -1', padding: 'var(--space-4)', color: 'var(--color-gray-500)', textAlign: 'center', border: '1px dashed var(--color-gray-300)', borderRadius: 'var(--radius-md)' }}>No hay pagos registrados en este período.</div>}
+                            </div>
+                        </section>
+                    )}
 
                     {loading ? (
                         <div className="empty-state" style={{ minHeight: '200px' }}>
@@ -414,7 +450,7 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
                                     <tfoot>
                                         <tr style={{ backgroundColor: 'var(--color-gray-50)', borderTop: '2px solid var(--color-gray-200)' }}>
                                             <td colSpan={6} style={{ textAlign: 'right', fontWeight: 'bold', padding: 'var(--space-4)' }}>
-                                                Efectivo a Separar:
+                                                Total pagado en el período:
                                             </td>
                                             <td style={{ textAlign: 'right', fontWeight: 'bold', fontSize: '1.4rem', color: 'var(--color-primary)', padding: 'var(--space-4)' }}>
                                                 ${totalGeneral.toLocaleString('es-AR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}
