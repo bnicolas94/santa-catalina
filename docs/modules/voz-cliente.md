@@ -1,6 +1,8 @@
 # Voz del cliente — Etapas 1, 2 y 3
 
-Estado operativo 12/12/2026, continuación 6.4.3.2: ambos formularios productivos quedaron temporalmente deshabilitados con autorización expresa. Respaldo cifrado nuevo autenticado y restaurado en `voz_stage6432_restore`, sin iniciar aplicaciones ni trabajadores; integridad local correcta. Inspección Railway sin modificaciones: faltan `VOZ_URL_PUBLICA`, `VOZ_LOCAL_QR`, `VOZ_RECURRENCIAS_AUTO` y `VOZ_WHATSAPP_MANUAL`. Resultado NO-GO para despliegue; falta también custodiar externamente el conjunto nuevo de respaldo. No se fusionó, desplegó ni aplicaron migraciones productivas. Ver informe operativo 6.4.3.2 para evidencia y detención obligatoria.
+Estado operativo vigente al 12/12/2026: el cierre productivo 6.4.x fue desplegado satisfactoriamente. Railway muestra el servicio `santa-catalina` activo y el despliegue de `main` exitoso; `/voz-cliente` carga correctamente en producción. Se verificaron con los valores previstos `VOZ_URL_PUBLICA`, `VOZ_LOCAL_QR`, `VOZ_RECURRENCIAS_AUTO` y `VOZ_WHATSAPP_MANUAL`. No quedan bloqueantes productivos de esas etapas.
+
+Los informes de `docs/auditorias/voz-cliente-*.md` conservan el estado, las restricciones y las decisiones vigentes al momento de cada auditoría. Sus NO-GO, ventanas y prohibiciones de merge históricas no se trasladan a cambios actuales ni a otros módulos. Para trabajos ajenos a Voz del cliente no corresponde reabrir esas auditorías; siguen aplicando las protecciones generales ante operaciones destructivas, migraciones, pérdida de datos y credenciales.
 
 ## Alcance actual
 
@@ -313,7 +315,9 @@ La candidata se trabaja en `codex/voz-cliente-etapa-6-4`, a partir del cierre 6.
 ### Cierre técnico 6.4.1.1
 
 `pngjs` es dependencia de ejecución porque el endpoint genera PNG local; `jsqr` continúa reservado a pruebas. El detector automático requiere `VOZ_RECURRENCIAS_AUTO=true`; producción debe usar `false` explícito y la ejecución manual mantiene su permiso. El build Webpack y la matriz HTTP aislada de permisos se aprobaron en la candidata. Ver `docs/auditorias/voz-cliente-etapa-6-4-1.md`.
-### Simulación productiva 6.4.2
+### Historial de preparación y simulación productiva 6.4.x
+
+Los párrafos siguientes son una cronología histórica y deben leerse en el contexto de su fecha. Sus restricciones temporales quedaron superadas por el despliegue productivo verificado el 12/12/2026; se mantienen para trazabilidad y no constituyen bloqueantes operativos vigentes.
 
 Custodia real verificada en la continuación 6.4.3.2: el gerente informó copia externa y descarga; ambas claves coincidieron por SHA-256 y la privada cifrada recuperó un desafío RSA-OAEP/AES-GCM con entrada protegida, sin DPAPI. Se aprobó la recuperación de la clave, no la del nuevo respaldo productivo todavía inexistente. Esperar inicio de ventana y autorizaciones operativas. Ver `docs/auditorias/voz-cliente-etapa-6-4-3-2.md` y su evidencia sanitizada.
 
