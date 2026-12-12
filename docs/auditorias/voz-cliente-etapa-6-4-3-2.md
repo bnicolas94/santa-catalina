@@ -107,12 +107,14 @@ El gerente designó al responsable de custodia en este chat. Su identidad no se
 replica en Git para evitar publicar datos personales. Propuso copia local y
 segunda ubicación externa segura, preferentemente Drive personal restringido
 con segundo factor; contraseña por separado en un gestor. Ventana propuesta:
-**21:30–23:30, Argentina**, con **fecha pendiente**.
+**sábado 12/12/2026, 21:30–23:30 Argentina**, con inicio efectivo pendiente de
+confirmación expresa.
 
-Esto acredita la designación, no la creación efectiva de la copia. Faltan la
-ubicación externa concreta, su control de acceso y una recuperación desde la
-privada descargada de allí. No se solicitará la contraseña por chat. No se
-subirán archivos ni claves a una cuenta externa sin esa decisión y autorización.
+En la continuación, el gerente informó completar la copia externa manual y su
+descarga conforme a la guía de acceso restringido/segundo factor. El agente no
+accedió a su cuenta ni subió archivos. La procedencia externa es informada por
+el custodio; la verificación criptográfica sí se ejecutó sobre la copia local
+descargada. No se pidió contraseña por chat.
 
 ### Entrada protegida y actualización de comandos
 
@@ -120,14 +122,26 @@ La generación sigue el bloque Read-Host -AsSecureString y limpieza BSTR del
 [preflight 6.4.3.1](voz-cliente-etapa-6-4-3-1.md). `init-recovery` no se ejecutó
 durante el endurecimiento. En la continuación operativa se abrió una ventana
 local de PowerShell con entrada protegida doble y confirmación de guardado en
-el gestor, para ejecutar únicamente la generación autorizada. Al registrar
-este avance todavía no habían aparecido los archivos nuevos; la generación y
-la custodia externa no se consideran verificadas. No se transmitió ni pidió
-contraseña por chat, y no se subió ningún archivo.
+el gestor, para ejecutar únicamente la generación autorizada. Se crearon una
+privada PKCS#8 cifrada y una pública RSA de 3072 bits, con originales en el
+directorio de respaldo de acceso restringido. La primera carpeta aportada era
+sólo otra copia local y no se aceptó como prueba de custodia externa. Después de
+la copia externa manual y nueva descarga informadas por el gerente, los dos
+archivos coincidieron con los originales por SHA-256.
 
-Una vez completada la entrada local, el gerente guarda la contraseña en su gestor,
-genera el par y copia la privada **cifrada** a custodia externa. No basta con
-dejar dos archivos en C: ni con copiar sólo la pública.
+El 2026-12-12T13:50:29.577Z se verificó la privada descargada con contraseña
+recuperada del gestor e ingresada en una ventana protegida. La correspondencia
+con la pública, el unwrap RSA-OAEP-SHA256 y la recuperación de un desafío AES-GCM
+aleatorio fueron correctos sin DPAPI. Se releyó la evidencia local y se
+comprobó que sus hashes seguían correspondiendo a los archivos verificados. No
+se creó un respaldo ni se accedió a producción. La contraseña se retiró del
+entorno del proceso al finalizar; no se publicaron claves, hashes de claves ni
+contraseñas. [Evidencia sanitizada](evidencias/voz-cliente-6-4-3-2/custodia.json).
+
+Esto aprueba la recuperación de la **clave real**, no la restauración del
+respaldo productivo nuevo, que todavía no se generó. La contraseña permanece
+separada en el gestor y la custodia del respaldo completo se completará cuando
+exista el nuevo archivo autorizado.
 
 Tras descargar desde esa custodia la privada a `$externalPrivateKey`, comprobar
 el SHA de la copia frente al original y usarla, con la contraseña obtenida por
@@ -189,7 +203,7 @@ antes de solicitar las cuatro autorizaciones operativas.
 | Herramientas endurecidas | APROBADO | 13 pruebas de mecanismos y 1 integración atómica |
 | Formularios deshabilitados | PENDIENTE | No autorizado/ejecutado; preservar todos los otros valores |
 | Respaldo actualizado | PENDIENTE | No generado; necesita autorización y fecha de ventana |
-| Recuperación independiente de Windows real | BLOQUEANTE | Prueba sintética aprobada; falta privada real desde custodia externa |
+| Recuperación independiente de Windows de la clave real | APROBADO | Copia externa informada por custodio; hashes, RSA y AES-GCM verificados con entrada protegida sin DPAPI |
 | Restauración del nuevo respaldo | PENDIENTE | Sólo se restauraron dumps sintéticos de herramientas |
 | Única migración productiva pendiente | PENDIENTE | Verificador preparado; no se consultó producción |
 | Variables Railway confirmadas | PENDIENTE | No se accedió a Railway |
@@ -200,8 +214,9 @@ antes de solicitar las cuatro autorizaciones operativas.
 **DETENCIÓN antes de producción.** No hay autorización para los cuatro pasos
 operativos siguientes, y deben solicitarse expresamente: consulta actualizada
 de metadatos, apagado temporal de formularios, nuevo respaldo y restauración
-local aislada. El responsable debe confirmar también fecha, custodia efectiva
-y permiso de inspección de Railway de sólo lectura.
+local aislada. El responsable debe confirmar el inicio efectivo de la ventana
+y el permiso de inspección de Railway de sólo lectura. La custodia de la clave
+ya está verificada; la del nuevo respaldo completo sigue pendiente de generarlo.
 
 Esas autorizaciones no incluyen merge, despliegue ni modificar variables.
 Aunque se completen los pasos operativos, se volverá a presentar este checklist

@@ -1,0 +1,14 @@
+{
+  "verifiedAtUtc": "2026-12-12T13:50:29.577Z",
+  "remoteDownloadDeclaredByCustodian": true,
+  "downloadMatchesOriginalKeysSha256": true,
+  "verifiedFilesStillMatchLocalEvidence": true,
+  "encryptedPrivateKeyOpenedWithProtectedInput": true,
+  "publicPrivateCorrespondence": true,
+  "rsaOaepSha256": true,
+  "aesGcmChallengeRecovered": true,
+  "usesDpapi": false,
+  "passwordOrKeysPublished": false,
+  "newProductionBackupGenerated": false,
+  "productionAccess": false
+}
