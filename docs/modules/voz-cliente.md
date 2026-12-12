@@ -1,5 +1,7 @@
 # Voz del cliente — Etapas 1, 2 y 3
 
+Estado operativo 12/12/2026, continuación 6.4.3.2: ambos formularios productivos quedaron temporalmente deshabilitados con autorización expresa. Respaldo cifrado nuevo autenticado y restaurado en `voz_stage6432_restore`, sin iniciar aplicaciones ni trabajadores; integridad local correcta. Inspección Railway sin modificaciones: faltan `VOZ_URL_PUBLICA`, `VOZ_LOCAL_QR`, `VOZ_RECURRENCIAS_AUTO` y `VOZ_WHATSAPP_MANUAL`. Resultado NO-GO para despliegue; falta también custodiar externamente el conjunto nuevo de respaldo. No se fusionó, desplegó ni aplicaron migraciones productivas. Ver informe operativo 6.4.3.2 para evidencia y detención obligatoria.
+
 ## Alcance actual
 
 El dominio vive en el ERP y usa PostgreSQL mediante Prisma. El CRM y el PDV no se modifican. La Etapa 2 agrega un formulario público sin sesión, Google Reviews ni envío de WhatsApp. La Etapa 3 agrega el panel administrativo. Los formularios libre y vinculado permanecen deshabilitados en la configuración inicial.

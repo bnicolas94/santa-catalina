@@ -194,7 +194,7 @@ Stock y Excel. La ventana propuesta es sábado 12 de diciembre de 2026,
 21:30–23:30 Argentina; su inicio efectivo debe ser confirmado expresamente
 antes de solicitar las cuatro autorizaciones operativas.
 
-## Checklist obligatorio de detención
+## Checklist histórico previo a la ventana (sustituido por el cierre operativo siguiente)
 
 | Requisito | Estado | Evidencia o pendiente |
 |---|---|---|
@@ -223,3 +223,134 @@ Aunque se completen los pasos operativos, se volverá a presentar este checklist
 con el SHA final y se detendrá antes de una autorización independiente de
 despliegue. Ante cualquier discrepancia no explicada: NO-GO, conservar evidencia
 y no alterar migraciones ni registros para forzar una aprobación.
+
+## Cierre de las operaciones autorizadas — 12/12/2026
+
+El gerente confirmó expresamente el inicio de ventana y autorizó metadatos de
+sólo lectura, apagado temporal de formularios, backup cifrado, restauración local
+e inspección de variables Railway. Esto sustituye los pendientes de autorización
+de las secciones históricas anteriores. No autorizó merge ni despliegue.
+
+### Formularios y metadatos
+
+Se guardó la configuración anterior fuera del repositorio, en el directorio
+protegido de respaldos. Mediante sesión ADMIN real en el panel productivo se
+desmarcaron exclusivamente los dos formularios y se guardó. Tras recargar, el
+panel y PostgreSQL confirmaron versión 6 y ambos flags false. El cambio quedó
+auditado con actor. Las solicitudes anónimas a contexto libre y vinculado
+devolvieron 503; no se crearon opiniones de prueba.
+
+El guardado normal materializó ocho defaults antes implícitos: muestraMinima,
+seguimientoDias, reincidenciaDias, accionesProximasDias, plazosPrioridadHoras,
+aspectosDisconformidad, recurrenciaDimensiones y frecuenciaDeteccionMinutos.
+La comparación confirmó que todos los valores previamente configurados y la
+configuración efectiva restante se conservaron. No se corrigió nada por SQL.
+
+El verificador productivo de sólo lectura confirmó GO del historial, una única
+migración pendiente `20261210200000_voz_enlaces_generales`, sin checksums
+modificados, fallos abiertos, finalizaciones desconocidas ni duplicadas; los dos
+intentos CRM revertidos siguen siendo los ya explicados. No se ejecutó deploy.
+
+### Respaldo y restauración efectiva
+
+Archivo fuera del repositorio, en `C:\Backups\SantaCatalina\VozCliente\`:
+
+`voz-produccion-2026-12-12T14-07-05-434Z.dump.aes256gcm`
+
+- Tamaño cifrado: 20.971.113 bytes; marcador COMPLETE presente.
+- SHA-256: `1656224ea596683cead571dff142b4f4271fcbe9cb767f1afa8ebb6c4d9fb370`.
+- SHA recalculado con Get-FileHash coincidente; autenticación AES-256-GCM correcta.
+- Recuperación RSA-OAEP mediante privada cifrada descargada de custodia externa,
+  contraseña ingresada por ventana protegida; sin DPAPI ni secretos en Git.
+- pg_dump completo en formato custom, consistente; cifrado por streaming sin
+  volcado plano intermedio. Los cuatro archivos del conjunto están presentes.
+- Operación backup/verificación/restauración: 81,6 segundos, según registro local.
+- Directorio con ACL exclusiva del usuario y aproximadamente 218,5 GiB libres
+  antes de comenzar; conservar al menos hasta 11/01/2027 y hasta puesta en
+  producción satisfactoria, lo que suceda después.
+
+Se confirmó Docker `desktop-linux`, contenedor existente
+`codex-voz-stage621-pg`, puerto enlazado a `127.0.0.1:55433`. El destino no existía:
+se creó únicamente `voz_stage6432_restore` y se restauró con
+`--exit-on-error --single-transaction`, autenticando el archivo antes de restaurar.
+No se arrancó ninguna aplicación sobre esta copia: ningún trabajador ni
+comunicación externa fue iniciado. No se modificó la base manual del gerente.
+
+La copia contiene 126 tablas public y 12 crm, 219 claves foráneas, ninguna sin
+validar. Los nueve diagnósticos existentes dieron cero: opiniones duplicadas,
+invitaciones activas duplicadas, pedidos huérfanos, casos huérfanos, vínculos
+inconsistentes, estados inconsistentes, ciclos de consolidación, consumo
+inconsistente y eventos de oportunidad huérfanos. Se consultaron sólo agregados
+de producción, stock, préstamos, pedidos, asistencia, caja, usuarios, roles,
+permisos y diario; los resultados completos permanecen locales. La configuración
+restaurada conserva versión 6 y ambos formularios false; la migración adicional
+continúa pendiente también en la copia. No se aplicaron migraciones locales aquí.
+
+Se ejecutó literalmente el SELECT de los nueve diagnósticos mediante pg y
+transacción READ ONLY sobre el destino autorizado, sin cambiar la whitelist del
+runner anterior. Dos consultas auxiliares requirieron corregir nombres físicos:
+`voz_configuracion` y `fichadas_empleados`; no implicaron escrituras. No se
+repitieron auditorías, suites, builds ni ensayos de reversión. La restauración
+atómica y las verificaciones acreditan recuperación; no se afirma una comparación
+fila por fila contra producción en otro instante, cuyas automatizaciones siguen
+operativas.
+
+### Railway: inspección real sin cambios
+
+Sesión iniciada manualmente por el gerente; servicio santa-catalina,
+`app.santacatalina.online`, entorno production. El panel muestra despliegue
+activo satisfactorio con mensaje `fix(voz-cliente): corregir recurrencias y
+medición N/D`, Node 22.23.5, EU West, una réplica. main remoto sigue en
+`0a3463274696d0066f630b7b9371ee4da7a24f5a`, coherente con el SHA productivo
+confirmado por el gerente. Candidata antes de esta actualización documental:
+`e3f329ce1376107a03c0049da4fb4f76e1c2c761`, coincidente con su remoto.
+
+La pestaña Variables muestra siete variables de servicio: DATABASE_URL,
+GOOGLE_MAPS_API_KEY, MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET, NEXTAUTH_SECRET,
+PRODUCCION_PEDIDOS_EXCEL_URL y TZ. Sus valores secretos permanecieron ocultos.
+No se añadieron, editaron ni eliminaron variables.
+
+| Variable necesaria | Observado | Comportamiento de la candidata y decisión |
+|---|---|---|
+| VOZ_URL_PUBLICA | Ausente | Sin base válida, urlPublicaVoz devuelve null; pendiente fijar https://app.santacatalina.online |
+| VOZ_LOCAL_QR | Ausente | Modo local exige true explícito y además no-production; pendiente false explícito |
+| VOZ_RECURRENCIAS_AUTO | Ausente | Candidata exige true explícito para iniciar; pendiente false explícito. La versión anterior tenía otro default |
+| VOZ_WHATSAPP_MANUAL | Ausente | Teléfono manual requiere true explícito y controles administrativos; pendiente false explícito |
+
+La confirmación anterior de Auto deploy habilitado y Wait for CI deshabilitado
+continúa vigente; no se alteró. Tampoco se cambiaron Mercado Pago, Sheets Caja,
+Sheets Stock ni Pedidos Online Excel, sus credenciales o su configuración en DB.
+No se copiaron flags de laboratorio a producción. La ausencia de las variables
+VOZ impide dar por cumplida la matriz explícita prevista para el despliegue.
+
+### Checklist final y detención
+
+| Comprobación | Resultado |
+|---|---|
+| Autorización de ventana y cuatro operaciones | COMPLETADA, autorización expresa del gerente |
+| Formularios temporalmente deshabilitados | APROBADO, panel/DB y contextos HTTP 503 |
+| Única migración pendiente | APROBADO, metadatos de sólo lectura |
+| Backup cifrado, COMPLETE y SHA-256 | APROBADO |
+| Recuperación con privada de custodia externa y GCM | APROBADO |
+| Restauración local atómica e integridad | APROBADO |
+| Copia sin aplicación ni trabajadores externos | APROBADO, no se inició aplicación |
+| Variables Railway inspeccionadas | COMPLETADO, cuatro variables VOZ ausentes |
+| Matriz explícita de variables prevista | PENDIENTE; requiere autorización separada para cambios |
+| Custodia externa del respaldo nuevo completo | PENDIENTE, no se subieron archivos a cuentas externas |
+| Automatizaciones ERP existentes | PRESERVADAS, sin cambios de variables/configuración |
+| Merge, despliegue o migración productiva | NO EJECUTADOS |
+
+**NO-GO para desplegar.** Las operaciones autorizadas terminaron correctamente,
+pero faltan la matriz explícita VOZ y la custodia externa del conjunto nuevo.
+El gerente debe copiar manualmente a su ubicación externa restringida el archivo
+cifrado y sus tres auxiliares `.key.rsa.json`, `.sha256`, `.complete.json`, luego
+descargarlos en una carpeta distinta y comprobar el SHA contra el indicado.
+La privada cifrada mantiene su custodia separada y la contraseña sigue sólo en
+el gestor. No enviar contraseña por chat. No se afirmó que el respaldo nuevo
+estuviera ya subido ni se hizo una subida sin autorización.
+
+Las variables sólo podrán modificarse tras una autorización independiente que
+contemple el comportamiento de Railway al aplicarlas. Mantener ambos formularios
+apagados y el detector automático sin habilitar. Detención antes de merge/main,
+despliegue y migraciones productivas. Esta conclusión no autoriza ninguna de
+esas acciones ni la restauración automática de datos ante una falla de aplicación.

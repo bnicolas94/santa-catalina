@@ -1,0 +1,75 @@
+{
+  "fecha": "2026-12-12",
+  "resultadoDespliegue": "NO-GO",
+  "formularios": {
+    "versionAnterior": 5,
+    "versionNueva": 6,
+    "libreHabilitado": false,
+    "vinculadoHabilitado": false,
+    "otrosValoresEfectivosConservados": true,
+    "guardadoAuditado": true,
+    "contextoLibreHTTP": 503,
+    "contextoVinculadoHTTP": 503
+  },
+  "metadatosProductivos": {
+    "soloLectura": true,
+    "goHistorial": true,
+    "pendientes": ["20261210200000_voz_enlaces_generales"],
+    "checksumsModificados": [],
+    "fallosAbiertos": [],
+    "finalizacionesDesconocidas": [],
+    "finalizacionesDuplicadas": []
+  },
+  "backup": {
+    "archivo": "voz-produccion-2026-12-12T14-07-05-434Z.dump.aes256gcm",
+    "bytes": 20971113,
+    "sha256": "1656224ea596683cead571dff142b4f4271fcbe9cb767f1afa8ebb6c4d9fb370",
+    "complete": true,
+    "hashRecalculadoCoincide": true,
+    "gcmAutenticado": true,
+    "recuperadoConPrivadaDescargada": true,
+    "recuperadoSinDPAPI": true,
+    "duracionBackupVerificacionRestauracionSegundos": 81.6,
+    "custodiaExternaDelBackupNuevo": "PENDIENTE"
+  },
+  "restauracion": {
+    "base": "voz_stage6432_restore",
+    "host": "127.0.0.1",
+    "puerto": 55433,
+    "dockerContext": "desktop-linux",
+    "singleTransaction": true,
+    "tablasPublic": 126,
+    "tablasCrm": 12,
+    "clavesForaneas": 219,
+    "clavesForaneasSinValidar": 0,
+    "diagnosticosIntegridad": {
+      "opiniones_duplicadas": 0,
+      "invitaciones_activas_duplicadas": 0,
+      "pedidos_huerfanos": 0,
+      "casos_huerfanos": 0,
+      "vinculos_inconsistentes": 0,
+      "estados_inconsistentes": 0,
+      "ciclos_consolidacion": 0,
+      "consumo_inconsistente": 0,
+      "eventos_oportunidad_huerfanos": 0
+    },
+    "aplicacionIniciada": false,
+    "trabajadoresIniciados": false,
+    "migracionesAplicadas": false
+  },
+  "railway": {
+    "servicio": "santa-catalina",
+    "dominio": "app.santacatalina.online",
+    "variablesInspeccionadas": true,
+    "variablesDeServicioMostradas": 7,
+    "variablesVozAusentes": ["VOZ_URL_PUBLICA", "VOZ_LOCAL_QR", "VOZ_RECURRENCIAS_AUTO", "VOZ_WHATSAPP_MANUAL"],
+    "variablesModificadas": false,
+    "secretosRevelados": false
+  },
+  "detencion": {
+    "mergeMain": false,
+    "despliegue": false,
+    "migracionesProductivas": false,
+    "automatizacionesExistentesModificadas": false
+  }
+}
