@@ -118,7 +118,14 @@ subirán archivos ni claves a una cuenta externa sin esa decisión y autorizaci�
 
 La generación sigue el bloque Read-Host -AsSecureString y limpieza BSTR del
 [preflight 6.4.3.1](voz-cliente-etapa-6-4-3-1.md). `init-recovery` no se ejecutó
-en esta etapa. Una vez autorizada, el gerente guarda la contraseña en su gestor,
+durante el endurecimiento. En la continuación operativa se abrió una ventana
+local de PowerShell con entrada protegida doble y confirmación de guardado en
+el gestor, para ejecutar únicamente la generación autorizada. Al registrar
+este avance todavía no habían aparecido los archivos nuevos; la generación y
+la custodia externa no se consideran verificadas. No se transmitió ni pidió
+contraseña por chat, y no se subió ningún archivo.
+
+Una vez completada la entrada local, el gerente guarda la contraseña en su gestor,
 genera el par y copia la privada **cifrada** a custodia externa. No basta con
 dejar dos archivos en C: ni con copiar sólo la pública.
 
@@ -159,11 +166,19 @@ El SHA candidato final es el commit publicado con esta entrega, que se informa
 al gerente después de `git rev-parse HEAD`. El código funcional continúa siendo
 el aprobado en 6.4.2.5; sólo cambian herramientas, pruebas y documentación.
 
-El gerente indica que **autodeploy aún no está verificado**. Tratar cualquier
-push/merge a main como potencial despliegue inmediato. No se consultó ni modificó
-Railway. Siguen pendientes revisión de variables (incluidos los flags de Voz)
-y comprobación del enlace servicio/repositorio/rama/autodeploy en la ventana
-autorizada. No se tocarán configuraciones de MP, Sheets, Stock o Excel.
+En la continuación operativa del 2026-12-12, el gerente informó inspección visual
+del panel: servicio `app.santacatalina.online`, repositorio
+`bnicolas94/santa-catalina`, rama `main`, SHA
+`0a3463274696d0066f630b7b9371ee4da7a24f5a`, **Auto deploy habilitado** y
+**Wait for CI deshabilitado**. Se registra esa confirmación aportada, sin afirmar
+una inspección adicional del agente. Cualquier push/merge a main puede iniciar
+inmediatamente un despliegue, incluso sin esperar CI.
+
+No se modificó Railway. Sigue pendiente revisar las variables (incluidos los
+flags de Voz), sin cambiarlas, cuando se autorice. Se conservan MP, Sheets,
+Stock y Excel. La ventana propuesta es sábado 12 de diciembre de 2026,
+21:30–23:30 Argentina; su inicio efectivo debe ser confirmado expresamente
+antes de solicitar las cuatro autorizaciones operativas.
 
 ## Checklist obligatorio de detención
 
@@ -178,9 +193,9 @@ autorizada. No se tocarán configuraciones de MP, Sheets, Stock o Excel.
 | Restauración del nuevo respaldo | PENDIENTE | Sólo se restauraron dumps sintéticos de herramientas |
 | Única migración productiva pendiente | PENDIENTE | Verificador preparado; no se consultó producción |
 | Variables Railway confirmadas | PENDIENTE | No se accedió a Railway |
-| Autodeploy identificado | BLOQUEANTE | No confirmado; asumir que main dispara despliegue |
+| Autodeploy identificado | APROBADO | Inspección visual informada por gerente: habilitado, sin Wait for CI |
 | Plan de reversión | APROBADO | Runbook 6.4.3.1 y ensayos Windows/Linux anteriores, sin repetir |
-| Fecha definitiva y autorización operativa | BLOQUEANTE | Sólo horario propuesto; no equivale a autorización |
+| Fecha definitiva y autorización operativa | BLOQUEANTE | Propuesta 12/12/2026 21:30–23:30 Argentina; inicio y permisos aún no confirmados |
 
 **DETENCIÓN antes de producción.** No hay autorización para los cuatro pasos
 operativos siguientes, y deben solicitarse expresamente: consulta actualizada
