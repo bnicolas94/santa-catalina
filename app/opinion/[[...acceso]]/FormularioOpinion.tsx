@@ -49,6 +49,15 @@ function errorPara(status: number, mensaje: string): ErrorVista {
     return { codigo: 'servidor', titulo: 'No pudimos cargar el formulario', mensaje: 'Ocurrió un error temporal. Podés volver a intentarlo.' }
 }
 
+function nombreCategoria(codigo: string, modalidad: ModalidadOpinion | null, canal: string | null) {
+    if (codigo !== 'atencion_cliente') return nombres[codigo]
+    const origen = (canal ?? '').toLowerCase()
+    if (origen.includes('telefono') || origen.includes('teléfono') || origen.includes('phone')) return 'Atención telefónica'
+    if (modalidad === 'DELIVERY') return 'Atención del chofer'
+    if (modalidad === 'RETIRO') return 'Atención en el local'
+    return 'Atención al cliente'
+}
+
 function Estrellas({ valor, cambiar, etiqueta, compactas = false }: { valor: number; cambiar: (valor: number) => void; etiqueta: string; compactas?: boolean }) {
     return <div className={`${styles.estrellas} ${compactas ? styles.estrellasCompactas : ''}`} role="group" aria-label={etiqueta}>
         {[1, 2, 3, 4, 5].map(estrella => <button key={estrella} type="button" className={styles.estrella}
@@ -235,7 +244,7 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
                                     </div>}
                                     {mostrarCategorias && <div className={styles.grupos}>{categoriasPorGrupo.filter(g => g.opciones.length).map(g => <div key={g.titulo} className={styles.grupo}>
                                         <h2>{g.titulo}</h2><div className={styles.chips}>{g.opciones.map(c => <button key={c.id} type="button" className={`${styles.chip} ${respuestas.categorias.includes(c.codigo) ? styles.chipElegido : ''}`}
-                                            aria-pressed={respuestas.categorias.includes(c.codigo)} onClick={() => cambiarCategoria(c.codigo)}>{nombres[c.codigo] ?? c.nombre}</button>)}</div>
+                                            aria-pressed={respuestas.categorias.includes(c.codigo)} onClick={() => cambiarCategoria(c.codigo)}>{nombreCategoria(c.codigo, modalidad, contexto?.canal) ?? c.nombre}</button>)}</div>
                                     </div>)}</div>}
                                     {mostrarDetalle && <label className={styles.textoCampo}>{pregunta('motivo_disconformidad')?.texto ?? '¿Podrías contarnos un poco más sobre lo sucedido?'} <span>Opcional</span>
                                         <textarea value={respuestas.detalle} maxLength={2000} rows={3} placeholder="Contanos sólo lo que te resulte importante" onChange={e => setRespuestas(r => ({ ...r, detalle: e.target.value }))} />
