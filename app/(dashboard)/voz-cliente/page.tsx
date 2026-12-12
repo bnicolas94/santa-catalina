@@ -158,9 +158,10 @@ function InvitacionesCompleto() {
             {opciones.map(([id, titulo]) => <button key={id} type="button" aria-current={vista === id ? 'page' : undefined}
                 className={vista === id ? styles.invTabActive : ''} onClick={() => setVista(id)}>{titulo}</button>)}
         </nav>
-        {vista === 'resumen' && <GestionInvitacionesPanel key="resumen" vista="resumen" revision={revision} cambiarVista={setVista} />}
-        {vista === 'individuales' && <><InvitacionesPanel onGenerada={() => setRevision(n => n + 1)} /><GestionInvitacionesPanel key="individuales" vista="individuales" revision={revision} /></>}
-        {vista === 'enlaces' && <EnlacesGeneralesPanel />}
-        {vista === 'estadisticas' && <GestionInvitacionesPanel key="estadisticas" vista="estadisticas" revision={revision} />}
+        <div hidden={vista !== 'resumen'}><GestionInvitacionesPanel vista="resumen" activa={vista === 'resumen'} revision={revision} cambiarVista={setVista} /></div>
+        <div hidden={vista !== 'individuales'}><InvitacionesPanel activa={vista === 'individuales'} onGenerada={() => setRevision(n => n + 1)} /></div>
+        <div hidden={vista !== 'individuales'}><GestionInvitacionesPanel vista="individuales" activa={vista === 'individuales'} revision={revision} /></div>
+        <div hidden={vista !== 'enlaces'}><EnlacesGeneralesPanel activa={vista === 'enlaces'} /></div>
+        <div hidden={vista !== 'estadisticas'}><GestionInvitacionesPanel vista="estadisticas" activa={vista === 'estadisticas'} revision={revision} /></div>
     </div>
 }

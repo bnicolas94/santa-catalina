@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './page.module.css'
 
 type Pedido = { spreadsheetId: string; hoja: string; externalId: string; fechaCompra: string | null; fechaEntrega: string | null;
@@ -27,7 +27,7 @@ async function peticion(ruta: string, method = 'GET', payload?: unknown) {
     return datos
 }
 
-export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => void }) {
+export default function InvitacionesPanel({ onGenerada, activa = true }: { onGenerada: () => void; activa?: boolean }) {
     const hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
     const [filtros, setFiltros] = useState({ desde: hoy, hasta: hoy, sucursal: '', referencia: '', canal: '', modalidad: '', contacto: '', campoFecha: 'compra' })
     const [datos, setDatos] = useState<Consulta>()
@@ -41,10 +41,27 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
     const [estado, setEstado] = useState('')
     const [busy, setBusy] = useState(false)
     const [busquedaAbierta, setBusquedaAbierta] = useState(false)
+    const botonAbrir = useRef<HTMLButtonElement>(null)
+    const panel = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (!activa || !busquedaAbierta) return
+        const origen = botonAbrir.current
+        panel.current?.focus()
+        const cerrar = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setBusquedaAbierta(false)
+            if (event.key === 'Tab' && panel.current) {
+                const controles = Array.from(panel.current.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')).filter(el => !el.hasAttribute('disabled'))
+                if (controles.length && event.shiftKey && document.activeElement === controles[0]) { event.preventDefault(); controles.at(-1)?.focus() }
+                else if (controles.length && !event.shiftKey && document.activeElement === controles.at(-1)) { event.preventDefault(); controles[0].focus() }
+            }
+        }
+        window.addEventListener('keydown', cerrar)
+        return () => { window.removeEventListener('keydown', cerrar); origen?.focus() }
+    }, [busquedaAbierta, activa])
 
 
     useEffect(() => {
-        if (!compartir) return
+        if (!activa || !compartir) return
         const { id, venceAt } = compartir
         const limpiar = () => setCompartir(actual => actual?.id === id ? undefined : actual)
         const timer = window.setInterval(() => { if (Date.parse(venceAt) <= Date.now()) limpiar() }, 1000)
@@ -54,7 +71,7 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
         }
         window.addEventListener('focus', revisar)
         return () => { window.clearInterval(timer); window.removeEventListener('focus', revisar) }
-    }, [compartir])
+    }, [compartir, activa])
 
     async function verificarCompartir(id: string) {
         try {
@@ -83,8 +100,8 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
     }
 
     return <section className={styles.panel}>
-        <div className={styles.sectionHead}><div><h2>Nueva invitación individual</h2><p>Buscá un pedido, revisá sus datos y confirmá el enlace.</p></div><button type="button" className={styles.primary} onClick={() => setBusquedaAbierta(v => !v)}>{busquedaAbierta ? 'Cerrar búsqueda' : 'Buscar pedido'}</button></div>
-        {busquedaAbierta && <>
+        <div className={styles.sectionHead}><div><h2>Emisión individual</h2><p>Buscá un pedido entregado, revisá sus datos y confirmá el enlace.</p></div><button ref={botonAbrir} type="button" className={styles.primary} onClick={() => setBusquedaAbierta(true)}>+ Nueva invitación</button></div>
+        {busquedaAbierta && <div className={styles.overlay} role="presentation" onClick={() => setBusquedaAbierta(false)}><div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Nueva invitación" className={styles.drawer} onClick={e => e.stopPropagation()}><div className={styles.sectionHead}><h2>Buscar pedido</h2><button type="button" className={styles.secondary} onClick={() => setBusquedaAbierta(false)}>Cerrar</button></div>
         <form onSubmit={e => { e.preventDefault(); void consultar() }}>
             <div className={styles.editGrid}>
                 <label>Desde<input type="date" value={filtros.desde} onChange={e => setFiltros({ ...filtros, desde: e.target.value })} required /></label>
@@ -100,18 +117,14 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
         {datos && <div>
             {datos.parcial && <p>Consulta parcial. La generación requiere ambas hojas disponibles.</p>}
             <p>{datos.total} pedidos</p>
-            {datos.pedidos.map((p, i) => <div className={styles.group} key={p.hoja + '/' + p.externalId + '/' + i}>
-                <strong>{p.externalId} · {p.hoja}</strong>
-                <p>{p.fechaCompra ?? 'Fecha inválida'} · {p.ubicacionFuente ?? 'Ubicación sin identificar'} · {p.estadoFuente ?? 'Sin estado'}</p>
-                {p.bloqueo && <p>{motivos[p.bloqueo] ?? p.bloqueo}</p>}
-                <button className={styles.secondary} disabled={busy || !p.version} onClick={() => {
+            <div className={styles.tableWrap}><table><thead><tr><th>Pedido</th><th>Compra</th><th>Sucursal</th><th>Estado</th><th></th></tr></thead><tbody>{datos.pedidos.map((p, i) => <tr key={p.hoja + '/' + p.externalId + '/' + i}>
+                <td><strong>{p.externalId}</strong><small>{p.hoja}</small></td><td>{p.fechaCompra ?? 'Fecha inválida'}</td><td>{p.ubicacionFuente ?? 'Sin identificar'}</td><td>{p.bloqueo ? motivos[p.bloqueo] ?? p.bloqueo : p.estadoFuente ?? 'Sin estado'}</td><td><button className={styles.secondary} disabled={busy || !p.version} onClick={() => {
                     setSeleccion(p); setConfirmarEntrega(false); setReemitir(false); setContactoAutorizado(false)
-                }}>Revisar pedido</button>
-            </div>)}
+                }}>Revisar</button></td>
+            </tr>)}</tbody></table></div>
             <button className={styles.secondary} disabled={busy || datos.pagina <= 1} onClick={() => consultar(datos.pagina - 1)}>Anterior</button>
             <button className={styles.secondary} disabled={busy || datos.pagina * datos.limite >= datos.total} onClick={() => consultar(datos.pagina + 1)}>Siguiente</button>
         </div>}
-        </>}
         {seleccion && <div className={styles.group}>
             <h3>Revisar pedido {seleccion.externalId}</h3>
             <p>{seleccion.hoja} · {seleccion.modalidad ?? 'Modalidad sin confirmar'} · Entrega prevista {seleccion.fechaEntrega ?? 'sin fecha'}</p>
@@ -125,9 +138,11 @@ export default function InvitacionesPanel({ onGenerada }: { onGenerada: () => vo
                 const url = r.enlace
                 setCompartir({ id: r.invitacionId, venceAt: r.venceAt, enlace: url, telefono: r.telefonoWhatsApp, mensaje: '¡Hola! 👋❤️\n\nMuchas gracias por elegir Santa Catalina.\n\nNos gustaría conocer cómo fue tu experiencia con tu pedido. Tu opinión es muy importante para nosotros y nos ayuda a seguir mejorando.\n\n¿Nos regalás un minuto para responder una breve encuesta?\n\n' + url + '\n\n¡Muchas gracias por acompañarnos! 🥪' })
                 setSeleccion(undefined)
+                setBusquedaAbierta(false)
                 onGenerada()
             })}>Confirmar y generar enlace</button>
         </div>}
+        </div></div>}
         {enlace && <div className={styles.group}>
             <label>Enlace individual<input value={enlace} readOnly /></label>
             {telefonoWhatsApp && <button disabled={busy} onClick={() => {

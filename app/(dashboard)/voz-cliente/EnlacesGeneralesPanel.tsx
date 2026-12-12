@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import styles from './enlaces.module.css'
 
@@ -21,7 +21,7 @@ async function consultar(payload?: unknown, filtros = '') {
     return data
 }
 
-export default function EnlacesGeneralesPanel() {
+export default function EnlacesGeneralesPanel({ activa = true }: { activa?: boolean }) {
     const [datos, setDatos] = useState<{ enlaces: Enlace[]; sedes: Sede[]; total: number }>({ enlaces: [], sedes: [], total: 0 })
     const [f, setF] = useState({ nombre: '', origen: '', sede: '', estado: '' })
     const [pagina, setPagina] = useState(1)
@@ -33,12 +33,33 @@ export default function EnlacesGeneralesPanel() {
     const [busy, setBusy] = useState(false)
     const [copiado, setCopiado] = useState(false)
     const [formAbierto, setFormAbierto] = useState(false)
+    const [cargando, setCargando] = useState(true)
+    const [revision, setRevision] = useState(0)
+    const botonAbrir = useRef<HTMLButtonElement>(null)
+    const dialogo = useRef<HTMLDivElement>(null)
+    const cerrarPanel = () => { setFormAbierto(false); setElegido('') }
+    useEffect(() => {
+        if (!activa || (!formAbierto && !elegido)) return
+        const origen = document.activeElement instanceof HTMLElement ? document.activeElement : botonAbrir.current
+        dialogo.current?.focus()
+        const cerrar = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') cerrarPanel()
+            if (event.key === 'Tab' && dialogo.current) {
+                const controles = Array.from(dialogo.current.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')).filter(el => !el.hasAttribute('disabled'))
+                if (controles.length && event.shiftKey && document.activeElement === controles[0]) { event.preventDefault(); controles.at(-1)?.focus() }
+                else if (controles.length && !event.shiftKey && document.activeElement === controles.at(-1)) { event.preventDefault(); controles[0].focus() }
+            }
+        }
+        window.addEventListener('keydown', cerrar)
+        return () => { window.removeEventListener('keydown', cerrar); origen?.focus() }
+    }, [formAbierto, elegido, activa])
     const query = '?' + new URLSearchParams({ ...f, pagina: String(pagina) })
     useEffect(() => {
+        if (!activa) return
         let vigente = true
-        void consultar(undefined, query).then(r => { if (vigente) setDatos(r) }).catch(e => { if (vigente) setError(e.message) })
+        void consultar(undefined, query).then(r => { if (vigente) { setDatos(r); setError(''); setCargando(false) } }).catch(e => { if (vigente) { setError(e.message); setCargando(false) } })
         return () => { vigente = false }
-    }, [query])
+    }, [query, revision, activa])
     const enlace = datos.enlaces.find(e => e.id === elegido)
     const qr = ruta + '/qr?id=' + encodeURIComponent(elegido)
     const listado = datos.enlaces
@@ -65,6 +86,7 @@ export default function EnlacesGeneralesPanel() {
             setElegido(r.id)
             setForm(nuevo)
             setEditando(undefined)
+            setFormAbierto(false)
         } catch (e) { setError(e instanceof Error ? e.message : 'Error al guardar.') }
         finally { setBusy(false) }
     }
@@ -76,9 +98,10 @@ export default function EnlacesGeneralesPanel() {
     }
 
     return <section className={styles.panel}>
-        <div className={styles.sectionHead}><h2>Enlaces generales y QR</h2><button className={styles.primary} onClick={() => { setEditando(undefined); setForm(nuevo); setFormAbierto(true) }}>Nuevo enlace</button></div>
-        {error && <p role="alert">{error}</p>}
-        {formAbierto && <div className={styles.overlay} role="presentation" onClick={() => setFormAbierto(false)}><div className={styles.drawer} role="dialog" aria-modal="true" aria-label={editando ? 'Editar enlace' : 'Nuevo enlace'} onClick={e => e.stopPropagation()}><button type="button" onClick={() => setFormAbierto(false)}>Cerrar</button><form onSubmit={e => {
+        <div className={styles.sectionHead}><h2>Enlaces generales y QR</h2><button ref={botonAbrir} className={styles.primary} onClick={() => { setEditando(undefined); setForm(nuevo); setFormAbierto(true) }}>+ Nuevo enlace</button></div>
+        {error && <div role="alert"><p>{error}</p><button type="button" onClick={() => { setCargando(true); setRevision(n => n + 1) }}>Reintentar</button></div>}
+        {cargando && <p role="status">Cargando enlaces…</p>}
+        {formAbierto && <div className={styles.overlay} role="presentation" onClick={cerrarPanel}><div ref={dialogo} tabIndex={-1} className={styles.drawer} role="dialog" aria-modal="true" aria-label={editando ? 'Editar enlace' : 'Nuevo enlace'} onClick={e => e.stopPropagation()}><button type="button" onClick={cerrarPanel}>Cerrar</button><form onSubmit={e => {
             e.preventDefault()
             const { nombre, descripcion, vence } = form
             void guardar(editando ? { id: editando.id, version: editando.version, nombre, descripcion, vence, activo: editando.activo } : form)
@@ -102,21 +125,23 @@ export default function EnlacesGeneralesPanel() {
             <label>Origen<select value={f.origen} onChange={e => { setPagina(1); setF({ ...f, origen: e.target.value }) }}><option value="">Todos</option>{origenes.map(o => <option key={o}>{o}</option>)}</select></label>
             <label>Estado<select value={f.estado} onChange={e => { setPagina(1); setF({ ...f, estado: e.target.value }) }}><option value="">Todos</option><option value="activo">Activo</option><option value="inactivo">Desactivado</option></select></label>
         </div>
-        {listado.map(e => <article key={e.id}>
-            <strong>{e.nombre}</strong> · {e.origen} · {e.ubicacion?.nombre ?? 'Sin sucursal'} · {e.activo ? 'Activo' : 'Desactivado'}
-            {e.venceAt && <p>Vence {new Date(e.venceAt).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}</p>}
-            {e.campana && <p>Campaña: {e.campana}</p>}{e.descripcion && <p>{e.descripcion}</p>}
-            <div><button onClick={() => { setElegido(e.id); setCopiado(false) }}>Ver QR</button><button onClick={() => editar(e)}>Editar</button>
+        {!cargando && !error && !listado.length && <p>No hay enlaces para estos filtros.</p>}
+        <div className={styles.cards}>{listado.map(e => <article key={e.id}>
+            <div className={styles.cardHead}><strong>{e.nombre}</strong><span className={e.activo ? styles.active : styles.inactive}>{e.activo ? 'Activo' : 'Desactivado'}</span></div>
+            <p>{e.ubicacion?.nombre ?? 'Sin sucursal predeterminada'} · {e.origen}</p>
+            <p>Campaña: {e.campana || 'Sin campaña'} · Vigencia: {e.venceAt ? new Date(e.venceAt).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : 'Sin vencimiento'}</p>
+            {e.descripcion && <p>{e.descripcion}</p>}
+            <div className={styles.cardActions}><button onClick={() => { setElegido(e.id); setCopiado(false) }}>Ver QR</button><button onClick={() => editar(e)}>Editar</button>
                 <button disabled={busy} onClick={() => {
                     const motivo = window.prompt(e.activo ? 'Motivo de desactivación' : 'Motivo de activación')
                     if (!motivo?.trim()) return
                     const vence = e.venceAt ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(e.venceAt)) : ''
                     void guardar({ id: e.id, version: e.version, nombre: e.nombre, descripcion: e.descripcion, activo: !e.activo, vence, motivo })
                 }}>{e.activo ? 'Desactivar' : 'Activar'}</button></div>
-        </article>)}
+        </article>)}</div>
                 <button disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>Anterior</button>
         <button disabled={pagina * 25 >= datos.total} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
-        {enlace && (!enlace.url ? <p role="alert">Vista administrativa. No disponible para distribuir: {enlace.motivos.join(', ')}.</p> : <>
+        {enlace && <div className={styles.overlay} role="presentation" onClick={() => setElegido('')}><div ref={dialogo} tabIndex={-1} className={styles.drawer} role="dialog" aria-modal="true" aria-label={'Código QR de ' + enlace.nombre} onClick={e => e.stopPropagation()}><div className={styles.sectionHead}><h3>{enlace.nombre}</h3><button onClick={() => setElegido('')}>Cerrar</button></div>{!enlace.url ? <p role="alert">Vista administrativa. No disponible para distribuir: {enlace.motivos.join(', ')}.</p> : <>
             <label>Formato de impresión<select value={formato} onChange={e => setFormato(e.target.value as keyof typeof mensajes)}><option value="mostrador">Cartelería de mostrador</option><option value="packaging">Tarjeta para packaging</option></select></label>
             <div className={styles.material} data-voz-print>
                 <Image alt="Santa Catalina" src="/logo.png" width={84} height={84} unoptimized />
@@ -129,6 +154,6 @@ export default function EnlacesGeneralesPanel() {
             <a href={qr + '&descarga=1'}>Descargar PNG</a>
             <a href={qr + '&descarga=1&formato=svg'}>Descargar SVG</a>
             <button onClick={() => void distribuir('imprimir')}>Imprimir</button>
-        </>)}
+        </>}</div></div>}
     </section>
 }

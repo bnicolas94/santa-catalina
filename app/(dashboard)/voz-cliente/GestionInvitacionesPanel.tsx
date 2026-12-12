@@ -76,7 +76,7 @@ function EstadoSeccion({ resultado }: { resultado: ReturnType<typeof useSeccion>
         </button>}
     </div>
 }
-export default function GestionInvitacionesPanel({ revision = 0, vista = 'resumen', cambiarVista }: { revision?: number; vista?: 'resumen' | 'individuales' | 'estadisticas'; cambiarVista?: (vista: 'resumen' | 'individuales' | 'enlaces' | 'estadisticas') => void }) {
+export default function GestionInvitacionesPanel({ revision = 0, vista = 'resumen', activa = true, cambiarVista }: { revision?: number; vista?: 'resumen' | 'individuales' | 'estadisticas'; activa?: boolean; cambiarVista?: (vista: 'resumen' | 'individuales' | 'enlaces' | 'estadisticas') => void }) {
     const [f, setF] = useState(() => ({ desde: hoy().slice(0, 8) + '01', hasta: hoy(), sede: '', estado: '', fuente: '',
         canal: '', modalidad: '', referencia: '', generador: '', enviada: '', vence: '' }))
     const [query, setQuery] = useState(() => new URLSearchParams(f).toString())
@@ -84,16 +84,35 @@ export default function GestionInvitacionesPanel({ revision = 0, vista = 'resume
 
     const [error, setError] = useState('')
     const [detalle, setDetalle] = useState<{ id: string; eventos: Fila[] }>()
+    const [menuFila, setMenuFila] = useState<string | null>(null)
+    const [filtrosAvanzados, setFiltrosAvanzados] = useState(false)
+    const botonHistorial = useRef<HTMLButtonElement | null>(null)
+    const panelHistorial = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (!detalle) return
+        panelHistorial.current?.focus()
+        const origen = botonHistorial.current
+        const cerrar = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setDetalle(undefined)
+            if (event.key === 'Tab' && panelHistorial.current) {
+                const controles = Array.from(panelHistorial.current.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => !el.hasAttribute('disabled'))
+                if (controles.length && event.shiftKey && document.activeElement === controles[0]) { event.preventDefault(); controles.at(-1)?.focus() }
+                else if (controles.length && !event.shiftKey && document.activeElement === controles.at(-1)) { event.preventDefault(); controles[0].focus() }
+            }
+        }
+        window.addEventListener('keydown', cerrar)
+        return () => { window.removeEventListener('keydown', cerrar); origen?.focus() }
+    }, [detalle])
     const [actualizar, setActualizar] = useState(0)
     const filtrosEstadisticos = new URLSearchParams(query)
     for (const campo of ['referencia', 'generador', 'estado', 'enviada', 'vence']) filtrosEstadisticos.delete(campo)
     const estadistico = filtrosEstadisticos.toString()
     const revisionActual = `${revision}:${actualizar}`
-    const bandeja = useSeccion('bandeja', `${query}&pagina=${pagina}`, revisionActual, 60_000, vista !== 'estadisticas')
-    const resumen = useSeccion('resumen', estadistico, revisionActual, 300_000, vista !== 'individuales')
-    const sucursales = useSeccion('sucursales', estadistico, revisionActual, 300_000, vista === 'estadisticas')
-    const estadisticas = useSeccion('estadisticas', estadistico, '', 300_000, vista === 'estadisticas')
-    const sedes = useSeccion('sedes', '', '', 0, vista !== 'resumen')
+    const bandeja = useSeccion('bandeja', `${query}&pagina=${pagina}`, revisionActual, 60_000, activa && vista !== 'estadisticas')
+    const resumen = useSeccion('resumen', estadistico, revisionActual, 300_000, activa && vista !== 'individuales')
+    const sucursales = useSeccion('sucursales', estadistico, revisionActual, 300_000, activa && vista === 'estadisticas')
+    const estadisticas = useSeccion('estadisticas', estadistico, '', 300_000, activa && vista === 'estadisticas')
+    const sedes = useSeccion('sedes', '', '', 0, activa && vista !== 'resumen')
     function filtrar(valores = f) {
         setError('')
         const siguiente = new URLSearchParams(valores).toString()
@@ -116,27 +135,26 @@ export default function GestionInvitacionesPanel({ revision = 0, vista = 'resume
         } catch (e) { setError(e instanceof Error ? e.message : 'Error al actualizar.') }
     }
     return <section className={styles.panel}>
-        <div className={styles.sectionHead}><h2>{vista === 'resumen' ? 'Resumen de invitaciones' : vista === 'individuales' ? 'Bandeja de invitaciones' : 'Estadísticas de invitaciones'}</h2></div>
+        <div className={styles.sectionHead}><div><h2>{vista === 'resumen' ? 'Resumen de invitaciones' : vista === 'individuales' ? 'Bandeja de invitaciones' : 'Estadísticas de invitaciones'}</h2><p>Período aplicado: {new URLSearchParams(query).get('desde')} a {new URLSearchParams(query).get('hasta')} · Hora argentina</p></div></div>
         {vista !== 'resumen' && <details className={styles.invFilters} open={vista === 'individuales'}><summary>Filtros {vista === 'estadisticas' ? 'estadísticos' : 'de la bandeja'}</summary>
         <form onSubmit={e => { e.preventDefault(); filtrar() }}>
             <div className={styles.editGrid}>
                 {(['desde', 'hasta'] as const).map(k => <label key={k}>{k}<input type="date" required value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}
                 <label>Sucursal<select value={f.sede} onChange={e => setF({ ...f, sede: e.target.value })}><option value="">Todas</option><option value="-">Sin sucursal identificada</option>{sedes?.datos?.sedes.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></label>
-                {(['fuente', 'canal', 'modalidad', 'referencia', 'generador'] as const).map(k => <label key={k}>{k}<input value={f[k]} maxLength={150} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}
-                <label>Estado<select value={f.estado} onChange={e => setF({ ...f, estado: e.target.value })}><option value="">Todos</option>{['GENERADA','ENVIADA','RESPONDIDA','VENCIDA','REVOCADA'].map(e => <option key={e}>{e}</option>)}</select></label>
-                <label>Envío confirmado<select value={f.enviada} onChange={e => setF({ ...f, enviada: e.target.value })}><option value="">Todos</option><option value="si">Sí</option><option value="no">No</option></select></label>
-                <label>Vencimiento<select value={f.vence} onChange={e => setF({ ...f, vence: e.target.value })}><option value="">Todos</option><option value="pronto">Próximos 3 días</option><option value="vencida">Vencidas</option></select></label>
+                {vista === 'individuales' && <><label>ID exacto del pedido<input value={f.referencia} maxLength={150} onChange={e => setF({ ...f, referencia: e.target.value })} /></label><label>Estado<select value={f.estado} onChange={e => setF({ ...f, estado: e.target.value })}><option value="">Todos</option>{['GENERADA','ENVIADA','RESPONDIDA','VENCIDA','REVOCADA'].map(e => <option key={e}>{e}</option>)}</select></label></>}
+                {vista === 'estadisticas' && (['fuente', 'canal', 'modalidad'] as const).map(k => <label key={k}>{k}<input value={f[k]} maxLength={150} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}
             </div><button className={styles.primary}>Aplicar filtros</button>
+            {vista === 'individuales' && <><button type="button" className={styles.secondary} onClick={() => setFiltrosAvanzados(v => !v)} aria-expanded={filtrosAvanzados}>Filtros avanzados</button>{filtrosAvanzados && <div className={styles.editGrid}>{(['fuente', 'canal', 'modalidad', 'generador'] as const).map(k => <label key={k}>{k}<input value={f[k]} maxLength={150} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}<label>Envío confirmado<select value={f.enviada} onChange={e => setF({ ...f, enviada: e.target.value })}><option value="">Todos</option><option value="si">Sí</option><option value="no">No</option></select></label><label>Vencimiento<select value={f.vence} onChange={e => setF({ ...f, vence: e.target.value })}><option value="">Todos</option><option value="pronto">Próximos 3 días</option><option value="vencida">Vencidas</option></select></label></div>}</>}
         </form></details>}
         {error && <p role="alert">{error}</p>}
-        {vista === 'resumen' && <><EstadoSeccion resultado={resumen} />{resumen.datos && <><div className={styles.invKpis}>{(['generadas','pendientes','enviadas','respondidas','tasaGeneradas'] as const).map(k => <article key={k}><span>{nombres[k]}</span><strong>{resumen.datos!.resumen[k] == null ? 'N/D' : k === 'tasaGeneradas' ? Number(resumen.datos!.resumen[k]).toFixed(1) + '%' : String(resumen.datos!.resumen[k])}</strong></article>)}</div><p>La tasa usa la cohorte completa de invitaciones generadas.</p><div className={styles.actions}><button className={styles.primary} onClick={() => cambiarVista?.('individuales')}>Gestionar invitaciones</button><button className={styles.secondary} onClick={() => cambiarVista?.('enlaces')}>Ver enlaces y QR</button><button className={styles.secondary} onClick={() => cambiarVista?.('estadisticas')}>Analizar estadísticas</button></div><h3>Actividad por fecha de evento</h3><div className={styles.invTrend}>{resumen.datos.actividad.map((dia, i) => <div key={i}><small>{String(dia.dia ?? dia.fecha ?? '')}</small><span title={`Generadas ${dia.generadas ?? 0}`} style={{ height: `${Math.max(4, Math.min(100, Number(dia.generadas ?? 0) * 8))}%` }} /><span title={`Respondidas ${dia.respondidas ?? 0}`} style={{ height: `${Math.max(4, Math.min(100, Number(dia.respondidas ?? 0) * 8))}%` }} /></div>)}</div><small>Rojo: generadas · Bordó: respondidas. Actividad global.</small></>}{bandeja.datos && <><h3>Últimas invitaciones</h3><div className={styles.tableWrap}><table><thead><tr><th>Referencia</th><th>Sucursal</th><th>Estado</th><th>Generada</th></tr></thead><tbody>{bandeja.datos.filas.slice(0, 5).map(i => <tr key={String(i.id)}><td>{i.referencia}</td><td>{i.sucursal ?? 'Sin identificar'}</td><td>{i.estado}</td><td>{fecha(i.generada)}</td></tr>)}</tbody></table></div>{!bandeja.datos.filas.length && <p>Sin invitaciones en el período.</p>}</>}</>}
+        {vista === 'resumen' && <><EstadoSeccion resultado={resumen} />{resumen.datos && <><div className={styles.invKpis}>{(['generadas','pendientes','enviadas','respondidas','tasaGeneradas'] as const).map(k => <article key={k} data-kpi={k}><span>{nombres[k]}</span><strong>{resumen.datos!.resumen[k] == null ? 'N/D' : k === 'tasaGeneradas' ? Number(resumen.datos!.resumen[k]).toFixed(1) + '%' : String(resumen.datos!.resumen[k])}</strong></article>)}</div><p>La tasa usa la cohorte completa de invitaciones generadas.</p><div className={styles.actions}><button className={styles.primary} onClick={() => cambiarVista?.('individuales')}>Gestionar invitaciones</button><button className={styles.secondary} onClick={() => cambiarVista?.('enlaces')}>Ver enlaces y QR</button><button className={styles.secondary} onClick={() => cambiarVista?.('estadisticas')}>Analizar estadísticas</button></div><h3>Actividad global del período</h3><p>Conteos por fecha de evento. El endpoint entrega un agregado para todo el período.</p><div className={styles.invKpis}>{(['generadas', 'enviadas', 'respondidas'] as const).map(k => <article key={k} data-kpi={k}><span>{nombres[k]}</span><strong>{String(resumen.datos!.actividad[0]?.[k] ?? 0)}</strong></article>)}</div></>}{bandeja.datos && <><h3>Últimas invitaciones</h3><div className={styles.tableWrap}><table><thead><tr><th>Referencia</th><th>Sucursal</th><th>Estado</th><th>Generada</th></tr></thead><tbody>{bandeja.datos.filas.slice(0, 5).map(i => <tr key={String(i.id)}><td>{i.referencia}</td><td>{i.sucursal ?? 'Sin identificar'}</td><td>{i.estado}</td><td>{fecha(i.generada)}</td></tr>)}</tbody></table></div>{!bandeja.datos.filas.length && <p>Sin invitaciones en el período.</p>}</>}</>}
         {vista === 'estadisticas' && <>
         <EstadoSeccion resultado={resumen} />
         {resumen?.datos && <>
             <p>Cohorte por fecha de generación. Los estados vigentes se calculan al consultar. Las tasas usan su propio denominador.</p>
-            <div className={styles.editGrid}>{Object.entries(resumen.datos.resumen).map(([k,v]) => <p key={k}><strong>{nombres[k] ?? k}</strong>{' '}
+            <div className={styles.invKpis}>{Object.entries(resumen.datos.resumen).map(([k,v]) => <article key={k}><span>{nombres[k] ?? k}</span><strong>
                 {v == null ? 'N/D' : typeof v === 'number' && k.startsWith('tasa') ? v.toFixed(1) + '%' :
-                    typeof v === 'number' && /promedio|mediana/.test(k) ? (v / 3600).toFixed(2) + ' h' : String(v)}</p>)}</div>
+                    typeof v === 'number' && /promedio|mediana/.test(k) ? (v / 3600).toFixed(2) + ' h' : String(v)}</strong></article>)}</div>
             <p>Actividad global por fecha del evento · Generadas {resumen.datos.actividad[0]?.generadas} · Envíos confirmados {resumen.datos.actividad[0]?.enviadas} · Respuestas {resumen.datos.actividad[0]?.respondidas}</p>
         </>}
         </>}
@@ -146,17 +164,8 @@ export default function GestionInvitacionesPanel({ revision = 0, vista = 'resume
             <div>{[['GENERADA','Pendientes'],['ENVIADA','Enviadas vigentes'],['RESPONDIDA','Respondidas'],['VENCIDA','Vencidas'],['REVOCADA','Revocadas'],['','Próximas a vencer']].map(([estado,label]) =>
                 <button key={label} className={styles.secondary} onClick={() => { const v = { ...f, estado, vence: estado ? '' : 'pronto' }; setF(v); filtrar(v) }}>{label}</button>)}</div>
             {!bandeja.datos.filas.length && <p>No hay invitaciones para los filtros.</p>}
-            {bandeja.datos.filas.map(i => <article className={styles.group} key={String(i.id)}>
-                <strong>{i.referencia} · {i.fuente} · {i.estado}{i.reemitida ? ' · Reemitida' : ''}</strong>
-                <p>{i.sucursal ?? 'Sin sucursal identificada'} · {i.canal ?? 'Sin canal'} · {i.modalidad ?? 'Sin modalidad'} · Generó {i.generador}</p>
-                <p>Generada {fecha(i.generada)} · Enviada {fecha(i.enviada)} · Respondida {fecha(i.respondida)} · Vence {fecha(i.vence)}</p>
-                <button className={styles.secondary} onClick={() => void fetch(base + '/' + encodeURIComponent(String(i.id))).then(async r => {
-                    const d = await r.json(); if (!r.ok) throw new Error(d.error); setDetalle(d)
-                }).catch(e => setError(e.message))}>Ver historial</button>
-                {i.estado === 'GENERADA' && <button className={styles.secondary} onClick={() => void accion(String(i.id), 'MARCAR_ENVIADA')}>Confirmar envío</button>}
-                {['GENERADA','ENVIADA','VENCIDA'].includes(String(i.estado)) && <button className={styles.secondary} onClick={() => void accion(String(i.id), 'REVOCAR')}>Revocar</button>}
-                {detalle?.id === i.id && <ul>{detalle.eventos.map((e, j) => <li key={j}>{e.accion} · {e.actorId} · {fecha(e.createdAt)}{e.motivo ? " · Motivo: " + e.motivo : ""}{e.anteriorId ? " · Invitación anterior: " + e.anteriorId : ""}{e.entregaConfirmada ? " · Entrega confirmada administrativamente" : ""}</li>)}</ul>}
-            </article>)}
+            <div className={styles.tableWrap}><table className={styles.invTable}><thead><tr><th>Pedido</th><th>Sucursal</th><th>Origen</th><th>Generada</th><th>Vence</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{bandeja.datos.filas.map(i => <tr key={String(i.id)}><td><strong>{i.referencia}</strong>{i.reemitida ? ' · Reemitida' : ''}</td><td>{i.sucursal ?? 'Sin identificar'}</td><td>{i.fuente} · {i.canal ?? 'Sin canal'}</td><td>{fecha(i.generada)}</td><td>{fecha(i.vence)}</td><td><span className={styles.invStatus} data-estado={i.estado}>{String(i.estado).replaceAll('_', ' ')}</span></td><td><div className={styles.invRowActions}><button type="button" className={styles.secondary} aria-expanded={menuFila === i.id} onClick={() => setMenuFila(menuFila === i.id ? null : String(i.id))}>Acciones</button>{menuFila === i.id && <div className={styles.invRowMenu}><button type="button" onClick={event => { botonHistorial.current = event.currentTarget.parentElement?.parentElement?.querySelector('button') ?? null; setMenuFila(null); void fetch(base + '/' + encodeURIComponent(String(i.id))).then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setDetalle(d) }).catch(e => setError(e.message)) }}>Ver historial</button>{i.estado === 'GENERADA' && <button type="button" onClick={() => { setMenuFila(null); void accion(String(i.id), 'MARCAR_ENVIADA') }}>Confirmar envío</button>}{['GENERADA','ENVIADA','VENCIDA'].includes(String(i.estado)) && <button type="button" onClick={() => { setMenuFila(null); void accion(String(i.id), 'REVOCAR') }}>Revocar</button>}</div>}</div></td></tr>)}</tbody></table></div>
+            {detalle && <div className={styles.overlay} role="presentation" onClick={() => setDetalle(undefined)}><div className={styles.drawer} role="dialog" aria-modal="true" aria-label="Historial de invitación" tabIndex={-1} ref={panelHistorial} onClick={e => e.stopPropagation()}><div className={styles.sectionHead}><h2>Historial de invitación</h2><button type="button" className={styles.secondary} onClick={() => setDetalle(undefined)}>Cerrar</button></div><ul className={styles.timeline}>{detalle.eventos.map((e, j) => <li key={j}><strong>{e.accion}</strong><p>{fecha(e.createdAt)} · Actor {e.actorId}</p>{e.motivo && <p>Motivo: {e.motivo}</p>}{e.anteriorId && <p>Invitación anterior: {e.anteriorId}</p>}{e.entregaConfirmada && <p>Entrega confirmada administrativamente</p>}</li>)}</ul></div></div>}
             <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>Anterior</button>
             <button disabled={pagina * 25 >= bandeja.datos.total} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
         </>}
@@ -177,10 +186,10 @@ export default function GestionInvitacionesPanel({ revision = 0, vista = 'resume
             <EstadoSeccion resultado={estadisticas} />
             {estadisticas?.datos && <>
             <p>Mostrando {estadisticas.datos.agrupadas.length} de {estadisticas.datos.totalAgrupadas} grupos · {estadisticas.datos.totalOpiniones} opiniones en total.</p>
-            {estadisticas.datos.agrupadas.slice(0, 100).map((r,j) => <p key={j}>{r.dia} · {r.sucursal} · {r.atribucion} · {r.origen} · {r.campana ?? 'Sin campaña'} · {r.opiniones}</p>)}
+            <div className={styles.tableWrap}><table><thead><tr><th>Día</th><th>Sucursal de opinión</th><th>Atribución</th><th>Origen</th><th>Campaña</th><th>Opiniones</th></tr></thead><tbody>{estadisticas.datos.agrupadas.map((r,j) => <tr key={j}><td>{r.dia}</td><td>{r.sucursal}</td><td>{r.atribucion}</td><td>{r.origen}</td><td>{r.campana ?? 'Sin campaña'}</td><td>{r.opiniones}</td></tr>)}</tbody></table></div>
             {!estadisticas.datos.agrupadas.length && <p>No hay opiniones en el período.</p>}
             <h3>Participación por enlace</h3>
-            <p>Mostrando {estadisticas.datos.enlaces.length} de {estadisticas.datos.totalEnlaces} grupos · {estadisticas.datos.totalOpinionesEnlaces} opiniones en total.</p>{estadisticas.datos.enlaces.map((e,j) => <p key={j}>{e.nombre} · {e.origen} · {e.campana ?? 'Sin campaña'} · Sede fija: {e.sucursalPredeterminada ?? 'Sin sede fija'} · Sede de opinión: {e.sucursalOpinion ?? 'Sin sede registrada'} · {e.activo ? 'Activo' : 'Desactivado'} · {e.opiniones} opiniones</p>)}
+            <p>Mostrando {estadisticas.datos.enlaces.length} de {estadisticas.datos.totalEnlaces} grupos · {estadisticas.datos.totalOpinionesEnlaces} opiniones en total.</p><div className={styles.tableWrap}><table><thead><tr><th>Enlace</th><th>Origen</th><th>Campaña</th><th>Sede fija</th><th>Sede de opinión</th><th>Estado</th><th>Opiniones</th></tr></thead><tbody>{estadisticas.datos.enlaces.map((r,j) => <tr key={j}><td>{r.nombre}</td><td>{r.origen}</td><td>{r.campana ?? 'Sin campaña'}</td><td>{r.sucursalPredeterminada ?? 'Sin sede fija'}</td><td>{r.sucursalOpinion ?? 'Sin sede registrada'}</td><td>{r.activo ? 'Activo' : 'Desactivado'}</td><td>{r.opiniones}</td></tr>)}</tbody></table></div>
             </>}
             <details className={styles.invFilters}><summary>Exportaciones CSV</summary><div>{['invitaciones','resumen','enlaces','opiniones','sucursales'].map(tipo =>
                 <p key={tipo}><a href={`${base}/gestion?${query}&csv=${tipo}`}>Descargar CSV de {tipo}</a></p>)}</div>
