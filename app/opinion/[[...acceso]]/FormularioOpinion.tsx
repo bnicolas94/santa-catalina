@@ -32,6 +32,12 @@ const grupos: Array<{ titulo: string; codigos: string[] }> = [
     { titulo: 'Otros', codigos: ['inocuidad', 'otros', 'ninguno'] },
 ]
 const nombres: Record<string, string> = { inocuidad: 'Posible problema de seguridad alimentaria', otros: 'Otro inconveniente', ninguno: 'Nada, todo estuvo bien' }
+const aspectoPorCategoria: Record<string, string> = {
+    calidad_producto: 'calidad_producto', sabor_producto: 'sabor_producto', frescura_producto: 'frescura_producto', presentacion_producto: 'presentacion_producto',
+    producto_incorrecto: 'producto_incorrecto', productos_faltantes: 'productos_faltantes', personalizacion_incorrecta: 'personalizacion_incorrecta',
+    atencion_cliente: 'atencion_cliente', demora_entrega: 'puntualidad', demora_retiro: 'puntualidad', facilidad_compra: 'facilidad_compra',
+    disponibilidad: 'disponibilidad', precios: 'precios', inocuidad: 'inocuidad',
+}
 
 function errorPara(status: number, mensaje: string): ErrorVista {
     if (status === 404) return { codigo: 'invalido', titulo: 'Este enlace no es válido', mensaje: 'Revisá el enlace que recibiste o pedí uno nuevo.' }
@@ -102,8 +108,14 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
     const aspectoConProblema = Object.values(respuestas.aspectos).some(valor => typeof valor === 'number' && valor <= 2)
     const necesitaDetalle = respuestas.calificacion <= 3 || aspectoConProblema
     const mostrarCategorias = necesitaDetalle || mostrarOpcionesMejora || respuestas.categorias.some(c => c !== 'ninguno')
-    const categoriasPorGrupo = grupos.map(g => ({ ...g, opciones: categoriasVisibles.filter(c => g.codigos.includes(c.codigo)) }))
-    const extras = categoriasVisibles.filter(c => !grupos.some(g => g.codigos.includes(c.codigo)))
+    const categoriasDinamicas = useMemo(() => categoriasVisibles.filter(c => {
+        if (respuestas.calificacion <= 3) return true
+        if (['inocuidad', 'otros', 'ninguno'].includes(c.codigo)) return true
+        const aspecto = respuestas.aspectos[aspectoPorCategoria[c.codigo] ?? c.codigo]
+        return typeof aspecto === 'number' && aspecto <= 3
+    }), [categoriasVisibles, respuestas.calificacion, respuestas.aspectos])
+    const categoriasPorGrupo = grupos.map(g => ({ ...g, opciones: categoriasDinamicas.filter(c => g.codigos.includes(c.codigo)) }))
+    const extras = categoriasDinamicas.filter(c => !grupos.some(g => g.codigos.includes(c.codigo)))
     if (extras.length) categoriasPorGrupo.push({ titulo: 'Más opciones', codigos: [], opciones: extras })
 
     function avanzar() {
