@@ -62,6 +62,7 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
         ? { codigo: 'conexion', titulo: 'Sin conexión', mensaje: 'No pudimos conectarnos. Revisá tu conexión e intentá nuevamente.' }
         : estadoInicial && !estadoInicial.startsWith('confirmado') ? errorPara(({ invalido: 404, vencido: 410, revocado: 410, enviado: 409, deshabilitado: 503, servidor: 500 } as Record<string, number>)[estadoInicial] ?? 500, estadoInicial === 'revocado' ? 'revocada' : '') : null)
     const [paso, setPaso] = useState(pasoInicial)
+    const [mostrarOpcionesMejora, setMostrarOpcionesMejora] = useState(false)
     const [respuestas, setRespuestas] = useState<Respuestas>(inicial)
     const [enviando, setEnviando] = useState(false)
     const [errorEnvio, setErrorEnvio] = useState('')
@@ -98,6 +99,9 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
         !contexto.categorias.some(h => h.padreCodigo === c.codigo) || c.codigo === 'otros').filter(c =>
             (c.codigo !== 'demora_entrega' || modalidad !== 'RETIRO') && (c.codigo !== 'demora_retiro' || modalidad !== 'DELIVERY')) ?? [], [contexto, modalidad])
     const aspectos = useMemo(() => contexto?.preguntas.filter(p => p.tipo === 'ASPECTO') ?? [], [contexto])
+    const aspectoConProblema = Object.values(respuestas.aspectos).some(valor => typeof valor === 'number' && valor <= 2)
+    const necesitaDetalle = respuestas.calificacion <= 3 || aspectoConProblema
+    const mostrarCategorias = necesitaDetalle || mostrarOpcionesMejora || respuestas.categorias.some(c => c !== 'ninguno')
     const categoriasPorGrupo = grupos.map(g => ({ ...g, opciones: categoriasVisibles.filter(c => g.codigos.includes(c.codigo)) }))
     const extras = categoriasVisibles.filter(c => !grupos.some(g => g.codigos.includes(c.codigo)))
     if (extras.length) categoriasPorGrupo.push({ titulo: 'Más opciones', codigos: [], opciones: extras })
@@ -212,13 +216,20 @@ export default function FormularioOpinion({ acceso, vistaPrevia, pasoInicial = 1
                                 {paso === 3 && <>
                                     <p className={styles.sobreTitulo}>TU OPINIÓN NOS AYUDA</p>
                                     <h1 ref={tituloRef} tabIndex={-1}>{pregunta('mejoras')?.texto ?? '¿Hay algo que podamos mejorar?'}</h1>
-                                    <p className={styles.intro}>Podés elegir varias opciones o continuar sin seleccionar ninguna.</p>
-                                    <div className={styles.grupos}>{categoriasPorGrupo.filter(g => g.opciones.length).map(g => <div key={g.titulo} className={styles.grupo}>
+                                    <p className={styles.intro}>{necesitaDetalle ? 'Si hubo algún inconveniente, elegí los temas que correspondan. También podés continuar sin elegir ninguno.' : 'Nos alegra tu buena calificación. ¿Hubo algo puntual que podamos mejorar?'}</p>
+                                    {!necesitaDetalle && <div className={styles.opcionesEnLinea}>
+                                        <button type="button" className={`${styles.opcion} ${mostrarCategorias ? styles.elegida : ''}`} aria-pressed={mostrarCategorias} onClick={() => { setMostrarOpcionesMejora(true); setRespuestas(r => ({ ...r, categorias: r.categorias.filter(c => c !== 'ninguno') })) }}>Sí, quiero señalar una mejora</button>
+                                        <button type="button" className={`${styles.opcion} ${respuestas.categorias.includes('ninguno') ? styles.elegida : ''}`} aria-pressed={respuestas.categorias.includes('ninguno')} onClick={() => { setMostrarOpcionesMejora(false); setRespuestas(r => ({ ...r, categorias: ['ninguno'] })) }}>No, todo estuvo bien</button>
+                                    </div>}
+                                    {mostrarCategorias && <div className={styles.grupos}>{categoriasPorGrupo.filter(g => g.opciones.length).map(g => <div key={g.titulo} className={styles.grupo}>
                                         <h2>{g.titulo}</h2><div className={styles.chips}>{g.opciones.map(c => <button key={c.id} type="button" className={`${styles.chip} ${respuestas.categorias.includes(c.codigo) ? styles.chipElegido : ''}`}
                                             aria-pressed={respuestas.categorias.includes(c.codigo)} onClick={() => cambiarCategoria(c.codigo)}>{nombres[c.codigo] ?? c.nombre}</button>)}</div>
-                                    </div>)}</div>
+                                    </div>)}</div>}
                                     {mostrarDetalle && <label className={styles.textoCampo}>{pregunta('motivo_disconformidad')?.texto ?? '¿Podrías contarnos un poco más sobre lo sucedido?'} <span>Opcional</span>
                                         <textarea value={respuestas.detalle} maxLength={2000} rows={3} placeholder="Contanos sólo lo que te resulte importante" onChange={e => setRespuestas(r => ({ ...r, detalle: e.target.value }))} />
+                                    </label>}
+                                    {!mostrarDetalle && (necesitaDetalle || mostrarCategorias) && <label className={styles.textoCampo}>¿Querés contarnos algo más? <span>Opcional</span>
+                                        <textarea value={respuestas.comentario} maxLength={4000} rows={3} placeholder="Tu mensaje para nuestro equipo" onChange={e => setRespuestas(r => ({ ...r, comentario: e.target.value }))} />
                                     </label>}
                                 </>}
                                 {paso === 4 && <>
