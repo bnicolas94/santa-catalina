@@ -11,8 +11,46 @@ import type { ReportePedidosOnline } from '@/lib/reportes/pedidos-online'
 import type { calcularAuditoriaPedidos } from '@/lib/reportes/auditoria-pedidos'
 import ProductMixTable, { type ModoProductMix } from './ProductMixTable'
 import AuditoriaPedidosPanel from './AuditoriaPedidosPanel'
+import type { obtenerConsumoConsolidado } from '@/lib/services/reportes-consumo-pedidos'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
+
+function ConsumoConsolidado({ desde, hasta, revision }: { desde: string; hasta: string; revision: string }) {
+    const consulta = new URLSearchParams({ desde, hasta, vista: 'consolidado' }).toString()
+    const clave = `${consulta}:${revision}`
+    const [resultado, setResultado] = useState<{
+        clave: string; filas?: Awaited<ReturnType<typeof obtenerConsumoConsolidado>>; error?: string
+    }>()
+    useEffect(() => {
+        const controller = new AbortController()
+        fetch(`/api/reportes/consumo-pedidos?${consulta}`, { signal: controller.signal })
+            .then(async respuesta => {
+                const datos = await respuesta.json()
+                if (!respuesta.ok) throw new Error(datos.error || 'No se pudo calcular el consumo consolidado.')
+                if (!controller.signal.aborted) setResultado({ clave, filas: datos })
+            })
+            .catch(error => {
+                if (!controller.signal.aborted) setResultado({ clave, error: error.message })
+            })
+        return () => controller.abort()
+    }, [consulta, clave])
+
+    return <section className="card" style={{ padding: 20 }}>
+        <h3>Consumo consolidado por insumo</h3>
+        <p>Villa Elisa incluye todas las ventas entregadas. Gutiérrez suma los personalizados y Elegidos entregados, tanto de Retiro como de Delivery. Los paquetes estándar de Local 1 se contabilizan en Fábrica a través de los lotes de Costos de producción.</p>
+        <p>El rango usa Fecha Entrega para ventas y fecha de producción para lotes. Esta vista abarca ambas sucursales y todas las fábricas. Las cantidades son teóricas y sólo incluyen insumos identificables con las recetas vigentes.</p>
+        {resultado?.clave !== clave ? <p role="status">Calculando consumo consolidado…</p> :
+            resultado.error ? <p role="alert">{resultado.error}</p> :
+            resultado.filas?.length ? <div style={{ overflowX: 'auto' }}><table className="table">
+                <thead><tr><th>Insumo</th><th>Unidad</th><th>Villa Elisa</th><th>Gutiérrez</th><th>Fábrica</th><th>Total</th></tr></thead>
+                <tbody>{resultado.filas.map(fila => <tr key={fila.id}>
+                    <th scope="row">{fila.nombre}</th><td>{fila.unidad}</td>
+                    <td>{cantidad(fila.villaElisa)}</td><td>{cantidad(fila.gutierrez)}</td>
+                    <td>{cantidad(fila.fabrica)}</td><td><strong>{cantidad(fila.total)}</strong></td>
+                </tr>)}</tbody>
+            </table></div> : <p>No hay insumos identificables en este período.</p>}
+    </section>
+}
 
 type Data = ReturnType<typeof calcularConsumoPedidos> & {
     productMix: ReturnType<typeof calcularProductMix>
@@ -37,13 +75,14 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
     const [modalidades, setModalidades] = useState<string[]>([])
     const [revisionRecetas, setRevisionRecetas] = useState(0)
     const [saborDetalle, setSaborDetalle] = useState('')
-    const [vista, setVista] = useState<'mix' | 'indicadores' | 'insumos' | 'calidad'>('mix')
+    const [vista, setVista] = useState<'mix' | 'indicadores' | 'insumos' | 'calidad' | 'consolidado'>('mix')
     const [modoMix, setModoMix] = useState<ModoProductMix>('lista')
     const params = new URLSearchParams({ desde: diaArgentina(rango.desde), hasta: diaArgentina(rango.hasta),
         origen, modalidad, ubicacionId })
     const clave = `${params}:${revision}:${revisionRecetas}`
     const cargando = resultado?.clave !== clave
     const data = cargando ? null : resultado?.data
+    const consolidado = vista === 'consolidado'
 
     useEffect(() => {
         const leerRevision = () => { try { return window.localStorage.getItem('recetas-elegidos-actualizadas') } catch { return null } }
@@ -58,6 +97,7 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
     }, [])
 
     useEffect(() => {
+        if (consolidado) return
         const controller = new AbortController()
         fetch(`/api/reportes/consumo-pedidos?${params}`, { signal: controller.signal }).then(async respuesta => {
             const json = await respuesta.json()
@@ -71,7 +111,7 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
         return () => controller.abort()
         // params se deriva de los filtros incluidos en clave.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [clave])
+    }, [clave, consolidado])
 
     const tiposConCosto = data?.porTipo.filter(tipo => tipo.costoEstimado !== null) ?? []
     const topTipos = [...tiposConCosto].sort((a, b) => (b.costoEstimado ?? 0) - (a.costoEstimado ?? 0)).slice(0, 10)
@@ -83,28 +123,29 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
 
     return <div className="fade-in">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'end', marginBottom: 12 }}>
-            <div style={{ flex: '1 1 280px' }}><h2 style={{ margin: 0 }}>Pedidos e insumos</h2><small>Fecha Entrega · {diaArgentina(rango.desde)} al {diaArgentina(rango.hasta)} · recetas vigentes</small></div>
-            <label>Origen<select className="form-select" value={origen} onChange={e => onOrigenChange(e.target.value)}>
+            <div style={{ flex: '1 1 280px' }}><h2 style={{ margin: 0 }}>Pedidos e insumos</h2><small>{consolidado ? 'Período' : 'Fecha Entrega'} · {diaArgentina(rango.desde)} al {diaArgentina(rango.hasta)} · recetas vigentes</small></div>
+            {!consolidado && <><label>Origen<select className="form-select" value={origen} onChange={e => onOrigenChange(e.target.value)}>
                 <option value="">Local + online</option><option value="Pedidos_comunes">Local</option><option value="Pedidos_online">Online</option>
             </select></label>
             <label>Modalidad<select className="form-select" value={modalidad} onChange={e => onModalidadChange(e.target.value)}>
                 <option value="">Todas</option>{modalidades.map(x => <option key={x} value={x}>{x}</option>)}
-            </select></label>
+            </select></label></>}
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRevisionRecetas(valor => valor + 1)}>Actualizar cálculo</button>
             <Link href="/reportes/pedidos-conjunto" className="btn btn-secondary btn-sm">Ver detalle de pedidos</Link>
         </div>
         <nav role="tablist" aria-label="Vistas de pedidos e insumos" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
             {([
                 ['mix', 'Product Mix'], ['indicadores', 'Indicadores'],
-                ['insumos', 'Insumos y sabores'], ['calidad', 'Datos pendientes'],
+                ['insumos', 'Insumos y sabores'], ['consolidado', 'Consumo consolidado'], ['calidad', 'Datos pendientes'],
             ] as const).map(([claveVista, etiqueta]) => <button key={claveVista} type="button" role="tab"
                 aria-selected={vista === claveVista}
                 className={`btn btn-sm ${vista === claveVista ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setVista(claveVista)}>{etiqueta}</button>)}
         </nav>
-        {cargando && <div className="empty-state"><div className="spinner" /><p>Calculando consumo de insumos...</p></div>}
-        {!cargando && resultado?.error && <div className="card" style={{ padding: 20, color: 'var(--color-danger)' }}>{resultado.error}</div>}
-        {data && <>
+        {consolidado && <ConsumoConsolidado desde={diaArgentina(rango.desde)} hasta={diaArgentina(rango.hasta)} revision={`${revision}:${revisionRecetas}`} />}
+        {!consolidado && cargando && <div className="empty-state"><div className="spinner" /><p>Calculando consumo de insumos...</p></div>}
+        {!consolidado && !cargando && resultado?.error && <div className="card" style={{ padding: 20, color: 'var(--color-danger)' }}>{resultado.error}</div>}
+        {!consolidado && data && <>
             <p style={{ margin: '0 0 16px' }}>Consumo por venta: en Local Gutiérrez sólo se incluyen Elegidos y Personalizados. Los paquetes cerrados vendidos allí se contabilizan por producción en fábrica.
                 {data.resumen.excluidosProduccion.paquetes > 0 && <> En este período se excluyen {cantidad(data.resumen.excluidosProduccion.paquetes)} paquetes cerrados ({dinero(data.resumen.excluidosProduccion.ingresoAtribuido)} de venta atribuida). Las ventas totales siguen siendo {cantidad(data.resumen.ventasTotales.paquetesVendidos)} paquetes y {dinero(data.resumen.ventasTotales.ingresoEsperado)}.</>}
             </p>

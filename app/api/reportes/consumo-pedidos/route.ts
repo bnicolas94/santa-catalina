@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { tienePermisoEnSesion } from '@/lib/auth/permisosSesion'
 import { validarFiltrosPedidosOnline } from '@/lib/reportes/pedidos-online'
-import { obtenerConsumoPedidos } from '@/lib/services/reportes-consumo-pedidos'
+import { obtenerConsumoConsolidado, obtenerConsumoPedidos } from '@/lib/services/reportes-consumo-pedidos'
 
 export async function GET(request: Request) {
     const session = await getServerSession(authOptions)
@@ -23,7 +23,9 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: error instanceof Error ? error.message : 'Filtros inválidos.' }, { status: 400 })
     }
     try {
-        const data = await obtenerConsumoPedidos(input)
+        const data = params.get('vista') === 'consolidado'
+            ? await obtenerConsumoConsolidado({ desde: input.desde, hasta: input.hasta })
+            : await obtenerConsumoPedidos(input)
         return NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
     } catch (error) {
         const mensaje = error instanceof Error ? error.message : 'Error al calcular el consumo de insumos.'
