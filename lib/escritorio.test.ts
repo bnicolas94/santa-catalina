@@ -1,5 +1,13 @@
 import test from 'node:test'
-import { preferenciasValidas, registrarReciente, subcategoria, type Preferencias } from './escritorio'
+import { accesosCategoria, preferenciasValidas, registrarReciente, subcategoria, type Preferencias } from './escritorio'
+
+test('el prerender sin sesión y las cuentas sin accesos no tienen categoría inicial', () => {
+    const opciones = disponibles({ permisos: {} })
+    const preferencias = { favoritos: ['/caja'], recientes: [] }
+    assert.deepEqual(accesosCategoria(opciones[0]?.grupo, opciones, preferencias), [])
+    assert.deepEqual(accesosCategoria('favoritos', opciones, preferencias), [])
+    assert.equal(accesosCategoria('favoritos', disponibles({ rol: 'ADMIN' }), preferencias)[0].ruta, '/caja')
+})
 import assert from 'node:assert/strict'
 import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara, tituloVentana } from './escritorio'
 

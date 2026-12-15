@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import type { AccessToken } from '@/lib/access-control'
 import { ajustar, anclar, grupos, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
 import s from './Escritorio.module.css'
-import { preferenciasValidas, registrarReciente, type Preferencias } from '@/lib/escritorio'
+import { accesosCategoria, preferenciasValidas, registrarReciente, type Preferencias } from '@/lib/escritorio'
 
 type Ventana = {
     id: number
@@ -71,8 +71,7 @@ export default function Escritorio({ usuario, modo, children }: Props) {
     const categorias = [...new Set(opciones.map(m => m.grupo))]
     const actual = typeof categoria === 'number' && categorias.includes(categoria) ? categoria
         : categoria === 'recientes' ? 'recientes' : categoria === 'favoritos' && favoritos.length ? 'favoritos' : categorias[0]
-    const accesos = typeof actual === 'number' ? opciones.filter(m => m.grupo === actual)
-        : preferencias[actual].flatMap(ruta => opciones.filter(m => m.ruta === ruta))
+    const accesos = accesosCategoria(actual, opciones, preferencias)
 
     function estrella(ruta: string) {
         const base = moduloPara(ruta, opciones)?.ruta

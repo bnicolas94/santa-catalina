@@ -125,6 +125,14 @@ export function moduloPara(ruta: string, opciones: ReturnType<typeof disponibles
 
 export type Preferencias = { favoritos: string[]; recientes: string[] }
 
+export function accesosCategoria(actual: number | keyof Preferencias | undefined,
+    opciones: ReturnType<typeof disponibles>, preferencias: Preferencias) {
+    // Durante el prerender y mientras se resuelve la sesión no hay categorías.
+    if (actual === undefined) return []
+    if (typeof actual === 'number') return opciones.filter(m => m.grupo === actual)
+    return preferencias[actual].flatMap(ruta => opciones.filter(m => m.ruta === ruta))
+}
+
 export function preferenciasValidas(datos: unknown, opciones: ReturnType<typeof disponibles>): Preferencias {
     const permitidas = new Set<string>(opciones.map(m => m.ruta))
     const limpiar = (lista: unknown) => Array.isArray(lista)
