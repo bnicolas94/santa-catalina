@@ -42,8 +42,8 @@ export function calcularConciliacionInsumos(
                 if (movimiento.tipo === 'salida') usoRegistrado += movimiento.cantidad
                 else if (movimiento.tipo === 'entrada') usoRegistrado -= movimiento.cantidad
                 else movimientosNoReconocidos++
-            } else if (movimiento.tipo === 'entrada') entradas += movimiento.cantidad
-            else if (['salida', 'merma'].includes(movimiento.tipo)) salidasOtras += movimiento.cantidad
+            } else if (['entrada', 'traslado_entrada'].includes(movimiento.tipo)) entradas += movimiento.cantidad
+            else if (['salida', 'merma', 'traslado_salida'].includes(movimiento.tipo)) salidasOtras += movimiento.cantidad
             else movimientosNoReconocidos++
         }
         const usoPersonalizados = consumoPersonalizados.get(id) ?? 0

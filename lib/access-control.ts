@@ -109,6 +109,7 @@ const accessRules: AccessRule[] = [
     { path: '/api/conceptos', permissions: ['permisoCaja', 'permisoCostos'], legacyRoles: ['ADMIN'] },
     { path: '/api/gastos', permissions: ['permisoCaja', 'permisoCostos'], legacyRoles: ['ADMIN'] },
     { path: '/api/costos/mermas', permissions: ['permisoCostos'], legacyRoles: ['ADMIN'] },
+    { path: '/api/costos/transferencias', permissions: ['permisoCostos'], legacyRoles: ['ADMIN'] },
 
     // Producción. El descuento de planificación puede ser operado también desde Stock.
     { path: '/api/produccion/pantalla-stock', permissions: ['permisoPantallaProduccion'], legacyRoles: ['ADMIN', 'COORD_PROD', 'OPERARIO', 'PRODUCCION', 'ADMIN_OPS'] },
@@ -208,6 +209,7 @@ const accessRules: AccessRule[] = [
     { path: '/compras', permissions: ['permisoCompras'], legacyRoles: ['ADMIN', 'COORD_PROD', 'ADMIN_OPS'] },
     { path: '/stock', permissions: ['permisoStock'], legacyRoles: ['ADMIN', 'COORD_PROD', 'ADMIN_OPS'] },
     { path: '/caja', permissions: ['permisoCaja'], legacyRoles: ['ADMIN'] },
+    { path: '/costos/transferencias', permissions: ['permisoCostos'], legacyRoles: ['ADMIN'] },
     { path: '/costos', permissions: ['permisoCostos'], legacyRoles: ['ADMIN'] },
     { path: '/proveedores', permissions: ['permisoCompras'], legacyRoles: ['ADMIN', 'ADMIN_OPS'] },
     { path: '/clientes', permissions: ['permisoClientes'], legacyRoles: ['ADMIN', 'ADMIN_OPS'] },

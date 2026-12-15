@@ -1181,11 +1181,11 @@ function HistorialInsumoModal({ insumoId, onClose }: { insumoId: string; onClose
                                                                 fontSize: 'var(--text-xs)',
                                                                 padding: '2px 8px',
                                                                 borderRadius: 'var(--radius-full)',
-                                                                backgroundColor: m.tipo === 'entrada' ? '#2ECC7122' : '#E74C3C22',
-                                                                color: m.tipo === 'entrada' ? '#2ECC71' : '#E74C3C',
+                                                                backgroundColor: ['entrada', 'traslado_entrada'].includes(m.tipo) ? '#2ECC7122' : '#E74C3C22',
+                                                                color: ['entrada', 'traslado_entrada'].includes(m.tipo) ? '#2ECC71' : '#E74C3C',
                                                                 fontWeight: 600
                                                             }}>
-                                                                {m.tipo === 'entrada' ? '📥 Entrada' : '📤 Salida'}
+                                                                {m.tipo === 'traslado_entrada' ? '📥 Transferencia recibida' : m.tipo === 'traslado_salida' ? '📤 Transferencia enviada' : m.tipo === 'entrada' ? '📥 Entrada' : '📤 Salida'}
                                                             </span>
                                                         </td>
                                                         <td style={{ textAlign: 'right' }}>{formatNum(m.cantidad)} {data.insumo.unidadMedida}</td>

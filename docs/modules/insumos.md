@@ -98,6 +98,10 @@ Este módulo resuelve la problemática de control de inventario en una planta de
 
 `/stock-sucursales/central` presenta reportes enviados, solicitudes abiertas y stock actual del sistema para comparación. ADMIN o usuarios con `permisoStock` o `permisoCompras` pueden registrar estados `pendiente`, `preparado` y `entregado`; cada cambio deja autor y fecha. La sede de carga sale de la sesión, nunca de un parámetro enviado por el navegador.
 
+### Transferencias de insumos entre sedes
+
+`/costos/transferencias` requiere `permisoCostos` o ADMIN. Permite registrar una transferencia con varios insumos entre dos sedes activas distintas. Al confirmarla, una sola transacción descuenta el stock de origen y acredita el de destino, con control de stock suficiente y concurrencia. Guarda cabecera, autor, observaciones, costo unitario fotografiado y dos `MovimientoStock` vinculados por renglón (`traslado_salida` y `traslado_entrada`). No modifica el stock global de `Insumo`, no registra compra, pago ni gasto. Las cantidades secundarias se trasladan en proporción al stock secundario de origen. La pantalla muestra las últimas 100 transferencias; al filtrar por sede, muestra también el saldo actual del sistema para cada insumo activo de esa sede.
+
 ## 🚀 Posibles mejoras
 
 *   **Costo Promedio Ponderado (PPP)**: Actualmente, la actualización del costo en la factura pisa el valor anterior. Sería ideal implementar un cálculo de costo promedio basado en el stock remanente y el nuevo ingreso.

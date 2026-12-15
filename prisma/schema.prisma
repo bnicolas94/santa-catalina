@@ -57,6 +57,7 @@ model Empleado {
   turno                        TurnoTrabajo?              @relation("EmpleadoTurno", fields: [turnoId], references: [id])
   ubicacion                    Ubicacion?                 @relation(fields: [ubicacionId], references: [id])
   reportesStockSucursal        ReporteStockSucursal[]     @relation("ResponsableReporteStockSucursal")
+  transferenciasInsumo         TransferenciaInsumo[]      @relation("TransferenciaInsumoRegistradaPor")
   estadosReposicionSucursal    EstadoReposicionSucursal[]
   evaluaciones                 Evaluacion[]               @relation("EmpleadoEvaluado")
   evaluacionesHechas           Evaluacion[]               @relation("Evaluador")
@@ -341,6 +342,7 @@ model Insumo {
   detallesReporteSucursal ReporteStockSucursalDetalle[]
   proveedores             InsumoProveedor[]
   ordenesCompra           OrdenCompraDetalle[]
+  detallesTransferencia  TransferenciaInsumoDetalle[]
 
   @@map("insumos")
 }
@@ -440,6 +442,8 @@ model Ubicacion {
   lotes                 Lote[]
   movimientosProducto   MovimientoProducto[]
   movimientosStock      MovimientoStock[]
+  transferenciasOrigen  TransferenciaInsumo[]     @relation("TransferenciaInsumoOrigen")
+  transferenciasDestino TransferenciaInsumo[]     @relation("TransferenciaInsumoDestino")
   pedidos               Pedido[]
   rutasOrigen           Ruta[]                     @relation("OrigenRuta")
   stocksInsumo          StockInsumo[]
@@ -538,10 +542,49 @@ model MovimientoStock {
   proveedor          Proveedor?           @relation(fields: [proveedorId], references: [id])
   ubicacion          Ubicacion?           @relation(fields: [ubicacionId], references: [id])
   detalleConteo      ConteoInsumoDetalle?
+  transferenciaSalidaDetalle  TransferenciaInsumoDetalle? @relation("TransferenciaInsumoSalida")
+  transferenciaEntradaDetalle TransferenciaInsumoDetalle? @relation("TransferenciaInsumoEntrada")
 
   @@index([tipo, fecha])
   @@index([compraId])
   @@map("movimientos_stock")
+}
+
+model TransferenciaInsumo {
+  id          String                        @id @default(uuid())
+  fecha       DateTime                      @default(now())
+  observaciones String?                     @db.VarChar(500)
+  createdAt   DateTime                      @default(now()) @map("created_at")
+  origenId    String                        @map("id_origen")
+  destinoId   String                        @map("id_destino")
+  registradoPorId String?                   @map("id_registrado_por")
+  origen      Ubicacion                     @relation("TransferenciaInsumoOrigen", fields: [origenId], references: [id], onDelete: Restrict)
+  destino     Ubicacion                     @relation("TransferenciaInsumoDestino", fields: [destinoId], references: [id], onDelete: Restrict)
+  registradoPor Empleado?                   @relation("TransferenciaInsumoRegistradaPor", fields: [registradoPorId], references: [id], onDelete: SetNull)
+  detalles    TransferenciaInsumoDetalle[]
+
+  @@index([fecha])
+  @@index([origenId, fecha])
+  @@index([destinoId, fecha])
+  @@map("transferencias_insumo")
+}
+
+model TransferenciaInsumoDetalle {
+  id                  String              @id @default(uuid())
+  transferenciaId     String              @map("id_transferencia")
+  insumoId            String              @map("id_insumo")
+  cantidad            Float
+  cantidadSecundaria  Float               @default(0) @map("cantidad_secundaria")
+  costoUnitario       Float               @map("costo_unitario")
+  movimientoSalidaId  String              @unique @map("id_movimiento_salida")
+  movimientoEntradaId String              @unique @map("id_movimiento_entrada")
+  transferencia       TransferenciaInsumo @relation(fields: [transferenciaId], references: [id], onDelete: Restrict)
+  insumo              Insumo              @relation(fields: [insumoId], references: [id], onDelete: Restrict)
+  movimientoSalida    MovimientoStock     @relation("TransferenciaInsumoSalida", fields: [movimientoSalidaId], references: [id], onDelete: Restrict)
+  movimientoEntrada   MovimientoStock     @relation("TransferenciaInsumoEntrada", fields: [movimientoEntradaId], references: [id], onDelete: Restrict)
+
+  @@unique([transferenciaId, insumoId])
+  @@map("transferencias_insumo_detalle")
 }
 
 model Compra {

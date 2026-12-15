@@ -54,3 +54,13 @@ test('suma personalizados al uso esperado sin duplicar el descuento de lotes', (
     assert.equal(r.filas[0].diferencia, 0)
     assert.equal(r.filas[0].estado, 'coincide')
 })
+
+test('las transferencias cuentan como entrada o salida de la sede sin consumo', () => {
+    const r = calcularConciliacionInsumos(conteo('inicio', 100), conteo('fin', 90), [
+        movimiento('traslado_salida', 15), movimiento('traslado_entrada', 5),
+    ])
+    assert.equal(r.filas[0].entradas, 5)
+    assert.equal(r.filas[0].salidasOtras, 15)
+    assert.equal(r.filas[0].estado, 'coincide')
+    assert.equal(r.filas[0].movimientosNoReconocidos, 0)
+})

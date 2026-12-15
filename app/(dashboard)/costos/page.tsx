@@ -142,6 +142,7 @@ export default function CostosPage() {
                             <option value="2028">2028</option>
                         </select>
                     </div>
+                    <Link href="/costos/transferencias" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center' }}>↔️ Transferencias de insumos</Link>
                     <Link href="/costos/mermas" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center' }}>🗑️ Mermas / Desperdicio</Link>
                     <a href="/costos/categorias" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center' }}>⚙️ Categorías</a>
                     <button className="btn btn-primary" onClick={() => setShowModal(true)}>+ Registrar Gasto</button>

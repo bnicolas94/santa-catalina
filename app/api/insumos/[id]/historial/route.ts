@@ -77,7 +77,7 @@ export async function GET(
 
         // Totales agregados
         const entradas = movimientos.filter(m => m.tipo === 'entrada')
-        const salidas = movimientos.filter(m => m.tipo !== 'entrada')
+        const salidas = movimientos.filter(m => !['entrada', 'traslado_entrada'].includes(m.tipo))
 
         const totalGastado = entradas.reduce((acc, m) => acc + (m.costoTotal || 0), 0)
         const totalCantidadComprada = entradas.reduce((acc, m) => acc + m.cantidad, 0)

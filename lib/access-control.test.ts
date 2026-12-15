@@ -2,6 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { canAccessPath, getAccessRule } from './access-control'
 
+test('las transferencias de insumos exigen permiso de Costos en página y API', () => {
+    for (const path of ['/costos/transferencias', '/api/costos/transferencias']) {
+        assert.equal(getAccessRule(path)?.path, path)
+        assert.equal(canAccessPath(path, { rol: 'ADMIN' }), true)
+        assert.equal(canAccessPath(path, { permisos: { permisoCostos: true } }), true)
+        assert.equal(canAccessPath(path, { permisos: { permisoStock: true } }), false)
+        assert.equal(canAccessPath(path, {}), false)
+    }
+})
+
 test('Voz del cliente restringe cada área y API a su permiso específico', () => {
     const casos = [
         ['/voz-cliente/resenas', '/api/voz-cliente/opiniones', 'permisoVozVer'],
