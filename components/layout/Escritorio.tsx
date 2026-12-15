@@ -1,11 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter } from 'next/navigation'
 import type { AccessToken } from '@/lib/access-control'
-import { ajustar, anclar, buscar, grupos, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
-import nav from './Sidebar.module.css'
+import { ajustar, anclar, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
 import s from './Escritorio.module.css'
 
 type Ventana = {
@@ -44,14 +43,15 @@ export function useModoEscritorio(id?: string) {
     }] as const
 }
 
-type Props = { usuario: AccessToken & { id?: string }; collapsed: boolean; modo: boolean; alternar: () => void }
+type Props = { usuario: AccessToken & { id?: string }; modo: boolean; children: (acciones: Acciones) => ReactNode }
 
-export default function Escritorio({ usuario, collapsed, modo, alternar }: Props) {
+type Acciones = { abrir: (ruta: string) => void; mostrarInicio: () => void; visible: boolean; cantidad: number }
+
+export default function Escritorio({ usuario, modo, children }: Props) {
     const opciones = disponibles(usuario)
     const pathname = usePathname()
     const router = useRouter()
     const [pagina, mostrar] = useState<string | null>('/')
-    const [filtro, filtrar] = useState('')
     const clave = 'erp.distribucion.' + usuario.id
     const [preferencia, elegir] = useState(() => leer(clave) === 'mosaico' ? 'mosaico' : 'cascada')
     const [lista, actualizar] = useState<Ventana[]>([])
@@ -60,7 +60,7 @@ export default function Escritorio({ usuario, collapsed, modo, alternar }: Props
     const orden = useRef(0)
     const serie = useRef(0)
     const gesto = useRef<{ x: number; y: number; rect: Rect; resize: boolean } | null>(null)
-    const visible = modo && pagina === pathname
+    const visible = opciones.length > 0 && modo && pagina === pathname
     const abiertas = lista.filter(v => !v.mini)
     const frente = Math.max(0, ...abiertas.map(v => v.z))
     const pendientes = lista.some(v => v.editada)
@@ -112,7 +112,7 @@ export default function Escritorio({ usuario, collapsed, modo, alternar }: Props
         const id = ++serie.current
         const z = ++orden.current
         const bounds = espacio.current?.getBoundingClientRect()
-        const superficie = bounds?.width ? bounds : { width: window.innerWidth - 260, height: window.innerHeight - 168 }
+        const superficie = bounds?.width ? bounds : { width: window.innerWidth, height: window.innerHeight - 190 }
         const mosaico = leer(clave) === 'mosaico'
         actualizar(prev => {
             const total = prev.filter(v => !v.mini).length + 1
@@ -184,40 +184,13 @@ export default function Escritorio({ usuario, collapsed, modo, alternar }: Props
         if (ajuste) cambiar(id, ajuste)
     }
 
-    if (!opciones.length) return null
-    const resultados = opciones.filter(m => buscar(m.nombre + ' ' + grupos[m.grupo], filtro))
     const agrupadas = new Map<string, Ventana[]>()
     for (const v of lista) {
         const nombre = moduloPara(v.ruta, opciones)?.nombre
         if (nombre) agrupadas.set(nombre, [...(agrupadas.get(nombre) ?? []), v])
     }
     return <>
-        <button type="button" title="Escritorio" aria-label="Escritorio" aria-pressed={visible}
-            className={[nav.navItem, s.launch, visible ? nav.active : ''].join(' ')}
-            onClick={() => { if (!modo) alternar(); mostrar(visible ? null : pathname) }}>
-            <span className={nav.navIcon}>▣</span>
-            {!collapsed && <span>Escritorio {lista.length > 0 && '(' + lista.length + ')'}</span>}
-        </button>
-        {modo && <>
-            {!collapsed && <input type="search" className={s.search} aria-label="Buscar módulo" placeholder="Buscar módulo…"
-                value={filtro} onChange={e => filtrar(e.target.value)}
-                onKeyDown={e => {
-                    if (e.key === 'Enter' && resultados[0]) abrir(resultados[0].ruta)
-                    if (e.key === 'Escape') filtrar('')
-                }} />}
-            {grupos.map((grupo, i) => {
-                const items = (collapsed ? opciones : resultados).filter(m => m.grupo === i)
-                return items.length ? <details key={grupo + collapsed + Boolean(filtro)} open className={s.group}>
-                    {!collapsed && <summary>{grupo}</summary>}
-                    {items.map(m => <button key={m.ruta} title={m.nombre} aria-label={m.nombre}
-                        className={nav.navItem + ' ' + s.launch} onClick={() => abrir(m.ruta)}>
-                        <span className={nav.navIcon}>{m.icono}</span>{!collapsed && m.nombre}
-                    </button>)}
-                </details> : null
-            })}
-            {!resultados.length && !collapsed && <p className={s.none}>Sin coincidencias</p>}
-            <button className={s.mode} onClick={alternar} title="Modo tradicional">{collapsed ? '↩' : 'Modo tradicional'}</button>
-        </>}
+        {children({ abrir, mostrarInicio: () => mostrar(pathname), visible, cantidad: lista.length })}
         {visible || lista.length ? createPortal(
             <section aria-label="Escritorio" className={s.desktop} hidden={!visible}>
                 <div className={s.bar}>
@@ -233,7 +206,7 @@ export default function Escritorio({ usuario, collapsed, modo, alternar }: Props
                         <strong>{lista.length ? 'Ventanas minimizadas' : 'Escritorio'}</strong>
                         {lista.length ? 'Seleccioná una ventana en la barra inferior.' : 'Elegí un módulo para abrir una ventana.'}
                         {!lista.length && <div className={s.shortcuts}>
-                            {resultados.map(m => <button key={m.ruta} onClick={() => abrir(m.ruta)}>
+                            {opciones.map(m => <button key={m.ruta} onClick={() => abrir(m.ruta)}>
                                 <span>{m.icono}</span>{m.nombre}
                             </button>)}
                         </div>}

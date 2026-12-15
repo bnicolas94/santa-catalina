@@ -1,11 +1,4 @@
-.launch {
-    width: 100%;
-    background: transparent;
-    cursor: pointer;
-    border: 0;
-}
-
-.search, .mode, .tasks select {
+.tasks select {
     border: 1px solid #ffffff40;
     background: #ffffff14;
     color: white;
@@ -16,18 +9,8 @@
     min-width: 0;
     flex-shrink: 0;
 }
-.search::placeholder { color: #ffffffbb; }
-.mode, .tasks select { cursor: pointer; }
+.tasks select { cursor: pointer; }
 .tasks select option { color: #28242a; background: white; }
-.group { flex-shrink: 0; }
-.group summary, .none {
-    font-size: 12px;
-    letter-spacing: .04em;
-    padding: 8px;
-    color: #ffdad6;
-    cursor: pointer;
-}
-.group .launch { min-height: 36px; padding-block: 7px; }
 .bar button[aria-pressed=true] { color: var(--color-secondary); background: #ffe1df; }
 .title .fill { overflow: hidden; text-overflow: ellipsis; }
 
@@ -128,5 +111,5 @@
     background: linear-gradient(135deg, transparent 50%, #8794a6 51%);
 }
 @media (max-width: 768px) {
-    .launch, .desktop:not([hidden]) { display: none; }
+    .desktop:not([hidden]) { display: none; }
 }

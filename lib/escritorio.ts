@@ -1,5 +1,5 @@
 import { canAccessPath, type AccessToken } from './access-control'
-export const grupos = ['Inventario', 'Abastecimiento', 'Costos y caja', 'Ventas', 'Logística y flota'] as const
+export const grupos = ['Inventario', 'Compras', 'Finanzas', 'Ventas', 'Logística', 'Producción', 'Reportes'] as const
 
 export const modulos = [
     { ruta: '/productos', nombre: 'Productos', grupo: 0, icono: '📋' },
@@ -21,11 +21,29 @@ export const modulos = [
     { ruta: '/logistica', nombre: 'Logística', grupo: 4, icono: '🚚' },
     { ruta: '/logistica/repartos', nombre: 'Repartos', grupo: 4, icono: '📍' },
     { ruta: '/logistica/flota', nombre: 'Flota', grupo: 4, icono: '🚐' },
+    { ruta: '/produccion', nombre: 'Producción', grupo: 5, icono: '🏭' },
+    { ruta: '/produccion/pantalla', nombre: 'Pantalla de stock', grupo: 5, icono: '📺' },
+    { ruta: '/produccion/posicionamiento', nombre: 'Posicionamiento', grupo: 5, icono: '📍' },
+    { ruta: '/produccion/historial', nombre: 'Historial de posicionamiento', grupo: 5, icono: '📜' },
+    { ruta: '/reportes', nombre: 'Reportes generales', grupo: 6, icono: '📊' },
+    { ruta: '/reportes/pedidos-online', nombre: 'Pedidos online', grupo: 6, icono: '🛒' },
+    { ruta: '/reportes/pedidos-local', nombre: 'Pedidos de local', grupo: 6, icono: '🏪' },
+    { ruta: '/reportes/pedidos-conjunto', nombre: 'Pedidos de local y online', grupo: 6, icono: '📈' },
+    { ruta: '/reportes/reservas-fiestas', nombre: 'Reservas de fiestas', grupo: 6, icono: '📆' },
+    { ruta: '/reportes/whatsapp', nombre: 'Estadísticas de WhatsApp', grupo: 6, icono: '💬' },
 ] as const
 
 export function disponibles(usuario: AccessToken) {
-    return modulos.filter(m => canAccessPath(m.ruta, usuario)
-        && (m.ruta !== '/stock-sucursales' || usuario.ubicacionTipo?.toUpperCase() === 'LOCAL'))
+    const local = usuario.ubicacionTipo?.toUpperCase() === 'LOCAL'
+    return modulos.filter(m => {
+        if (!canAccessPath(m.ruta, usuario)) return false
+        if (m.ruta === '/stock-sucursales') return local
+        if (local && usuario.rol !== 'ADMIN' && m.grupo === 5) return m.ruta === '/produccion/pantalla'
+        if (m.ruta === '/produccion/historial' || m.ruta === '/produccion/posicionamiento') {
+            return usuario.permisos != null || usuario.rol === 'ADMIN' || usuario.rol === 'COORD_PROD'
+        }
+        return true
+    })
 }
 
 export function moduloPara(ruta: string, opciones: ReturnType<typeof disponibles>) {

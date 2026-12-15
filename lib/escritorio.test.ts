@@ -3,12 +3,28 @@ import assert from 'node:assert/strict'
 import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara, tituloVentana } from './escritorio'
 
 test('respeta permisos, denegaciones individuales y Caja de locales', () => {
-    assert.equal(new Set(modulos.map(m => m.ruta)).size, 19)
-    assert.equal(disponibles({ rol: 'ADMIN' }).length, 18)
-    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 19)
+    assert.equal(new Set(modulos.map(m => m.ruta)).size, 29)
+    assert.equal(disponibles({ rol: 'ADMIN' }).length, 28)
+    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 29)
     assert.deepEqual(disponibles({ rol: 'ADMIN_OPS', permisos: {} }), [])
     assert.deepEqual(disponibles({ ubicacionTipo: 'LOCAL', permisos: { permisoCostos: true } })
         .map(m => m.ruta), ['/costos/transferencias', '/stock-sucursales', '/costos', '/costos/mermas', '/costos/categorias', '/caja'])
+})
+
+test('producción distingue consulta, operación y roles históricos', () => {
+    const permisos = { permisoProduccion: true, permisoPantallaProduccion: true }
+    const local = disponibles({ ubicacionTipo: 'LOCAL', permisos })
+    assert.deepEqual(local.filter(m => m.grupo === 5).map(m => m.ruta), ['/produccion/pantalla'])
+    assert.equal(disponibles({ permisos }).length, 4)
+    assert.deepEqual(disponibles({ rol: 'OPERARIO' }).map(m => m.ruta), ['/produccion', '/produccion/pantalla'])
+    assert.equal(disponibles({ permisos: { permisoProduccion: true } }).some(m => m.ruta === '/produccion/pantalla'), false)
+})
+
+test('los seis reportes requieren su permiso específico', () => {
+    const reportes = disponibles({ permisos: { permisoReportes: true } })
+    assert.equal(reportes.length, 6)
+    assert.ok(reportes.every(m => m.ruta.startsWith('/reportes')))
+    assert.equal(moduloPara('/reportes/whatsapp', disponibles({ permisos: { permisoClientes: true } })), undefined)
 })
 
 test('ventas separa Clientes de Pedidos e Importar y respeta excepciones', () => {
