@@ -1,12 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ajustar, disponibles, distribuir } from './escritorio'
+import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara } from './escritorio'
 
 test('respeta permisos, denegaciones individuales y Caja de locales', () => {
-    assert.equal(disponibles({ rol: 'ADMIN' }).length, 3)
+    assert.equal(new Set(modulos.map(m => m.ruta)).size, 13)
+    assert.equal(disponibles({ rol: 'ADMIN' }).length, 12)
+    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 13)
     assert.deepEqual(disponibles({ rol: 'ADMIN_OPS', permisos: {} }), [])
     assert.deepEqual(disponibles({ ubicacionTipo: 'LOCAL', permisos: { permisoCostos: true } })
-        .map(m => m.ruta), ['/costos/transferencias', '/caja'])
+        .map(m => m.ruta), ['/costos/transferencias', '/stock-sucursales', '/costos', '/costos/mermas', '/costos/categorias', '/caja'])
+})
+
+test('las fichas se abren sólo desde módulos habilitados', () => {
+    const compras = disponibles({ permisos: { permisoCompras: true } })
+    assert.equal(moduloPara('/compras/ordenes/123?ver=1', compras)?.ruta, '/compras/ordenes')
+    assert.equal(moduloPara('/proveedores/456', compras)?.ruta, '/proveedores')
+    assert.equal(moduloPara('/productos/123', compras), undefined)
+    assert.equal(moduloPara('/compras/privado', compras), undefined)
+    assert.equal(moduloPara('/stock-sucursales', compras), undefined)
+    assert.ok(moduloPara('/stock-sucursales/central', compras))
+    assert.ok(buscar('Órdenes de compra', ' ordenes '))
+})
+
+test('ajuste al borde superior y a cada mitad del escritorio', () => {
+    const area = { width: 900, height: 600 }
+    assert.deepEqual(anclar(area, 400, 4), { max: true })
+    assert.deepEqual(anclar(area, 8, 40), { mosaico: { indice: 0, total: 2 } })
+    assert.deepEqual(anclar(area, 896, 40), { mosaico: { indice: 1, total: 2 } })
+    assert.equal(anclar(area, 160, 80), null)
 })
 
 test('tres transferencias y caja ocupan cuatro cuadrantes independientes', () => {

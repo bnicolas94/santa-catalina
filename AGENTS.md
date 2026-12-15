@@ -80,7 +80,7 @@ Alias TypeScript: `@/*` apunta a la raíz. El `tsconfig.json` raíz excluye `app
 
 La navegación visible del ERP se define en `components/layout/Sidebar.tsx`. Antes de crear una página o endpoint nuevo, verificar allí y en `lib/access-control.ts` cómo debe quedar expuesto y protegido.
 
-En computadoras, el menú Escritorio abre instancias independientes de Transferencias, Insumos y Caja en marcos del mismo origen. `components/layout/Escritorio.tsx` las conserva montadas al minimizar o volver al panel. `lib/escritorio.ts` filtra las rutas con `canAccessPath` y el middleware sigue controlando cada solicitud. Los borradores sólo viven en memoria. Tras guardar una transferencia, el canal `stock-insumos` avisa a las demás instancias del mismo navegador para que consulten nuevamente la API.
+En computadoras, Escritorio es la vista inicial de la raíz del panel. El menú abre instancias independientes en marcos del mismo origen. `lib/escritorio.ts` define 13 módulos de Inventario, Abastecimiento, Costos y Caja, filtra con `canAccessPath` y reserva Stock del local para sedes LOCAL. También admite fichas de productos, proveedores y órdenes. El middleware sigue controlando cada solicitud. `components/layout/Escritorio.tsx` mantiene ventanas montadas al minimizar o cambiar de modo dentro del panel. Sólo se guarda la preferencia de modo y distribución por usuario en el navegador. Los borradores viven en memoria. Tras guardar una transferencia, el canal `stock-insumos` avisa a las demás instancias del mismo navegador para consultar nuevamente la API.
 
 ## Reglas transversales que no deben romperse
 

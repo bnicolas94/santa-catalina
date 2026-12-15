@@ -1,13 +1,42 @@
 import { canAccessPath, type AccessToken } from './access-control'
+export const grupos = ['Inventario', 'Abastecimiento', 'Costos y caja'] as const
 
 export const modulos = [
-    { ruta: '/costos/transferencias', nombre: 'Transferencias' },
-    { ruta: '/insumos', nombre: 'Insumos' },
-    { ruta: '/caja', nombre: 'Caja' },
+    { ruta: '/productos', nombre: 'Productos', grupo: 0, icono: '📋' },
+    { ruta: '/insumos', nombre: 'Insumos', grupo: 0, icono: '📦' },
+    { ruta: '/conteos-insumos', nombre: 'Conteos', grupo: 0, icono: '🧮' },
+    { ruta: '/costos/transferencias', nombre: 'Transferencias', grupo: 0, icono: '↔️' },
+    { ruta: '/stock-sucursales', nombre: 'Stock del local', grupo: 0, icono: '🏪' },
+    { ruta: '/stock-sucursales/central', nombre: 'Pedidos de reposición', grupo: 1, icono: '📥' },
+    { ruta: '/compras', nombre: 'Compras', grupo: 1, icono: '🛒' },
+    { ruta: '/compras/ordenes', nombre: 'Órdenes de compra', grupo: 1, icono: '📝' },
+    { ruta: '/proveedores', nombre: 'Proveedores', grupo: 1, icono: '🚛' },
+    { ruta: '/costos', nombre: 'Costos', grupo: 2, icono: '📉' },
+    { ruta: '/costos/mermas', nombre: 'Mermas', grupo: 2, icono: '🗑️' },
+    { ruta: '/costos/categorias', nombre: 'Categorías de costos', grupo: 2, icono: '⚙️' },
+    { ruta: '/caja', nombre: 'Caja', grupo: 2, icono: '💰' },
 ] as const
 
 export function disponibles(usuario: AccessToken) {
-    return modulos.filter(m => canAccessPath(m.ruta, usuario))
+    return modulos.filter(m => canAccessPath(m.ruta, usuario)
+        && (m.ruta !== '/stock-sucursales' || usuario.ubicacionTipo?.toUpperCase() === 'LOCAL'))
+}
+
+export function moduloPara(ruta: string, opciones: ReturnType<typeof disponibles>) {
+    const base = ruta.split(/[?#]/)[0]
+    const detalle = /^\/(productos|proveedores|compras\/ordenes)\/[^/]+$/.exec(base)
+    return opciones.find(m => m.ruta === (detalle ? '/' + detalle[1] : base))
+}
+
+export function buscar(texto: string, filtro: string) {
+    const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    return normalizar(texto).includes(normalizar(filtro.trim()))
+}
+
+export function anclar(area: Area, x: number, y: number) {
+    if (y <= 12) return { max: true }
+    if (x > 12 && x < area.width - 12) return null
+    return { mosaico: { indice: x <= 12 ? 0 : 1, total: 2 } }
 }
 
 export type Area = { width: number; height: number }

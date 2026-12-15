@@ -5,6 +5,32 @@
     border: 0;
 }
 
+.search, .mode, .tasks select {
+    border: 1px solid #ffffff40;
+    background: #ffffff14;
+    color: white;
+    border-radius: 7px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 14px;
+    min-width: 0;
+    flex-shrink: 0;
+}
+.search::placeholder { color: #ffffffbb; }
+.mode, .tasks select { cursor: pointer; }
+.tasks select option { color: #28242a; background: white; }
+.group { flex-shrink: 0; }
+.group summary, .none {
+    font-size: 12px;
+    letter-spacing: .04em;
+    padding: 8px;
+    color: #ffdad6;
+    cursor: pointer;
+}
+.group .launch { min-height: 36px; padding-block: 7px; }
+.bar button[aria-pressed=true] { color: var(--color-secondary); background: #ffe1df; }
+.title .fill { overflow: hidden; text-overflow: ellipsis; }
+
 .desktop:not([hidden]) {
     position: fixed;
     inset: var(--header-height) 0 0 var(--main-offset);
@@ -50,6 +76,24 @@
     color: #526076;
 }
 .empty strong { font-size: 24px; color: var(--color-secondary); }
+.empty { overflow: auto; align-content: safe center; padding: 20px; }
+.shortcuts {
+    display: grid;
+    width: min(760px, calc(100vw - var(--main-offset) - 64px));
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+}
+.shortcuts button {
+    display: grid;
+    place-items: center;
+    gap: 5px;
+    padding-block: 14px;
+    border: 1px solid #dfe3ea;
+    background: white;
+}
+.shortcuts span { font-size: 22px; }
+.shortcuts button:hover { border-color: var(--color-primary); color: var(--color-secondary); }
 .window:not([hidden]) {
     position: absolute;
     display: flex;

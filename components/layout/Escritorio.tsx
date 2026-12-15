@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter } from 'next/navigation'
 import type { AccessToken } from '@/lib/access-control'
-import { ajustar, disponibles, distribuir, type Rect } from '@/lib/escritorio'
+import { ajustar, anclar, buscar, grupos, moduloPara, disponibles, distribuir, type Rect } from '@/lib/escritorio'
 import nav from './Sidebar.module.css'
 import s from './Escritorio.module.css'
 
@@ -20,21 +20,62 @@ type Ventana = {
     editada?: boolean
 }
 
-export default function Escritorio({ usuario, collapsed }: { usuario: AccessToken; collapsed: boolean }) {
+function suscribir(fn: () => void) {
+    const media = window.matchMedia('(min-width: 769px)')
+    media.addEventListener('change', fn)
+    return () => media.removeEventListener('change', fn)
+}
+
+function leer(clave: string) {
+    try { return window.localStorage.getItem(clave) } catch { return null }
+}
+function guardar(clave: string, valor: string) {
+    try { window.localStorage.setItem(clave, valor) } catch { /* almacenamiento bloqueado */ }
+}
+
+export function useModoEscritorio(id?: string) {
+    const clave = 'erp.modo.' + id
+    const [temporal, elegir] = useState<{ clave: string; activo: boolean }>()
+    const modo = useSyncExternalStore(suscribir, () => !!id && window.matchMedia('(min-width: 769px)').matches
+        && !window.frameElement && (temporal?.clave === clave ? temporal.activo : leer(clave) !== 'panel'), () => false)
+    return [modo, () => {
+        guardar(clave, modo ? 'panel' : 'ventanas')
+        elegir({ clave, activo: !modo })
+    }] as const
+}
+
+type Props = { usuario: AccessToken & { id?: string }; collapsed: boolean; modo: boolean; alternar: () => void }
+
+export default function Escritorio({ usuario, collapsed, modo, alternar }: Props) {
     const opciones = disponibles(usuario)
     const pathname = usePathname()
     const router = useRouter()
-    const [pagina, mostrar] = useState<string | null>(null)
+    const [pagina, mostrar] = useState<string | null>('/')
+    const [filtro, filtrar] = useState('')
+    const clave = 'erp.distribucion.' + usuario.id
+    const [preferencia, elegir] = useState(() => leer(clave) === 'mosaico' ? 'mosaico' : 'cascada')
     const [lista, actualizar] = useState<Ventana[]>([])
     const [area, medir] = useState({ width: 0, height: 0 })
     const espacio = useRef<HTMLDivElement>(null)
     const orden = useRef(0)
     const serie = useRef(0)
     const gesto = useRef<{ x: number; y: number; rect: Rect; resize: boolean } | null>(null)
-    const visible = pagina === pathname
+    const visible = modo && pagina === pathname
     const abiertas = lista.filter(v => !v.mini)
     const frente = Math.max(0, ...abiertas.map(v => v.z))
     const pendientes = lista.some(v => v.editada)
+
+    useEffect(() => {
+        if (!modo) return
+        // Los enlaces normales del panel deben funcionar incluso si ya estamos en su URL.
+        function navegar(e: MouseEvent) {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !(e.target instanceof Element)) return
+            const link = e.target.closest<HTMLAnchorElement>('aside a[href], header a[href]')
+            if (link && link.origin === location.origin && link.target !== '_blank') mostrar(null)
+        }
+        document.addEventListener('click', navegar, true)
+        return () => document.removeEventListener('click', navegar, true)
+    }, [modo])
 
     useEffect(() => {
         if (!visible || !espacio.current) return
@@ -64,13 +105,29 @@ export default function Escritorio({ usuario, collapsed }: { usuario: AccessToke
         cambiar(id, { mini: false, z: ++orden.current })
     }
 
-    function abrir(ruta: string, nombre: string) {
-        const nueva = { id: ++serie.current, z: ++orden.current, ruta,
-            titulo: nombre + ' · ' + serie.current, rect: distribuir(area, abiertas.length, 1, false) }
-        actualizar(prev => [...prev, nueva])
+    function abrir(ruta: string) {
+        const modulo = moduloPara(ruta, opciones)
+        if (!modulo) return
+        mostrar(pathname)
+        const id = ++serie.current
+        const z = ++orden.current
+        const bounds = espacio.current?.getBoundingClientRect()
+        const superficie = bounds?.width ? bounds : { width: window.innerWidth - 260, height: window.innerHeight - 168 }
+        const mosaico = leer(clave) === 'mosaico'
+        actualizar(prev => {
+            const total = prev.filter(v => !v.mini).length + 1
+            const nueva: Ventana = { id, z, ruta, titulo: modulo.nombre + ' · ' + id,
+                rect: distribuir(superficie, total - 1, total, false) }
+            const ventanas = [...prev, nueva]
+            let indice = 0
+            return mosaico ? ventanas.map(v => v.mini ? v : { ...v, max: false, mosaico: { indice: indice++, total } }) : ventanas
+        })
     }
 
     function organizar(mosaico: boolean) {
+        const valor = mosaico ? 'mosaico' : 'cascada'
+        elegir(valor)
+        guardar(clave, valor)
         const rects = abiertas.map((_, i) => distribuir(area, i, abiertas.length, mosaico))
         actualizar(prev => prev.map(v => {
             const i = abiertas.findIndex(a => a.id === v.id)
@@ -81,17 +138,21 @@ export default function Escritorio({ usuario, collapsed }: { usuario: AccessToke
 
     function conectar(frame: HTMLIFrameElement, v: Ventana) {
         const doc = frame.contentDocument
-        if (!doc || doc.location.pathname !== v.ruta) return
+        if (!doc || !moduloPara(doc.location.pathname, opciones)) return
         doc.addEventListener('pointerdown', () => activar(v.id), true)
         doc.addEventListener('input', () => cambiar(v.id, { editada: true }), true)
         doc.addEventListener('transferencia-guardada', () => cambiar(v.id, { editada: false }))
         doc.addEventListener('click', e => {
             const link = (e.target as Element).closest<HTMLAnchorElement>('a[href]')
-            if (!link || link.origin !== location.origin || link.hasAttribute('download')) return
+            if (!link || link.origin !== location.origin || link.hasAttribute('download') || link.target === '_blank' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || link.hash) return
             e.preventDefault()
             e.stopPropagation()
-            mostrar(null)
-            router.push(link.pathname + link.search + link.hash)
+            const ruta = link.pathname + link.search
+            if (moduloPara(ruta, opciones)) abrir(ruta)
+            else {
+                mostrar(null)
+                router.push(ruta)
+            }
         }, true)
     }
 
@@ -113,29 +174,70 @@ export default function Escritorio({ usuario, collapsed }: { usuario: AccessToke
         cambiar(id, { rect: ajustar(rect, area), mosaico: undefined })
     }
 
+    function soltar(e: PointerEvent, id: number) {
+        const g = gesto.current
+        gesto.current = null
+        const bounds = espacio.current?.getBoundingClientRect()
+        if (!bounds || !g || g.resize || Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return
+        const ajuste = anclar(bounds, e.clientX - bounds.left, e.clientY - bounds.top)
+        if (ajuste) cambiar(id, ajuste)
+    }
+
     if (!opciones.length) return null
+    const resultados = opciones.filter(m => buscar(m.nombre + ' ' + grupos[m.grupo], filtro))
+    const agrupadas = new Map<string, Ventana[]>()
+    for (const v of lista) {
+        const nombre = moduloPara(v.ruta, opciones)?.nombre
+        if (nombre) agrupadas.set(nombre, [...(agrupadas.get(nombre) ?? []), v])
+    }
     return <>
         <button type="button" title="Escritorio" aria-label="Escritorio" aria-pressed={visible}
             className={[nav.navItem, s.launch, visible ? nav.active : ''].join(' ')}
-            onClick={() => mostrar(visible ? null : pathname)}>
+            onClick={() => { if (!modo) alternar(); mostrar(visible ? null : pathname) }}>
             <span className={nav.navIcon}>▣</span>
             {!collapsed && <span>Escritorio {lista.length > 0 && '(' + lista.length + ')'}</span>}
         </button>
-        {pagina !== null || lista.length ? createPortal(
+        {modo && <>
+            {!collapsed && <input type="search" className={s.search} aria-label="Buscar módulo" placeholder="Buscar módulo…"
+                value={filtro} onChange={e => filtrar(e.target.value)}
+                onKeyDown={e => {
+                    if (e.key === 'Enter' && resultados[0]) abrir(resultados[0].ruta)
+                    if (e.key === 'Escape') filtrar('')
+                }} />}
+            {grupos.map((grupo, i) => {
+                const items = (collapsed ? opciones : resultados).filter(m => m.grupo === i)
+                return items.length ? <details key={grupo + collapsed + Boolean(filtro)} open className={s.group}>
+                    {!collapsed && <summary>{grupo}</summary>}
+                    {items.map(m => <button key={m.ruta} title={m.nombre} aria-label={m.nombre}
+                        className={nav.navItem + ' ' + s.launch} onClick={() => abrir(m.ruta)}>
+                        <span className={nav.navIcon}>{m.icono}</span>{!collapsed && m.nombre}
+                    </button>)}
+                </details> : null
+            })}
+            {!resultados.length && !collapsed && <p className={s.none}>Sin coincidencias</p>}
+            <button className={s.mode} onClick={alternar} title="Modo tradicional">{collapsed ? '↩' : 'Modo tradicional'}</button>
+        </>}
+        {visible || lista.length ? createPortal(
             <section aria-label="Escritorio" className={s.desktop} hidden={!visible}>
                 <div className={s.bar}>
-                    {opciones.map(m => <button key={m.ruta} onClick={() => abrir(m.ruta, m.nombre)}>+ {m.nombre}</button>)}
+                    <strong>Escritorio</strong>
+                    <button disabled={!abiertas.length} onClick={() => actualizar(prev => prev.map(v => ({ ...v, mini: true })))}>Minimizar todas</button>
                     <span className={s.fill} />
-                    <button disabled={!abiertas.length} onClick={() => organizar(true)}>Mosaico</button>
-                    <button disabled={!abiertas.length} onClick={() => organizar(false)}>Cascada</button>
+                    <button aria-pressed={preferencia === 'mosaico'} onClick={() => organizar(true)}>Mosaico</button>
+                    <button aria-pressed={preferencia === 'cascada'} onClick={() => organizar(false)}>Cascada</button>
                     <button onClick={() => mostrar(null)}>Volver al panel</button>
                 </div>
                 <div ref={espacio} className={s.space}>
                     {!abiertas.length && <div className={s.empty}>
                         <strong>{lista.length ? 'Ventanas minimizadas' : 'Escritorio'}</strong>
-                        {lista.length ? 'Seleccioná una ventana en la barra inferior.' : 'Abrí un módulo arriba. Podés abrirlo varias veces.'}
+                        {lista.length ? 'Seleccioná una ventana en la barra inferior.' : 'Elegí un módulo para abrir una ventana.'}
+                        {!lista.length && <div className={s.shortcuts}>
+                            {resultados.map(m => <button key={m.ruta} onClick={() => abrir(m.ruta)}>
+                                <span>{m.icono}</span>{m.nombre}
+                            </button>)}
+                        </div>}
                     </div>}
-                    {lista.map(v => {
+                    {lista.filter(v => moduloPara(v.ruta, opciones)).map(v => {
                         const rect = v.mosaico
                             ? distribuir(area, v.mosaico.indice, v.mosaico.total, true)
                             : ajustar(v.rect, area)
@@ -145,8 +247,11 @@ export default function Escritorio({ usuario, collapsed }: { usuario: AccessToke
                             onPointerDownCapture={() => activar(v.id)}>
                             <div className={s.title} onPointerDown={e => !v.max && iniciar(e, rect)}
                                 onPointerMove={e => mover(e, v.id)}
+                                onPointerUp={e => soltar(e, v.id)}
+                                onPointerCancel={() => { gesto.current = null }}
                                 onDoubleClick={e => !(e.target as Element).closest('button') && cambiar(v.id, { max: !v.max })}>
                                 <span className={s.fill}>{titulo}</span>
+                                <button title="Duplicar ventana sin copiar la carga" onClick={() => abrir(v.ruta)}>⧉</button>
                                 <button title="Minimizar" onClick={() => cambiar(v.id, { mini: true })}>−</button>
                                 <button title={v.max ? 'Restaurar' : 'Maximizar'} onClick={() => cambiar(v.id, { max: !v.max })}>{v.max ? '❐' : '□'}</button>
                                 <button title="Cerrar" onClick={() => {
@@ -160,10 +265,14 @@ export default function Escritorio({ usuario, collapsed }: { usuario: AccessToke
                     })}
                 </div>
                 <div className={s.tasks}>
-                    {lista.map(v => <button key={v.id} aria-pressed={!v.mini && v.z === frente}
+                    {Array.from(agrupadas, ([nombre, items]) => items.length === 1 ? items.map(v => <button key={v.id} aria-pressed={!v.mini && v.z === frente}
                         onClick={() => v.z === frente && !v.mini ? cambiar(v.id, { mini: true }) : activar(v.id)}>
                         {v.titulo}{v.editada && ' *'}
-                    </button>)}
+                    </button>) : <select key={nombre} aria-label={nombre + ' abiertas'} value=""
+                        onChange={e => activar(Number(e.target.value))}>
+                        <option value="" disabled>{nombre} × {items.length}{items.some(v => v.editada) && ' *'}</option>
+                        {items.map(v => <option key={v.id} value={v.id}>{v.titulo}{v.editada && ' *'}{v.mini ? ' (minimizada)' : v.z === frente ? ' (activa)' : ''}</option>)}
+                    </select>)}
                 </div>
             </section>, document.body) : null}
     </>

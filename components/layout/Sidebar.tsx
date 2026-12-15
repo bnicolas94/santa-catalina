@@ -6,7 +6,8 @@ import Image from 'next/image'
 import { useState, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
 import styles from './Sidebar.module.css'
-import Escritorio from './Escritorio'
+import Escritorio, { useModoEscritorio } from './Escritorio'
+import { disponibles } from '@/lib/escritorio'
 
 interface MenuItem {
     label: string;
@@ -205,8 +206,11 @@ export default function Sidebar() {
     const userRol = usuario?.rol
     const ubicacionTipo = usuario?.ubicacionTipo?.toUpperCase()
     const permisos = usuario?.permisos
+    const [modo, alternar] = useModoEscritorio(usuario?.id)
+    const integrados = usuario ? disponibles(usuario) : []
 
     const filteredItems = menuItems.filter(item => {
+        if (modo && integrados.some(m => m.ruta === item.href)) return false
         if (item.href === '/mi-fichado') return (session?.user as { fichadoRemotoHabilitado?: boolean } | undefined)?.fichadoRemotoHabilitado === true
         if (item.href === '/stock-sucursales') return ubicacionTipo === 'LOCAL'
         // ADMIN siempre ve todo
@@ -262,7 +266,7 @@ export default function Sidebar() {
 
             {/* Navigation */}
             <nav className={styles.nav}>
-                {usuario && <Escritorio key={usuario.id} usuario={usuario} collapsed={collapsed} />}
+                {usuario && <Escritorio key={usuario.id} usuario={usuario} collapsed={collapsed} modo={modo} alternar={alternar} />}
                 {filteredItems.map((item) => {
                     // El item es activo si es el "match" más largo (específico) que coincide con la ruta actual
                     const isLongestMatch = item.href !== '/' && 
