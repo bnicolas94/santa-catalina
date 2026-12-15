@@ -159,7 +159,6 @@ function EmpleadosContent() {
         if (openParam === 'liquidacion-final' && puedeLiquidaciones) setShowLiquidacionFinalModal(true)
         if (openParam === 'uniformes' && esAdmin) setShowUniformesModal(true)
         if (openParam === 'new' && puedeLegajos) handleOpenDialog()
-        if (openParam === 'import' && puedeAsistencia) handleImportarClic()
     }, [openParam, esAdmin, permisos])
 
     const closeModal = () => {
@@ -417,6 +416,10 @@ function EmpleadosContent() {
                         Gestión de nómina, fichadas y liquidaciones
                     </p>
                 </div>
+                {openParam === 'import' && puedeAsistencia && <button type="button" className="btn btn-primary"
+                    onClick={handleImportarClic} disabled={importLoading}>
+                    {importLoading ? 'Procesando…' : 'Elegir archivo de fichadas'}
+                </button>}
                 <div style={{ display: 'none' }}>
                     <input
                         type="file"

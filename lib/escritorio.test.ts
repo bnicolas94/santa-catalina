@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara, tituloVentana } from './escritorio'
 
 test('respeta permisos, denegaciones individuales y Caja de locales', () => {
-    assert.equal(new Set(modulos.map(m => m.ruta)).size, 29)
-    assert.equal(disponibles({ rol: 'ADMIN' }).length, 28)
-    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 29)
+    assert.equal(new Set(modulos.map(m => m.ruta)).size, 61)
+    assert.equal(disponibles({ rol: 'ADMIN' }).length, 60)
+    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 61)
     assert.deepEqual(disponibles({ rol: 'ADMIN_OPS', permisos: {} }), [])
     assert.deepEqual(disponibles({ ubicacionTipo: 'LOCAL', permisos: { permisoCostos: true } })
         .map(m => m.ruta), ['/costos/transferencias', '/stock-sucursales', '/costos', '/costos/mermas', '/costos/categorias', '/caja'])
@@ -45,9 +45,32 @@ test('Repartos y Flota respetan permisos independientes y rutas habilitadas', ()
         assert.notEqual(tituloVentana(ruta, 'Flota'), 'Flota')
     }
     const admin = disponibles({ rol: 'ADMIN' })
-    for (const ruta of ['/logistica/rutas', '/logistica/flota/privado', '/api/logistica/repartos?formato=csv', '/pedidos-online-excel']) {
+    for (const ruta of ['/logistica/rutas', '/logistica/flota/privado', '/api/logistica/repartos?formato=csv']) {
         assert.equal(moduloPara(ruta, admin), undefined)
     }
+})
+
+test('Personal distingue legajos, asistencia, liquidaciones y accesos exclusivos de ADMIN', () => {
+    const asistencia = disponibles({ permisos: { permisoPersonal: true, permisoPersonalAsistencia: true,
+        permisoPersonalLiquidaciones: false, permisoPersonalSeleccion: false } })
+    assert.equal(moduloPara('/empleados/abc', asistencia)?.ruta, '/empleados')
+    assert.equal(moduloPara('/empleados?open=import', asistencia)?.nombre, 'Importar fichadas')
+    assert.equal(moduloPara('/empleados/remotos', asistencia)?.nombre, 'Fichado remoto')
+    for (const ruta of ['/empleados/analytics', '/empleados/liquidacion-semanal', '/empleados?open=roles',
+        '/empleados?open=uniformes', '/empleados?open=mass', '/empleados?open=recibos', '/postulaciones',
+        '/empleados?open=desconocido', '/empleados/abc/uniformes/imprimir']) {
+        assert.equal(moduloPara(ruta, asistencia), undefined)
+    }
+    const admin = disponibles({ rol: 'ADMIN' })
+    for (const item of admin) assert.equal(moduloPara(item.ruta, admin), item)
+})
+
+test('Calidad respeta permisos parciales y Sistema es exclusivo de ADMIN', () => {
+    const parcial = disponibles({ permisos: { permisoVozCasos: true, permisoCaja: true } })
+    assert.equal(moduloPara('/voz-cliente?tab=casos', parcial)?.nombre, 'Voz del cliente')
+    assert.equal(moduloPara('/diario-errores', parcial), undefined)
+    assert.equal(parcial.some(m => m.grupo === 9), false)
+    assert.equal(disponibles({ rol: 'ADMIN' }).filter(m => m.grupo === 9).length, 5)
 })
 
 test('las fichas se abren sólo desde módulos habilitados', () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter } from 'next/navigation'
 import type { AccessToken } from '@/lib/access-control'
-import { ajustar, anclar, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
+import { ajustar, anclar, grupos, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
 import s from './Escritorio.module.css'
 
 type Ventana = {
@@ -55,6 +55,9 @@ export default function Escritorio({ usuario, modo, children }: Props) {
     const clave = 'erp.distribucion.' + usuario.id
     const [preferencia, elegir] = useState(() => leer(clave) === 'mosaico' ? 'mosaico' : 'cascada')
     const [lista, actualizar] = useState<Ventana[]>([])
+    const [categoria, seleccionar] = useState<typeof opciones[number]['grupo'] | null>(null)
+    const categorias = [...new Set(opciones.map(m => m.grupo))]
+    const actual = categoria !== null && categorias.includes(categoria) ? categoria : categorias[0]
     const [area, medir] = useState({ width: 0, height: 0 })
     const espacio = useRef<HTMLDivElement>(null)
     const orden = useRef(0)
@@ -205,8 +208,12 @@ export default function Escritorio({ usuario, modo, children }: Props) {
                     {!abiertas.length && <div className={s.empty}>
                         <strong>{lista.length ? 'Ventanas minimizadas' : 'Escritorio'}</strong>
                         {lista.length ? 'Seleccioná una ventana en la barra inferior.' : 'Elegí un módulo para abrir una ventana.'}
+                        {!lista.length && <div className={s.categories}>
+                            {categorias.map(i => <button key={i} aria-pressed={actual === i}
+                                onClick={() => seleccionar(i)}>{grupos[i]}</button>)}
+                        </div>}
                         {!lista.length && <div className={s.shortcuts}>
-                            {opciones.map(m => <button key={m.ruta} onClick={() => abrir(m.ruta)}>
+                            {opciones.filter(m => m.grupo === actual).map(m => <button key={m.ruta} onClick={() => abrir(m.ruta)}>
                                 <span>{m.icono}</span>{m.nombre}
                             </button>)}
                         </div>}

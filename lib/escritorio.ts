@@ -1,5 +1,5 @@
 import { canAccessPath, type AccessToken } from './access-control'
-export const grupos = ['Inventario', 'Compras', 'Finanzas', 'Ventas', 'Logística', 'Producción', 'Reportes'] as const
+export const grupos = ['Inventario', 'Compras', 'Finanzas', 'Ventas', 'Logística', 'Producción', 'Reportes', 'Personal', 'Calidad', 'Sistema'] as const
 
 export const modulos = [
     { ruta: '/productos', nombre: 'Productos', grupo: 0, icono: '📋' },
@@ -31,12 +31,63 @@ export const modulos = [
     { ruta: '/reportes/pedidos-conjunto', nombre: 'Pedidos de local y online', grupo: 6, icono: '📈' },
     { ruta: '/reportes/reservas-fiestas', nombre: 'Reservas de fiestas', grupo: 6, icono: '📆' },
     { ruta: '/reportes/whatsapp', nombre: 'Estadísticas de WhatsApp', grupo: 6, icono: '💬' },
+    { ruta: '/empleados', nombre: 'Empleados y legajos', grupo: 7, icono: '👥' },
+    { ruta: '/empleados/remotos', nombre: 'Fichado remoto', grupo: 7, icono: '⏱️' },
+    { ruta: '/empleados/liquidacion-semanal', nombre: 'Liquidación semanal', grupo: 7, icono: '💰' },
+    { ruta: '/empleados/analytics', nombre: 'Analíticas de personal', grupo: 7, icono: '📉' },
+    { ruta: '/postulaciones', nombre: 'Postulaciones', grupo: 7, icono: '📝' },
+    { ruta: '/evaluaciones-candidatos', nombre: 'Evaluación de candidatos', grupo: 7, icono: '📋' },
+    { ruta: '/empleados?open=new', nombre: 'Nuevo empleado', grupo: 7, icono: '➕', permiso: 'permisoPersonalLegajos' },
+    { ruta: '/empleados?open=import', nombre: 'Importar fichadas', grupo: 7, icono: '📥', permiso: 'permisoPersonalAsistencia' },
+    { ruta: '/empleados?open=inasistencias', nombre: 'Inasistencias', grupo: 7, icono: '📅', permiso: 'permisoPersonalAsistencia' },
+    { ruta: '/empleados?open=turnos', nombre: 'Turnos', grupo: 7, icono: '🕒', permiso: 'permisoPersonalAsistencia' },
+    { ruta: '/empleados?open=licencias', nombre: 'Licencias', grupo: 7, icono: '🗓️', permiso: 'permisoPersonalAsistencia' },
+    { ruta: '/empleados?open=sanciones', nombre: 'Sanciones y apercibimientos', grupo: 7, icono: '⚖️', permiso: 'permisoPersonalSanciones' },
+    { ruta: '/empleados?open=cierres-mensuales', nombre: 'Cierres mensuales mixtos', grupo: 7, icono: '🗓️', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=horas-adeudadas', nombre: 'Horas extras adeudadas', grupo: 7, icono: '⏱️', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=feriados-adeudados', nombre: 'Feriados adeudados', grupo: 7, icono: '🚩', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=vacaciones', nombre: 'Vacaciones y SAC', grupo: 7, icono: '🏖️', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=mass', nombre: 'Liquidación masiva', grupo: 7, icono: '🏢', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=liquidacion-final', nombre: 'Liquidación final', grupo: 7, icono: '📄', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=recibos', nombre: 'Recibos', grupo: 7, icono: '🖨️', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=historial', nombre: 'Historial de vacaciones', grupo: 7, icono: '📈', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=historial-salarial', nombre: 'Historial salarial', grupo: 7, icono: '💹', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=feriados', nombre: 'Feriados', grupo: 7, icono: '📅', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=conceptos', nombre: 'Conceptos', grupo: 7, icono: '🏷️', permiso: 'permisoPersonalLiquidaciones' },
+    { ruta: '/empleados?open=uniformes', nombre: 'Ropa de trabajo', grupo: 7, icono: '👕', permiso: 'ADMIN' },
+    { ruta: '/empleados?open=roles', nombre: 'Roles', grupo: 7, icono: '🔑', permiso: 'ADMIN' },
+    { ruta: '/diario-errores', nombre: 'Diario de errores', grupo: 8, icono: '📓' },
+    { ruta: '/voz-cliente', nombre: 'Voz del cliente', grupo: 8, icono: '💬' },
+    { ruta: '/sedes', nombre: 'Sedes', grupo: 9, icono: '📍' },
+    { ruta: '/cajas', nombre: 'Cajas por sede', grupo: 9, icono: '💰' },
+    { ruta: '/cajas/google-sheets', nombre: 'Integración Google Sheets', grupo: 9, icono: '📊' },
+    { ruta: '/cajas/google-sheets/stock', nombre: 'Entregas y stock', grupo: 9, icono: '📦' },
+    { ruta: '/pedidos-online-excel', nombre: 'Pedidos online → Excel', grupo: 9, icono: '🔄' },
 ] as const
+
+export function seccionPersonal(m: typeof modulos[number]) {
+    if (m.grupo !== 7) return undefined
+    if ('permiso' in m) {
+        switch (m.permiso) {
+            case 'permisoPersonalLiquidaciones': return 'Liquidaciones y recibos'
+            case 'permisoPersonalAsistencia': return 'Asistencia'
+            case 'ADMIN': return 'Administración'
+            default: return 'Legajos'
+        }
+    }
+    if (m.ruta === '/empleados') return 'Legajos'
+    if (m.ruta === '/empleados/remotos') return 'Asistencia'
+    if (m.ruta === '/postulaciones' || m.ruta === '/evaluaciones-candidatos') return 'Selección'
+    return 'Liquidaciones y recibos'
+}
 
 export function disponibles(usuario: AccessToken) {
     const local = usuario.ubicacionTipo?.toUpperCase() === 'LOCAL'
     return modulos.filter(m => {
-        if (!canAccessPath(m.ruta, usuario)) return false
+        if (!canAccessPath(m.ruta.split('?')[0], usuario)) return false
+        if ('permiso' in m && usuario.rol !== 'ADMIN') {
+            return m.permiso !== 'ADMIN' && usuario.permisos?.[m.permiso] === true
+        }
         if (m.ruta === '/stock-sucursales') return local
         if (local && usuario.rol !== 'ADMIN' && m.grupo === 5) return m.ruta === '/produccion/pantalla'
         if (m.ruta === '/produccion/historial' || m.ruta === '/produccion/posicionamiento') {
@@ -48,6 +99,14 @@ export function disponibles(usuario: AccessToken) {
 
 export function moduloPara(ruta: string, opciones: ReturnType<typeof disponibles>) {
     const base = ruta.split(/[?#]/)[0]
+    if (base === '/empleados') {
+        const accion = new URLSearchParams(ruta.split('#')[0].split('?')[1]).get('open')
+        if (accion) return opciones.find(m => m.ruta === '/empleados?open=' + accion)
+    }
+    // Las páginas reservadas de Personal nunca deben resolverse como un legajo.
+    if (/^\/empleados\/[a-zA-Z0-9_-]+$/.test(base) && !modulos.some(m => m.ruta === base)) {
+        return opciones.find(m => m.ruta === '/empleados')
+    }
     // Resolver las subpantallas explícitamente para no heredar permisos de Logística en Flota.
     if (/^\/logistica\/flota\/(asignacion|gastos|vehiculos(?:\/[a-zA-Z0-9_-]+)?)$/.test(base)) {
         return opciones.find(m => m.ruta === '/logistica/flota')
@@ -58,6 +117,7 @@ export function moduloPara(ruta: string, opciones: ReturnType<typeof disponibles
 
 export function tituloVentana(ruta: string, nombre: string) {
     const base = ruta.split(/[?#]/)[0]
+    if (nombre === 'Empleados y legajos' && base.startsWith('/empleados/')) return 'Legajo'
     if (base === '/logistica/flota/asignacion') return 'Asignación de vehículos'
     if (base === '/logistica/flota/gastos') return 'Gastos de flota'
     if (base === '/logistica/flota/vehiculos') return 'Vehículos'

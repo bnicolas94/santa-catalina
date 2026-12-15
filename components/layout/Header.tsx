@@ -4,16 +4,16 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSession, signOut } from 'next-auth/react'
 import { usePathname } from 'next/navigation'
-import { buscar, disponibles, grupos } from '@/lib/escritorio'
-import { canAccessPath, type AccessToken } from '@/lib/access-control'
+import { buscar, disponibles, grupos, seccionPersonal } from '@/lib/escritorio'
+import type { AccessToken } from '@/lib/access-control'
 import Escritorio, { useModoEscritorio } from './Escritorio'
 import s from './Header.module.css'
 
 type Usuario = AccessToken & { id?: string; fichadoRemotoHabilitado?: boolean }
-type Acceso = { ruta: string; nombre: string; grupo: string; icono: string; ventana?: boolean }
+type Acceso = { ruta: string; nombre: string; grupo: string; icono: string; ventana?: boolean; seccion?: string }
 
 function accesos(usuario: Usuario): Acceso[] {
-    const items: Acceso[] = disponibles(usuario).map(m => ({ ...m, grupo: grupos[m.grupo], ventana: true }))
+    const items: Acceso[] = disponibles(usuario).map(m => ({ ...m, grupo: grupos[m.grupo], ventana: true, seccion: seccionPersonal(m) }))
     const admin = usuario.rol === 'ADMIN'
     const permisos = usuario.permisos
     function agregar(grupo: string, ruta: string, nombre: string, icono: string, permitido = admin) {
@@ -23,34 +23,25 @@ function accesos(usuario: Usuario): Acceso[] {
     agregar('Ventas', 'https://atencion.santacatalina.online', 'Atención', '💬',
         admin || (permisos ? permisos.permisoAtencion === true : usuario.rol === 'ATENCION'))
     agregar('Personal', '/mi-fichado', 'Mi fichado', '⏱️', usuario.fichadoRemotoHabilitado === true)
-    agregar('Personal', 'https://empleados.santacatalina.online', 'Empleados', '👥', admin || permisos?.permisoPersonal === true)
-    const seleccion = canAccessPath('/postulaciones', usuario)
-    agregar('Personal', '/evaluaciones-candidatos', 'Evaluación de candidatos', '📋', seleccion)
-    agregar('Personal', '/postulaciones', 'Postulaciones', '📝', seleccion)
-    agregar('Calidad', '/diario-errores', 'Diario de errores', '📓', admin || permisos?.permisoDiarioErrores === true)
-    agregar('Calidad', '/voz-cliente', 'Voz del cliente', '💬', canAccessPath('/voz-cliente', usuario))
-    agregar('Sistema', '/sedes', 'Sedes', '📍')
-    agregar('Sistema', '/cajas', 'Cajas por sede', '💰')
-    agregar('Sistema', '/cajas/google-sheets/stock', 'Entregas y stock', '📦')
-    agregar('Sistema', '/pedidos-online-excel', 'Pedidos online → Excel', '🔄')
     return items
 }
 
 const categorias = ['Inicio', 'Ventas', 'Producción', 'Inventario', 'Compras', 'Finanzas', 'Logística', 'Personal', 'Reportes', 'Calidad', 'Sistema']
 
-export default function Header() {
+export default function Header({ portalPersonal = false }: { portalPersonal?: boolean }) {
     const { data: session } = useSession()
     const usuario = session?.user as Usuario | undefined
-    const [modo, alternar] = useModoEscritorio(usuario?.id)
+    const [preferencia, alternar] = useModoEscritorio(usuario?.id)
+    const modo = !portalPersonal && preferencia
     const [abierto, desplegar] = useState('')
     const [compacto, expandir] = useState(false)
     const [texto, filtrar] = useState('')
     const header = useRef<HTMLElement>(null)
     const pathname = usePathname()
     const lista = usuario ? accesos(usuario) : []
-    const integrado = lista.some(item => item.ventana)
+    const integrado = !portalPersonal && lista.some(item => item.ventana)
     const categoriasVisibles = categorias.filter(cat => lista.some(item => item.grupo === cat))
-    const resultados = lista.filter(item => buscar(item.nombre + ' ' + item.grupo, texto))
+    const resultados = lista.filter(item => buscar([item.nombre, item.grupo, item.seccion].join(' '), texto))
 
     function cerrar() {
         desplegar('')
@@ -78,10 +69,13 @@ export default function Header() {
         {({ abrir, mostrarInicio, visible, cantidad }) => {
             function opcion(item: Acceso) {
                 const contenido = <><span aria-hidden>{item.icono}</span>{item.nombre}</>
+                const fueraDelPortal = portalPersonal && item.ruta.startsWith('/') &&
+                    !item.ruta.startsWith('/empleados') && item.ruta !== '/mi-fichado'
+                const destino = fueraDelPortal ? 'https://app.santacatalina.online' + item.ruta : item.ruta
                 return modo && item.ventana
                     ? <button key={item.ruta} onClick={() => { cerrar(); abrir(item.ruta) }}>{contenido}</button>
-                    : <Link key={item.ruta} href={item.ruta} onClick={cerrar}
-                        aria-current={!visible && pathname === item.ruta ? 'page' : undefined}>{contenido}</Link>
+                    : <Link key={item.ruta} href={destino} onClick={cerrar}
+                        aria-current={!fueraDelPortal && !visible && pathname === item.ruta ? 'page' : undefined}>{contenido}</Link>
             }
 
             return <header className={s.header} ref={header}>
@@ -120,7 +114,16 @@ export default function Header() {
                         <button aria-expanded={abierto === cat} onClick={() => desplegar(abierto === cat ? (compacto ? 'menu' : '') : cat)}>
                             {cat} <small>▾</small>
                         </button>
-                        {abierto === cat && <div className={s.panel}>{lista.filter(m => m.grupo === cat).map(opcion)}</div>}
+                        {abierto === cat && <div className={s.panel}>
+                            {lista.filter(m => m.grupo === cat && !m.seccion).map(opcion)}
+                            {cat === 'Personal' && ['Legajos', 'Asistencia', 'Liquidaciones y recibos', 'Selección', 'Administración'].map(seccion => {
+                                const items = lista.filter(m => m.seccion === seccion)
+                                return items.length ? <details key={seccion}>
+                                    <summary>{seccion}</summary>
+                                    {items.map(opcion)}
+                                </details> : null
+                            })}
+                        </div>}
                     </div>)}
                 </nav>
             </header>

@@ -47,6 +47,9 @@
 }
 .panel :is(a,button) { display: flex; gap: 10px; align-items: center; text-align: left; white-space: normal; }
 .panel p { padding: 10px; }
+.panel summary { cursor: pointer; padding: 10px; font-weight: 600; color: var(--color-secondary); }
+.panel details[open] { background: #faf7f7; border-radius: 6px; }
+.panel details button, .panel details a { width: 100%; padding-left: 18px; }
 .category:nth-last-child(-n+2):nth-child(n+8) .panel { right: 0; left: auto; }
 .mobile { display: none; }
 @media (max-width: 1100px) {
