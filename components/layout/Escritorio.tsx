@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } 
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter } from 'next/navigation'
 import type { AccessToken } from '@/lib/access-control'
-import { ajustar, anclar, buscar, grupos, moduloPara, disponibles, distribuir, type Rect } from '@/lib/escritorio'
+import { ajustar, anclar, buscar, grupos, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
 import nav from './Sidebar.module.css'
 import s from './Escritorio.module.css'
 
@@ -116,7 +116,7 @@ export default function Escritorio({ usuario, collapsed, modo, alternar }: Props
         const mosaico = leer(clave) === 'mosaico'
         actualizar(prev => {
             const total = prev.filter(v => !v.mini).length + 1
-            const nueva: Ventana = { id, z, ruta, titulo: modulo.nombre + ' · ' + id,
+            const nueva: Ventana = { id, z, ruta, titulo: tituloVentana(ruta, modulo.nombre) + ' · ' + id,
                 rect: distribuir(superficie, total - 1, total, false) }
             const ventanas = [...prev, nueva]
             let indice = 0
@@ -144,7 +144,8 @@ export default function Escritorio({ usuario, collapsed, modo, alternar }: Props
         doc.addEventListener('transferencia-guardada', () => cambiar(v.id, { editada: false }))
         doc.addEventListener('click', e => {
             const link = (e.target as Element).closest<HTMLAnchorElement>('a[href]')
-            if (!link || link.origin !== location.origin || link.hasAttribute('download') || link.target === '_blank' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || link.hash) return
+            if (!link || link.origin !== location.origin || link.pathname.startsWith('/api/') ||
+                link.hasAttribute('download') || link.target === '_blank' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || link.hash) return
             e.preventDefault()
             e.stopPropagation()
             const ruta = link.pathname + link.search

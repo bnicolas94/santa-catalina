@@ -1,5 +1,5 @@
 import { canAccessPath, type AccessToken } from './access-control'
-export const grupos = ['Inventario', 'Abastecimiento', 'Costos y caja'] as const
+export const grupos = ['Inventario', 'Abastecimiento', 'Costos y caja', 'Ventas', 'Logística y flota'] as const
 
 export const modulos = [
     { ruta: '/productos', nombre: 'Productos', grupo: 0, icono: '📋' },
@@ -15,6 +15,12 @@ export const modulos = [
     { ruta: '/costos/mermas', nombre: 'Mermas', grupo: 2, icono: '🗑️' },
     { ruta: '/costos/categorias', nombre: 'Categorías de costos', grupo: 2, icono: '⚙️' },
     { ruta: '/caja', nombre: 'Caja', grupo: 2, icono: '💰' },
+    { ruta: '/pedidos', nombre: 'Pedidos', grupo: 3, icono: '🧾' },
+    { ruta: '/clientes', nombre: 'Clientes', grupo: 3, icono: '👥' },
+    { ruta: '/importar', nombre: 'Importar pedidos', grupo: 3, icono: '📥' },
+    { ruta: '/logistica', nombre: 'Logística', grupo: 4, icono: '🚚' },
+    { ruta: '/logistica/repartos', nombre: 'Repartos', grupo: 4, icono: '📍' },
+    { ruta: '/logistica/flota', nombre: 'Flota', grupo: 4, icono: '🚐' },
 ] as const
 
 export function disponibles(usuario: AccessToken) {
@@ -24,8 +30,21 @@ export function disponibles(usuario: AccessToken) {
 
 export function moduloPara(ruta: string, opciones: ReturnType<typeof disponibles>) {
     const base = ruta.split(/[?#]/)[0]
+    // Resolver las subpantallas explícitamente para no heredar permisos de Logística en Flota.
+    if (/^\/logistica\/flota\/(asignacion|gastos|vehiculos(?:\/[a-zA-Z0-9_-]+)?)$/.test(base)) {
+        return opciones.find(m => m.ruta === '/logistica/flota')
+    }
     const detalle = /^\/(productos|proveedores|compras\/ordenes)\/[^/]+$/.exec(base)
     return opciones.find(m => m.ruta === (detalle ? '/' + detalle[1] : base))
+}
+
+export function tituloVentana(ruta: string, nombre: string) {
+    const base = ruta.split(/[?#]/)[0]
+    if (base === '/logistica/flota/asignacion') return 'Asignación de vehículos'
+    if (base === '/logistica/flota/gastos') return 'Gastos de flota'
+    if (base === '/logistica/flota/vehiculos') return 'Vehículos'
+    if (base.startsWith('/logistica/flota/vehiculos/')) return 'Ficha de vehículo'
+    return nombre
 }
 
 export function buscar(texto: string, filtro: string) {

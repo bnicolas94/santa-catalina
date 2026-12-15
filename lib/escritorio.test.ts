@@ -1,14 +1,37 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara } from './escritorio'
+import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara, tituloVentana } from './escritorio'
 
 test('respeta permisos, denegaciones individuales y Caja de locales', () => {
-    assert.equal(new Set(modulos.map(m => m.ruta)).size, 13)
-    assert.equal(disponibles({ rol: 'ADMIN' }).length, 12)
-    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 13)
+    assert.equal(new Set(modulos.map(m => m.ruta)).size, 19)
+    assert.equal(disponibles({ rol: 'ADMIN' }).length, 18)
+    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 19)
     assert.deepEqual(disponibles({ rol: 'ADMIN_OPS', permisos: {} }), [])
     assert.deepEqual(disponibles({ ubicacionTipo: 'LOCAL', permisos: { permisoCostos: true } })
         .map(m => m.ruta), ['/costos/transferencias', '/stock-sucursales', '/costos', '/costos/mermas', '/costos/categorias', '/caja'])
+})
+
+test('ventas separa Clientes de Pedidos e Importar y respeta excepciones', () => {
+    assert.deepEqual(disponibles({ permisos: { permisoPedidos: true } }).map(m => m.ruta), ['/pedidos', '/importar'])
+    assert.deepEqual(disponibles({ rol: 'ADMIN_OPS', permisos: { permisoClientes: true, permisoPedidos: false } })
+        .map(m => m.ruta), ['/clientes'])
+})
+
+test('Repartos y Flota respetan permisos independientes y rutas habilitadas', () => {
+    const logistica = disponibles({ rol: 'LOGISTICA', permisos: { permisoLogistica: true, permisoFlota: false } })
+    const flota = disponibles({ permisos: { permisoFlota: true } })
+    assert.deepEqual(logistica.map(m => m.ruta), ['/logistica', '/logistica/repartos'])
+    assert.deepEqual(flota.map(m => m.ruta), ['/logistica/flota'])
+    for (const detalle of ['asignacion', 'gastos?vehiculoId=abc', 'vehiculos', 'vehiculos/abc-1']) {
+        const ruta = '/logistica/flota/' + detalle
+        assert.equal(moduloPara(ruta, logistica), undefined)
+        assert.equal(moduloPara(ruta, flota)?.nombre, 'Flota')
+        assert.notEqual(tituloVentana(ruta, 'Flota'), 'Flota')
+    }
+    const admin = disponibles({ rol: 'ADMIN' })
+    for (const ruta of ['/logistica/rutas', '/logistica/flota/privado', '/api/logistica/repartos?formato=csv', '/pedidos-online-excel']) {
+        assert.equal(moduloPara(ruta, admin), undefined)
+    }
 })
 
 test('las fichas se abren sólo desde módulos habilitados', () => {
