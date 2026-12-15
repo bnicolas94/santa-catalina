@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import type { AccessToken } from '@/lib/access-control'
 import { ajustar, anclar, grupos, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
 import s from './Escritorio.module.css'
+import { preferenciasValidas, registrarReciente, type Preferencias } from '@/lib/escritorio'
 
 type Ventana = {
     id: number
@@ -55,9 +56,35 @@ export default function Escritorio({ usuario, modo, children }: Props) {
     const clave = 'erp.distribucion.' + usuario.id
     const [preferencia, elegir] = useState(() => leer(clave) === 'mosaico' ? 'mosaico' : 'cascada')
     const [lista, actualizar] = useState<Ventana[]>([])
-    const [categoria, seleccionar] = useState<typeof opciones[number]['grupo'] | null>(null)
+    const claveAccesos = 'erp.accesos.' + usuario.id
+    const [guardados, cambiarAccesos] = useState<Preferencias>(() => {
+        try { return preferenciasValidas(JSON.parse(leer(claveAccesos) ?? 'null'), opciones) }
+        catch { return { favoritos: [], recientes: [] } }
+    })
+    const preferencias = preferenciasValidas(guardados, opciones)
+    const { favoritos, recientes } = preferencias
+    useEffect(() => {
+        if (usuario.id) guardar(claveAccesos, JSON.stringify(guardados))
+    }, [claveAccesos, guardados, usuario.id])
+    const [categoria, seleccionar] = useState<typeof opciones[number]['grupo'] | 'favoritos' | 'recientes' | null>(
+        favoritos.length ? 'favoritos' : null)
     const categorias = [...new Set(opciones.map(m => m.grupo))]
-    const actual = categoria !== null && categorias.includes(categoria) ? categoria : categorias[0]
+    const actual = typeof categoria === 'number' && categorias.includes(categoria) ? categoria
+        : categoria === 'recientes' ? 'recientes' : categoria === 'favoritos' && favoritos.length ? 'favoritos' : categorias[0]
+    const accesos = typeof actual === 'number' ? opciones.filter(m => m.grupo === actual)
+        : preferencias[actual].flatMap(ruta => opciones.filter(m => m.ruta === ruta))
+
+    function estrella(ruta: string) {
+        const base = moduloPara(ruta, opciones)?.ruta
+        if (!base) return null
+        const marcado = favoritos.includes(base)
+        return <button type="button" className={s.star} aria-pressed={marcado}
+            title={marcado ? 'Quitar de favoritos' : 'Agregar a favoritos'}
+            aria-label={(marcado ? 'Quitar de favoritos: ' : 'Agregar a favoritos: ') + moduloPara(base, opciones)?.nombre}
+            onClick={() => cambiarAccesos(prev => preferenciasValidas({ ...prev,
+                favoritos: prev.favoritos.includes(base) ? prev.favoritos.filter(r => r !== base) : [base, ...prev.favoritos],
+            }, opciones))}>{marcado ? '★' : '☆'}</button>
+    }
     const [area, medir] = useState({ width: 0, height: 0 })
     const espacio = useRef<HTMLDivElement>(null)
     const orden = useRef(0)
@@ -67,6 +94,11 @@ export default function Escritorio({ usuario, modo, children }: Props) {
     const abiertas = lista.filter(v => !v.mini)
     const frente = Math.max(0, ...abiertas.map(v => v.z))
     const pendientes = lista.some(v => v.editada)
+
+    useEffect(() => {
+        document.documentElement.toggleAttribute('data-erp-pausa', visible)
+        return () => document.documentElement.removeAttribute('data-erp-pausa')
+    }, [visible])
 
     useEffect(() => {
         if (!modo) return
@@ -111,6 +143,7 @@ export default function Escritorio({ usuario, modo, children }: Props) {
     function abrir(ruta: string) {
         const modulo = moduloPara(ruta, opciones)
         if (!modulo) return
+        cambiarAccesos(prev => registrarReciente(prev, ruta, opciones))
         mostrar(pathname)
         const id = ++serie.current
         const z = ++orden.current
@@ -193,7 +226,10 @@ export default function Escritorio({ usuario, modo, children }: Props) {
         if (nombre) agrupadas.set(nombre, [...(agrupadas.get(nombre) ?? []), v])
     }
     return <>
-        {children({ abrir, mostrarInicio: () => mostrar(pathname), visible, cantidad: lista.length })}
+        {children({ abrir, mostrarInicio: () => {
+            if (visible) actualizar(prev => prev.map(v => ({ ...v, mini: true })))
+            mostrar(pathname)
+        }, visible, cantidad: lista.length })}
         {visible || lista.length ? createPortal(
             <section aria-label="Escritorio" className={s.desktop} hidden={!visible}>
                 <div className={s.bar}>
@@ -208,15 +244,22 @@ export default function Escritorio({ usuario, modo, children }: Props) {
                     {!abiertas.length && <div className={s.empty}>
                         <strong>{lista.length ? 'Ventanas minimizadas' : 'Escritorio'}</strong>
                         {lista.length ? 'Seleccioná una ventana en la barra inferior.' : 'Elegí un módulo para abrir una ventana.'}
-                        {!lista.length && <div className={s.categories}>
+                        <div className={s.categories}>
+                            {favoritos.length > 0 && <button aria-pressed={actual === 'favoritos'} onClick={() => seleccionar('favoritos')}>★ Favoritos</button>}
+                            {recientes.length > 0 && <button aria-pressed={actual === 'recientes'} onClick={() => seleccionar('recientes')}>Recientes</button>}
                             {categorias.map(i => <button key={i} aria-pressed={actual === i}
                                 onClick={() => seleccionar(i)}>{grupos[i]}</button>)}
-                        </div>}
-                        {!lista.length && <div className={s.shortcuts}>
-                            {opciones.filter(m => m.grupo === actual).map(m => <button key={m.ruta} onClick={() => abrir(m.ruta)}>
-                                <span>{m.icono}</span>{m.nombre}
-                            </button>)}
-                        </div>}
+                        </div>
+                        <div className={s.shortcuts}>
+                            {accesos.map(m => <div key={m.ruta} className={s.tile}>
+                                <button onClick={() => abrir(m.ruta)}><span>{m.icono}</span>{m.nombre}</button>
+                                {estrella(m.ruta)}
+                            </div>)}
+                        </div>
+                        {actual === 'recientes' && <button onClick={() => {
+                            cambiarAccesos(prev => ({ ...prev, recientes: [] }))
+                            seleccionar(null)
+                        }}>Limpiar recientes</button>}
                     </div>}
                     {lista.filter(v => moduloPara(v.ruta, opciones)).map(v => {
                         const rect = v.mosaico
@@ -232,6 +275,7 @@ export default function Escritorio({ usuario, modo, children }: Props) {
                                 onPointerCancel={() => { gesto.current = null }}
                                 onDoubleClick={e => !(e.target as Element).closest('button') && cambiar(v.id, { max: !v.max })}>
                                 <span className={s.fill}>{titulo}</span>
+                                {estrella(v.ruta)}
                                 <button title="Duplicar ventana sin copiar la carga" onClick={() => abrir(v.ruta)}>⧉</button>
                                 <button title="Minimizar" onClick={() => cambiar(v.id, { mini: true })}>−</button>
                                 <button title={v.max ? 'Restaurar' : 'Maximizar'} onClick={() => cambiar(v.id, { max: !v.max })}>{v.max ? '❐' : '□'}</button>
@@ -240,7 +284,8 @@ export default function Escritorio({ usuario, modo, children }: Props) {
                                         actualizar(prev => prev.filter(item => item.id !== v.id))
                                 }}>×</button>
                             </div>
-                            <iframe data-escritorio="" title={v.titulo} src={v.ruta} onLoad={e => conectar(e.currentTarget, v)} />
+                            <iframe data-escritorio="" data-erp-pausa={!visible || v.mini ? '' : undefined}
+                                title={v.titulo} src={v.ruta} onLoad={e => conectar(e.currentTarget, v)} />
                             {!v.max && <div className={s.grip} onPointerDown={e => iniciar(e, rect, true)} onPointerMove={e => mover(e, v.id)} />}
                         </section>
                     })}

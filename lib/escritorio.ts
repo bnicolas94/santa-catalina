@@ -18,9 +18,12 @@ export const modulos = [
     { ruta: '/pedidos', nombre: 'Pedidos', grupo: 3, icono: '🧾' },
     { ruta: '/clientes', nombre: 'Clientes', grupo: 3, icono: '👥' },
     { ruta: '/importar', nombre: 'Importar pedidos', grupo: 3, icono: '📥' },
-    { ruta: '/logistica', nombre: 'Logística', grupo: 4, icono: '🚚' },
     { ruta: '/logistica/repartos', nombre: 'Repartos', grupo: 4, icono: '📍' },
     { ruta: '/logistica/flota', nombre: 'Flota', grupo: 4, icono: '🚐' },
+    { ruta: '/logistica/flota/vehiculos', nombre: 'Vehículos', grupo: 4, icono: '🚚' },
+    { ruta: '/logistica/flota/asignacion', nombre: 'Asignación de vehículos', grupo: 4, icono: '📅' },
+    { ruta: '/logistica/flota/gastos', nombre: 'Gastos de flota', grupo: 4, icono: '🧾' },
+    { ruta: '/logistica/choferes', nombre: 'Choferes', grupo: 4, icono: '👤' },
     { ruta: '/produccion', nombre: 'Producción', grupo: 5, icono: '🏭' },
     { ruta: '/produccion/pantalla', nombre: 'Pantalla de stock', grupo: 5, icono: '📺' },
     { ruta: '/produccion/posicionamiento', nombre: 'Posicionamiento', grupo: 5, icono: '📍' },
@@ -65,7 +68,9 @@ export const modulos = [
     { ruta: '/pedidos-online-excel', nombre: 'Pedidos online → Excel', grupo: 9, icono: '🔄' },
 ] as const
 
-export function seccionPersonal(m: typeof modulos[number]) {
+export function subcategoria(m: typeof modulos[number]) {
+    if (m.ruta.startsWith('/reportes/pedidos-')) return 'Pedidos'
+    if (m.ruta.startsWith('/cajas/google-sheets') || m.ruta === '/pedidos-online-excel') return 'Integraciones'
     if (m.grupo !== 7) return undefined
     if ('permiso' in m) {
         switch (m.permiso) {
@@ -85,6 +90,9 @@ export function disponibles(usuario: AccessToken) {
     const local = usuario.ubicacionTipo?.toUpperCase() === 'LOCAL'
     return modulos.filter(m => {
         if (!canAccessPath(m.ruta.split('?')[0], usuario)) return false
+        if (m.ruta === '/logistica/choferes' && usuario.rol !== 'ADMIN') {
+            return canAccessPath('/logistica/flota', usuario) && usuario.permisos?.permisoPersonal === true
+        }
         if ('permiso' in m && usuario.rol !== 'ADMIN') {
             return m.permiso !== 'ADMIN' && usuario.permisos?.[m.permiso] === true
         }
@@ -108,11 +116,26 @@ export function moduloPara(ruta: string, opciones: ReturnType<typeof disponibles
         return opciones.find(m => m.ruta === '/empleados')
     }
     // Resolver las subpantallas explícitamente para no heredar permisos de Logística en Flota.
-    if (/^\/logistica\/flota\/(asignacion|gastos|vehiculos(?:\/[a-zA-Z0-9_-]+)?)$/.test(base)) {
-        return opciones.find(m => m.ruta === '/logistica/flota')
+    if (/^\/logistica\/flota\/vehiculos\/[a-zA-Z0-9_-]+$/.test(base)) {
+        return opciones.find(m => m.ruta === '/logistica/flota/vehiculos')
     }
     const detalle = /^\/(productos|proveedores|compras\/ordenes)\/[^/]+$/.exec(base)
     return opciones.find(m => m.ruta === (detalle ? '/' + detalle[1] : base))
+}
+
+export type Preferencias = { favoritos: string[]; recientes: string[] }
+
+export function preferenciasValidas(datos: unknown, opciones: ReturnType<typeof disponibles>): Preferencias {
+    const permitidas = new Set<string>(opciones.map(m => m.ruta))
+    const limpiar = (lista: unknown) => Array.isArray(lista)
+        ? [...new Set(lista.filter((ruta): ruta is string => typeof ruta === 'string' && permitidas.has(ruta)))] : []
+    const valor = datos as Partial<Preferencias> | null
+    return { favoritos: limpiar(valor?.favoritos), recientes: limpiar(valor?.recientes).slice(0, 6) }
+}
+
+export function registrarReciente(prev: Preferencias, ruta: string, opciones: ReturnType<typeof disponibles>) {
+    const modulo = moduloPara(ruta, opciones)
+    return modulo ? preferenciasValidas({ ...prev, recientes: [modulo.ruta, ...prev.recientes] }, opciones) : prev
 }
 
 export function tituloVentana(ruta: string, nombre: string) {

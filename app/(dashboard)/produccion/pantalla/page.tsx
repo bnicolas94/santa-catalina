@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { alRestaurar, pausada } from '@/components/layout/refrescoEscritorio'
 import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import styles from './pantalla.module.css'
@@ -71,14 +72,16 @@ export default function PantallaStockProduccion() {
 
     useEffect(() => {
         const primeraConsulta = window.setTimeout(() => void actualizar(), 0)
-        const consulta = window.setInterval(() => void actualizar(), 30_000)
+        const consulta = window.setInterval(() => { if (!pausada()) void actualizar() }, 30_000)
         const relojId = window.setInterval(() => setReloj(new Date()), 1_000)
-        const alVolver = () => { if (!document.hidden) void actualizar() }
+        const alVolver = () => { if (!document.hidden && !pausada()) void actualizar() }
+        const desconectar = alRestaurar(alVolver)
         document.addEventListener('visibilitychange', alVolver)
         return () => {
             window.clearTimeout(primeraConsulta)
             window.clearInterval(consulta)
             window.clearInterval(relojId)
+            desconectar()
             document.removeEventListener('visibilitychange', alVolver)
         }
     }, [actualizar])

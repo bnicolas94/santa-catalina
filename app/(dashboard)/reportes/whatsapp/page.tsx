@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { alRestaurar, pausada } from '@/components/layout/refrescoEscritorio'
 import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import TrendChart from '../components/TrendChart'
@@ -74,12 +75,14 @@ export default function WhatsappReportPage() {
     }, [sourceId, desde, hasta, compareMode])
     useEffect(() => { void load() }, [load])
     useEffect(() => {
-        const refresh = () => { if (document.visibilityState === 'visible') void load(true) }
+        const refresh = () => { if (document.visibilityState === 'visible' && !pausada()) void load(true) }
+        const desconectar = alRestaurar(refresh)
         const timer = window.setInterval(refresh, 60000)
         document.addEventListener('visibilitychange', refresh)
         return () => {
             window.clearInterval(timer)
             document.removeEventListener('visibilitychange', refresh)
+            desconectar()
         }
     }, [load])
 

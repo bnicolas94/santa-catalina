@@ -77,7 +77,10 @@
     gap: 10px;
     margin-top: 14px;
 }
-.shortcuts button {
+.tile { position: relative; }
+.tile > button:first-child {
+    width: 100%;
+    height: 100%;
     display: grid;
     place-items: center;
     gap: 5px;
@@ -86,6 +89,9 @@
     background: white;
 }
 .shortcuts span { font-size: 22px; }
+.tile .star { position: absolute; right: 3px; top: 3px; font-size: 20px; padding: 3px 7px; }
+.tile .star[aria-pressed=true] { color: #995a00; }
+.title .star[aria-pressed=true] { color: #ffd66e; }
 .shortcuts button:hover { border-color: var(--color-primary); color: var(--color-secondary); }
 .window:not([hidden]) {
     position: absolute;

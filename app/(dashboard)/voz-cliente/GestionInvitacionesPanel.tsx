@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { alRestaurar, pausada } from '@/components/layout/refrescoEscritorio'
 import styles from './page.module.css'
 
 const base = '/api/voz-cliente/invitaciones'
@@ -39,12 +40,13 @@ function useSeccion(seccion: string, query: string, revision: string, intervalo 
             }
         }
         const iniciar = () => {
-            if (document.visibilityState !== 'visible') return
+            if (document.visibilityState !== 'visible' || pausada()) return
             c = new AbortController()
             ultimoInicio.current = Date.now()
             void leer(c)
         }
         const refrescarSiVencio = () => {
+            if (pausada()) return
             if (document.visibilityState !== 'visible') {
                 c?.abort()
                 c = undefined
@@ -55,11 +57,13 @@ function useSeccion(seccion: string, query: string, revision: string, intervalo 
         }
         iniciar()
         const timer = intervalo ? window.setInterval(refrescarSiVencio, intervalo) : undefined
+        const desconectar = alRestaurar(refrescarSiVencio)
         document.addEventListener('visibilitychange', refrescarSiVencio)
         window.addEventListener('focus', refrescarSiVencio)
         return () => {
             c?.abort()
             window.clearInterval(timer)
+            desconectar()
             document.removeEventListener('visibilitychange', refrescarSiVencio)
             window.removeEventListener('focus', refrescarSiVencio)
         }

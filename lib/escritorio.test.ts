@@ -1,11 +1,12 @@
 import test from 'node:test'
+import { preferenciasValidas, registrarReciente, subcategoria, type Preferencias } from './escritorio'
 import assert from 'node:assert/strict'
 import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara, tituloVentana } from './escritorio'
 
 test('respeta permisos, denegaciones individuales y Caja de locales', () => {
-    assert.equal(new Set(modulos.map(m => m.ruta)).size, 61)
-    assert.equal(disponibles({ rol: 'ADMIN' }).length, 60)
-    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 61)
+    assert.equal(new Set(modulos.map(m => m.ruta)).size, 64)
+    assert.equal(disponibles({ rol: 'ADMIN' }).length, 63)
+    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 64)
     assert.deepEqual(disponibles({ rol: 'ADMIN_OPS', permisos: {} }), [])
     assert.deepEqual(disponibles({ ubicacionTipo: 'LOCAL', permisos: { permisoCostos: true } })
         .map(m => m.ruta), ['/costos/transferencias', '/stock-sucursales', '/costos', '/costos/mermas', '/costos/categorias', '/caja'])
@@ -36,12 +37,13 @@ test('ventas separa Clientes de Pedidos e Importar y respeta excepciones', () =>
 test('Repartos y Flota respetan permisos independientes y rutas habilitadas', () => {
     const logistica = disponibles({ rol: 'LOGISTICA', permisos: { permisoLogistica: true, permisoFlota: false } })
     const flota = disponibles({ permisos: { permisoFlota: true } })
-    assert.deepEqual(logistica.map(m => m.ruta), ['/logistica', '/logistica/repartos'])
-    assert.deepEqual(flota.map(m => m.ruta), ['/logistica/flota'])
+    assert.deepEqual(logistica.map(m => m.ruta), ['/logistica/repartos'])
+    assert.equal(flota.length, 4)
+    assert.ok(flota.every(m => m.ruta.startsWith('/logistica/flota')))
     for (const detalle of ['asignacion', 'gastos?vehiculoId=abc', 'vehiculos', 'vehiculos/abc-1']) {
         const ruta = '/logistica/flota/' + detalle
         assert.equal(moduloPara(ruta, logistica), undefined)
-        assert.equal(moduloPara(ruta, flota)?.nombre, 'Flota')
+        assert.ok(moduloPara(ruta, flota))
         assert.notEqual(tituloVentana(ruta, 'Flota'), 'Flota')
     }
     const admin = disponibles({ rol: 'ADMIN' })
@@ -71,6 +73,27 @@ test('Calidad respeta permisos parciales y Sistema es exclusivo de ADMIN', () =>
     assert.equal(moduloPara('/diario-errores', parcial), undefined)
     assert.equal(parcial.some(m => m.grupo === 9), false)
     assert.equal(disponibles({ rol: 'ADMIN' }).filter(m => m.grupo === 9).length, 5)
+})
+
+test('favoritos conserva sólo rutas del catálogo permitidas y recientes evita datos específicos', () => {
+    const opciones = disponibles({ rol: 'ADMIN' })
+    const prev = preferenciasValidas({ favoritos: ['/sedes', '/caja', '/caja', '/empleados/abc', '/desconocido'], recientes: null }, opciones)
+    assert.deepEqual(prev, { favoritos: ['/sedes', '/caja'], recientes: [] })
+    const actual = registrarReciente(registrarReciente(prev, '/empleados/abc', opciones), '/voz-cliente?opinion=123', opciones)
+    assert.deepEqual(actual.recientes, ['/voz-cliente', '/empleados'])
+    assert.deepEqual(preferenciasValidas(actual, disponibles({ permisos: { permisoCaja: true } })), { favoritos: ['/caja'], recientes: [] })
+    const historial = opciones.reduce<Preferencias>((p, m) => registrarReciente(p, m.ruta, opciones), prev)
+    assert.equal(historial.recientes.length, 6)
+    assert.deepEqual(registrarReciente(historial, historial.recientes[0], opciones), historial)
+})
+
+test('las subcategorías y la administración de choferes respetan sus permisos', () => {
+    assert.equal(modulos.filter(m => subcategoria(m) === 'Integraciones').length, 3)
+    assert.equal(modulos.filter(m => subcategoria(m) === 'Pedidos').length, 3)
+    const permisos = { permisoFlota: true, permisoLogistica: true }
+    assert.equal(moduloPara('/logistica/choferes', disponibles({ permisos })), undefined)
+    assert.ok(moduloPara('/logistica/choferes', disponibles({ permisos: { ...permisos, permisoPersonal: true } })))
+    assert.equal(moduloPara('/logistica/choferes', disponibles({ permisos: { permisoLogistica: true, permisoPersonal: true } })), undefined)
 })
 
 test('las fichas se abren sólo desde módulos habilitados', () => {

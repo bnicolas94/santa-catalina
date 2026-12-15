@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSession, signOut } from 'next-auth/react'
 import { usePathname } from 'next/navigation'
-import { buscar, disponibles, grupos, seccionPersonal } from '@/lib/escritorio'
+import { buscar, disponibles, grupos, subcategoria } from '@/lib/escritorio'
 import type { AccessToken } from '@/lib/access-control'
 import Escritorio, { useModoEscritorio } from './Escritorio'
 import s from './Header.module.css'
@@ -13,7 +13,7 @@ type Usuario = AccessToken & { id?: string; fichadoRemotoHabilitado?: boolean }
 type Acceso = { ruta: string; nombre: string; grupo: string; icono: string; ventana?: boolean; seccion?: string }
 
 function accesos(usuario: Usuario): Acceso[] {
-    const items: Acceso[] = disponibles(usuario).map(m => ({ ...m, grupo: grupos[m.grupo], ventana: true, seccion: seccionPersonal(m) }))
+    const items: Acceso[] = disponibles(usuario).map(m => ({ ...m, grupo: grupos[m.grupo], ventana: true, seccion: subcategoria(m) }))
     const admin = usuario.rol === 'ADMIN'
     const permisos = usuario.permisos
     function agregar(grupo: string, ruta: string, nombre: string, icono: string, permitido = admin) {
@@ -116,8 +116,8 @@ export default function Header({ portalPersonal = false }: { portalPersonal?: bo
                         </button>
                         {abierto === cat && <div className={s.panel}>
                             {lista.filter(m => m.grupo === cat && !m.seccion).map(opcion)}
-                            {cat === 'Personal' && ['Legajos', 'Asistencia', 'Liquidaciones y recibos', 'Selección', 'Administración'].map(seccion => {
-                                const items = lista.filter(m => m.seccion === seccion)
+                            {['Legajos', 'Asistencia', 'Liquidaciones y recibos', 'Selección', 'Administración', 'Pedidos', 'Integraciones'].map(seccion => {
+                                const items = lista.filter(m => m.grupo === cat && m.seccion === seccion)
                                 return items.length ? <details key={seccion}>
                                     <summary>{seccion}</summary>
                                     {items.map(opcion)}

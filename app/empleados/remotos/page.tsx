@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { alRestaurar, pausada } from '@/components/layout/refrescoEscritorio'
 import Link from 'next/link'
 import { estadoFichadoRemoto, type EstadoFichadoRemoto } from '@/lib/rrhh/fichado-remoto'
 import { resumirJornadaRemota } from '@/lib/rrhh/resumen-jornada-remota'
@@ -78,12 +79,14 @@ export default function TrabajadoresRemotosPage() {
     useEffect(() => { void actualizar() }, [actualizar])
     useEffect(() => {
         const reloj = window.setInterval(() => setAhoraLocal(performance.now()), 1000)
-        const refresco = window.setInterval(() => { void actualizar() }, 30_000)
-        const alVolver = () => { void actualizar() }
+        const alVolver = () => { if (!pausada()) void actualizar() }
+        const refresco = window.setInterval(alVolver, 30_000)
+        const desconectar = alRestaurar(alVolver)
         window.addEventListener('focus', alVolver)
         return () => {
             window.clearInterval(reloj)
             window.clearInterval(refresco)
+            desconectar()
             window.removeEventListener('focus', alVolver)
         }
     }, [actualizar])
