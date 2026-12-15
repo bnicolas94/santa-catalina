@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 type Ubicacion = { id: string; nombre: string; tipo: string }
 type Insumo = { id: string; nombre: string; unidadMedida: string; stocks: { ubicacionId: string; cantidad: number }[] }
@@ -35,7 +35,10 @@ export default function TransferenciasInsumoPage() {
     const [observaciones, setObservaciones] = useState('')
     const [renglones, setRenglones] = useState<RenglonForm[]>([{ insumoId: '', cantidad: '' }])
 
+    const ultimaConsulta = useRef(0)
+    const canalStock = useRef<BroadcastChannel | null>(null)
     const cargar = useCallback(async () => {
+        const consulta = ++ultimaConsulta.current
         setLoading(true)
         try {
             const params = new URLSearchParams()
@@ -43,15 +46,26 @@ export default function TransferenciasInsumoPage() {
             const response = await fetch(`/api/costos/transferencias?${params}`)
             const body = await response.json()
             if (!response.ok) throw new Error(body.error || 'No se pudieron cargar las transferencias')
-            setDatos(body)
+            if (consulta === ultimaConsulta.current) setDatos(body)
         } catch (err) {
+            if (consulta !== ultimaConsulta.current) return
             setError(err instanceof Error ? err.message : 'No se pudieron cargar las transferencias')
         } finally {
-            setLoading(false)
+            if (consulta === ultimaConsulta.current) setLoading(false)
         }
     }, [filtroSede])
 
-    useEffect(() => { void cargar() }, [cargar])
+    useEffect(() => {
+        void cargar()
+        if (!('BroadcastChannel' in window)) return
+        const canal = new BroadcastChannel('stock-insumos')
+        canalStock.current = canal
+        canal.onmessage = () => void cargar()
+        return () => {
+            canalStock.current = null
+            canal.close()
+        }
+    }, [cargar])
 
     const stockOrigen = useMemo(() => new Map((datos?.insumos || []).map(insumo => [
         insumo.id, insumo.stocks.find(stock => stock.ubicacionId === origenId)?.cantidad || 0,
@@ -90,6 +104,8 @@ export default function TransferenciasInsumoPage() {
             if (!response.ok) throw new Error(body.error || 'No se pudo registrar la transferencia')
             setModal(false)
             setSuccess('Transferencia registrada: egreso e ingreso aplicados al stock de cada sede.')
+            document.dispatchEvent(new Event('transferencia-guardada'))
+            canalStock.current?.postMessage('actualizar')
             await cargar()
         } catch (err) {
             setError(err instanceof Error ? err.message : 'No se pudo registrar la transferencia')

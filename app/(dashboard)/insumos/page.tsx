@@ -90,6 +90,10 @@ export default function InsumosPage() {
 
     useEffect(() => {
         fetchData()
+        if (!('BroadcastChannel' in window)) return
+        const canal = new BroadcastChannel('stock-insumos')
+        canal.onmessage = () => void fetchData()
+        return () => canal.close()
     }, [])
 
     async function fetchData() {

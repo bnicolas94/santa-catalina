@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { useState, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
 import styles from './Sidebar.module.css'
+import Escritorio from './Escritorio'
 
 interface MenuItem {
     label: string;
@@ -200,7 +201,7 @@ export default function Sidebar() {
         return () => cancelAnimationFrame(frame)
     }, [pathname])
 
-    const usuario = session?.user as { rol?: string; ubicacionTipo?: string; permisos?: Record<string, boolean> | null; fichadoRemotoHabilitado?: boolean } | undefined
+    const usuario = session?.user as { id?: string; rol?: string; ubicacionTipo?: string; permisos?: Record<string, boolean> | null; fichadoRemotoHabilitado?: boolean } | undefined
     const userRol = usuario?.rol
     const ubicacionTipo = usuario?.ubicacionTipo?.toUpperCase()
     const permisos = usuario?.permisos
@@ -261,6 +262,7 @@ export default function Sidebar() {
 
             {/* Navigation */}
             <nav className={styles.nav}>
+                {usuario && <Escritorio key={usuario.id} usuario={usuario} collapsed={collapsed} />}
                 {filteredItems.map((item) => {
                     // El item es activo si es el "match" más largo (específico) que coincide con la ruta actual
                     const isLongestMatch = item.href !== '/' && 
