@@ -7,11 +7,11 @@ import styles from './ordenes.module.css'
 type Proveedor = { id: string; nombre: string }
 type Insumo = { id: string; nombre: string; unidadMedida: string; proveedorId: string | null; proveedores: Array<{ proveedorId: string }> }
 type Ubicacion = { id: string; nombre: string }
-type Detalle = { insumoId: string; cantidad: string; observaciones: string }
+type Detalle = { insumoId: string; modoCantidad: 'unidades' | 'bultos'; cantidad: string; cantidadBultos: string; unidadesPorBulto: string; observaciones: string }
 type Orden = { id: string; numero: number; fechaLocal: string; proveedorNombre: string; ubicacionNombre: string | null; creadoPorNombre: string; detalles: Array<{ id: string; insumoNombre: string; cantidad: number; unidadMedida: string }> }
 type Catalogo = { proveedores: Proveedor[]; insumos: Insumo[]; ubicaciones: Ubicacion[] }
 
-const vacio = (): Detalle => ({ insumoId: '', cantidad: '', observaciones: '' })
+const vacio = (): Detalle => ({ insumoId: '', modoCantidad: 'unidades', cantidad: '', cantidadBultos: '', unidadesPorBulto: '', observaciones: '' })
 
 export default function OrdenesCompraPage() {
     const [catalogo, setCatalogo] = useState<Catalogo | null>(null)
@@ -84,7 +84,16 @@ export default function OrdenesCompraPage() {
                 <div className={styles.rows}>
                     {detalles.map((detalle, index) => <div className={styles.row} key={index}>
                         <label>Insumo *<select className="form-select" value={detalle.insumoId} onChange={(e) => actualizarDetalle(index, { insumoId: e.target.value })} required><option value="">Seleccionar insumo</option>{insumosVisibles.filter((i) => i.id === detalle.insumoId || !detalles.some((d, j) => j !== index && d.insumoId === i.id)).map((i) => <option key={i.id} value={i.id}>{i.nombre} ({i.unidadMedida})</option>)}</select></label>
-                        <label>Cantidad *<input className="form-input" type="number" min="0.001" step="any" value={detalle.cantidad} onChange={(e) => actualizarDetalle(index, { cantidad: e.target.value })} required /></label>
+                        <label>Comprar por<select className="form-select" value={detalle.modoCantidad} onChange={(e) => actualizarDetalle(index, { modoCantidad: e.target.value as Detalle['modoCantidad'], cantidad: '', cantidadBultos: '', unidadesPorBulto: '' })}><option value="unidades">Unidades</option><option value="bultos">Cajas / bultos</option></select></label>
+                        {detalle.modoCantidad === 'unidades' ? (
+                            <label>Cantidad *<input className="form-input" type="number" min="0.001" step="any" value={detalle.cantidad} onChange={(e) => actualizarDetalle(index, { cantidad: e.target.value })} required /></label>
+                        ) : (
+                            <div className={styles.bulkFields}>
+                                <label>Cajas / bultos *<input className="form-input" type="number" min="0.001" step="any" value={detalle.cantidadBultos} onChange={(e) => actualizarDetalle(index, { cantidadBultos: e.target.value })} required /></label>
+                                <label>Unid. por bulto *<input className="form-input" type="number" min="0.001" step="any" value={detalle.unidadesPorBulto} onChange={(e) => actualizarDetalle(index, { unidadesPorBulto: e.target.value })} required /></label>
+                                {Number(detalle.cantidadBultos) > 0 && Number(detalle.unidadesPorBulto) > 0 && <small>Total: {(Number(detalle.cantidadBultos) * Number(detalle.unidadesPorBulto)).toLocaleString('es-AR', { maximumFractionDigits: 3 })} {catalogo?.insumos.find((insumo) => insumo.id === detalle.insumoId)?.unidadMedida || 'unidades'}</small>}
+                            </div>
+                        )}
                         <label>Nota del renglón<input className="form-input" maxLength={300} value={detalle.observaciones} onChange={(e) => actualizarDetalle(index, { observaciones: e.target.value })} placeholder="Opcional" /></label>
                         <button type="button" className="btn btn-ghost" disabled={detalles.length === 1} onClick={() => setDetalles((prev) => prev.filter((_, i) => i !== index))} aria-label={`Quitar renglón ${index + 1}`}>✕</button>
                     </div>)}

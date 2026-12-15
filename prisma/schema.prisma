@@ -640,6 +640,8 @@ model OrdenCompraDetalle {
   insumoNombre  String      @map("insumo_nombre")
   unidadMedida  String      @map("unidad_medida")
   cantidad      Float
+  cantidadBultos Float?     @map("cantidad_bultos")
+  unidadesPorBulto Float?   @map("unidades_por_bulto")
   observaciones String?
   posicion      Int
   orden         OrdenCompra @relation(fields: [ordenId], references: [id], onDelete: Cascade)

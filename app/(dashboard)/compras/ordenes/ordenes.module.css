@@ -5,7 +5,9 @@
 .fields label, .row label, .notes, .historyHeader label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .check { display: flex; align-items: center; gap: 8px; margin: 16px 0; }
 .rows { display: grid; gap: 12px; margin: 18px 0; }
-.row { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(100px, .7fr) minmax(180px, 1.5fr) auto; gap: 12px; align-items: end; }
+.row { display: grid; grid-template-columns: minmax(220px, 1.8fr) minmax(145px, .8fr) minmax(220px, 1.3fr) minmax(180px, 1.3fr) auto; gap: 12px; align-items: end; }
+.bulkFields { display: grid; grid-template-columns: repeat(2, minmax(100px, 1fr)); gap: 8px; align-items: end; }
+.bulkFields small { grid-column: 1 / -1; color: #475467; font-weight: 600; }
 .notes { margin-top: 18px; }
 .actions { display: flex; justify-content: flex-end; margin-top: 18px; }
 .historyHeader { display: flex; justify-content: space-between; gap: 16px; align-items: end; }
@@ -32,6 +34,7 @@
 .sheetNotes { margin-top: 24px; white-space: pre-wrap; }
 .signature { display: flex; justify-content: space-between; gap: 45px; margin-top: 100px; }
 .signature span { border-top: 1px solid #17212b; padding-top: 8px; min-width: 180px; }
+@media (max-width: 900px) { .row { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 750px) { .fields, .row, .sheetMeta { grid-template-columns: 1fr; } .historyRow, .historyHeader { flex-direction: column; align-items: stretch; } .sheet { padding: 18px; overflow-x: auto; } }
 @media print {
     .printActions { display: none; }

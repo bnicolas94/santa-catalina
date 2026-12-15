@@ -55,6 +55,8 @@ export async function POST(request: Request) {
                     insumoNombre: porId.get(item.insumoId)!.nombre,
                     unidadMedida: porId.get(item.insumoId)!.unidadMedida,
                     cantidad: item.cantidad,
+                    cantidadBultos: item.cantidadBultos,
+                    unidadesPorBulto: item.unidadesPorBulto,
                     observaciones: item.observaciones,
                     posicion,
                 })) },

@@ -3,7 +3,10 @@
 ## Órdenes de compra
 
 `/compras/ordenes` permite emitir una lista de insumos por proveedor, con cantidades
-positivas (también decimales), sede de destino y observaciones. Los insumos asociados
+positivas (también decimales), sede de destino y observaciones. Cada renglón puede
+solicitar unidades sueltas o cajas/bultos, indicando cuántos bultos y cuántas unidades
+contiene cada uno; el servidor calcula y conserva también el total en la unidad del
+insumo. Los insumos asociados
 al proveedor aparecen como opciones predeterminadas; se puede mostrar todo el catálogo activo.
 La API `/api/compras/ordenes` valida proveedor e insumos activos y guarda cabecera y
 renglones de forma atómica. Asigna un número correlativo y la fecha local argentina.
@@ -14,6 +17,9 @@ Las órdenes emitidas no se editan ni se eliminan. No generan movimientos de sto
 compras, gastos ni pagos; la factura efectiva se registra en el flujo habitual.
 Requieren `permisoCompras` o ADMIN en página y API. La migración
 `20261127120000_ordenes_compra` crea las dos tablas sin alterar compras anteriores.
+La migración aditiva `20261215180000_ordenes_compra_bultos` incorpora dos campos
+opcionales en los renglones. No actualiza órdenes históricas: los valores nulos se
+interpretan como cantidades unitarias existentes.
 
 ## Modelo
 
