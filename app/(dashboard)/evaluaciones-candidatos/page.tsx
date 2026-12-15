@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import styles from '../postulaciones/page.module.css'
+import styles from './historico.module.css'
+import Historico from './Historico'
 import extra from './page.module.css'
 import Configuracion from '@/components/evaluacion-candidatos/Configuracion'
 import RevisionPractica from '@/components/evaluacion-candidatos/RevisionPractica'
@@ -58,11 +59,16 @@ export default function EvaluacionesCandidatosPage() {
         try { await tarea() } catch (e) { setError(e instanceof Error ? e.message : 'Ocurrió un error') }
         finally { setOcupado(false) }
     }
+    const [verHistorico, mostrarHistorico] = useState(false)
     const ruta = detalle ? `/api/evaluaciones-candidatos/${detalle.id}` : ''
     const input = (clave: keyof typeof vacio, titulo: string, datos: typeof vacio, cambiar: (v: typeof vacio) => void, tipo = 'text') => <label key={clave}>{titulo}<input type={tipo} maxLength={clave === 'observaciones' ? 4000 : clave === 'email' ? 254 : clave === 'telefono' ? 40 : 80} value={datos[clave]} onChange={e => cambiar({ ...datos, [clave]: e.target.value })} /></label>
 
     return <div className={styles.page}>
         <header className={styles.header}><span className={styles.eyebrow}>PERSONAL · SELECCIÓN</span><h1>Evaluación de candidatos</h1><p>Pruebas prácticas, invitaciones y seguimiento de respuestas.</p></header>
+        <details onToggle={e => { if (e.currentTarget.open) mostrarHistorico(true) }}>
+            <summary style={{ cursor: 'pointer' }}>Pruebas anteriores de Postulaciones</summary>
+            {verHistorico && <Historico />}
+        </details>
         {error && <p role="alert" className={styles.error}>{error}</p>}{mensaje && <p role="status" className={styles.success}>{mensaje}</p>}
         <Configuracion /><div className={extra.metrics}>{[['total', 'Candidatos'], ['pendientes', 'Invitaciones pendientes'], ['iniciadas', 'En progreso'], ['completadas', 'Completadas'], ['vencidas', 'Vencidas'], ['revocadas', 'Revocadas']].map(([key, label]) => <div className={styles.card} key={key}><strong>{lista?.resumen[key] ?? '—'}</strong><span>{label}</span></div>)}</div>
         <section className={styles.card}><h2>Agregar candidato</h2><div className={extra.grid}>{input('nombre', 'Nombre', form, setForm)}{input('apellido', 'Apellido', form, setForm)}{input('telefono', 'Teléfono (opcional)', form, setForm)}{input('email', 'Correo (opcional)', form, setForm, 'email')}</div><label>Observaciones internas<textarea maxLength={4000} rows={2} value={form.observaciones} onChange={e => setForm({ ...form, observaciones: e.target.value })} /></label><button className={styles.primary} disabled={ocupado || !form.nombre.trim() || !form.apellido.trim()} onClick={() => void ejecutar(async () => { const data = await enviar('/api/evaluaciones-candidatos', 'POST', form); setForm(vacio); await cargar(); await abrir(data.id); setMensaje('Candidato creado.') })}>Crear candidato</button></section>

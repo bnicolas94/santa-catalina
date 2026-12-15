@@ -1,6 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { useSession } from 'next-auth/react'
+import BorradoresTransferencia from '@/components/layout/BorradoresTransferencia'
+import { claveBorradores, type BorradorTransferencia } from '@/lib/borrador-transferencia'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 type Ubicacion = { id: string; nombre: string; tipo: string }
@@ -22,6 +25,9 @@ const pesos = (valor: number) => valor.toLocaleString('es-AR', { style: 'currenc
 const fechaArgentina = (valor: string) => new Date(valor).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })
 
 export default function TransferenciasInsumoPage() {
+    const { data: sesion } = useSession()
+    const usuario = (sesion?.user as { id?: string } | undefined)?.id
+    const [pendiente, marcarPendiente] = useState(false)
     const [datos, setDatos] = useState<Datos | null>(null)
     const [filtroSede, setFiltroSede] = useState('')
     const [buscarStock, setBuscarStock] = useState('')
@@ -76,6 +82,7 @@ export default function TransferenciasInsumoPage() {
     [datos, filtroSede, buscarStock])
 
     function abrir() {
+        marcarPendiente(false)
         const origen = filtroSede || datos?.ubicaciones[0]?.id || ''
         setOrigenId(origen)
         setDestinoId(datos?.ubicaciones.find(sede => sede.id !== origen)?.id || '')
@@ -84,6 +91,39 @@ export default function TransferenciasInsumoPage() {
         setError('')
         setSuccess('')
         setModal(true)
+    }
+
+    function guardarBorrador() {
+        if (!usuario || saving) return
+        if (!confirm('¿Guardar este formulario en este equipo sin mover stock? Incluye las observaciones.')) return
+        try {
+            if (!navigator.locks) throw new Error()
+            const clave = claveBorradores(usuario) + Date.now() + '-' + crypto.randomUUID()
+            localStorage.setItem(clave, JSON.stringify({ origenId, destinoId, observaciones, renglones }))
+            setModal(false)
+            setError('')
+            setSuccess('Borrador guardado en este equipo. El stock no cambió.')
+            document.dispatchEvent(new Event('transferencia-guardada'))
+        } catch { setError('No se pudo guardar en el equipo. El formulario sigue abierto.') }
+    }
+
+    function retomar(b: BorradorTransferencia) {
+        setOrigenId(b.origenId)
+        setDestinoId(b.destinoId)
+        setObservaciones(b.observaciones)
+        setRenglones(b.renglones)
+        setSuccess('')
+        setError('')
+        marcarPendiente(true)
+        setModal(true)
+        document.dispatchEvent(new Event('transferencia-retomada'))
+        void cargar()
+    }
+
+    function cancelar() {
+        if (saving || (pendiente && !confirm('¿Descartar el borrador retomado sin guardar?'))) return
+        setModal(false)
+        document.dispatchEvent(new Event('transferencia-guardada'))
     }
 
     function editarRenglon(index: number, patch: Partial<RenglonForm>) {
@@ -127,6 +167,7 @@ export default function TransferenciasInsumoPage() {
                 </div>
             </div>
 
+            {!modal && usuario && datos && <BorradoresTransferencia usuario={usuario} sedes={datos.ubicaciones} recuperar={retomar} />}
             {success && <div className="toast toast-success">{success}</div>}
             {error && <div className="toast toast-error">{error}</div>}
 
@@ -194,9 +235,9 @@ export default function TransferenciasInsumoPage() {
                         {datos.transferencias.length === 100 && <p style={{ color: 'var(--color-gray-500)' }}>Se muestran las 100 transferencias más recientes.</p>}
                     </div>}
 
-            {modal && <div className="modal-overlay" onClick={() => !saving && setModal(false)}>
+            {modal && <div className="modal-overlay" onClick={cancelar}>
                 <div className="modal" onClick={event => event.stopPropagation()} style={{ maxWidth: 800, width: 'min(800px, 95vw)', maxHeight: '90vh', overflowY: 'auto' }}>
-                    <div className="modal-header"><h2>Nueva transferencia</h2><button className="modal-close" type="button" onClick={() => setModal(false)} disabled={saving}>×</button></div>
+                    <div className="modal-header"><h2>{pendiente ? 'Revisar borrador' : 'Nueva transferencia'}</h2><button className="modal-close" type="button" onClick={cancelar} disabled={saving}>×</button></div>
                     <form onSubmit={registrar}>
                         <div className="modal-body">
                             <p style={{ marginTop: 0 }}>Al registrar, el stock se descuenta de origen y se acredita en destino de inmediato.</p>
@@ -233,7 +274,8 @@ export default function TransferenciasInsumoPage() {
                             <div className="form-group" style={{ marginTop: 'var(--space-4)' }}><label className="form-label" htmlFor="transferencia-obs">Observaciones</label>
                                 <textarea id="transferencia-obs" className="form-input" value={observaciones} onChange={event => setObservaciones(event.target.value)} maxLength={500} rows={3} /></div>
                         </div>
-                        <div className="modal-footer"><button className="btn btn-outline" type="button" onClick={() => setModal(false)} disabled={saving}>Cancelar</button>
+                        <div className="modal-footer" style={{ flexWrap: 'wrap' }}><button className="btn btn-outline" type="button" onClick={cancelar} disabled={saving}>Cancelar</button>
+                            {usuario && <button className="btn btn-outline" type="button" onClick={guardarBorrador} disabled={saving}>Guardar borrador</button>}
                             <button className="btn btn-primary" type="submit" disabled={saving || origenId === destinoId}>{saving ? 'Registrando...' : 'Registrar transferencia'}</button></div>
                     </form>
                 </div>

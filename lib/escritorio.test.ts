@@ -12,9 +12,10 @@ import assert from 'node:assert/strict'
 import { ajustar, anclar, buscar, disponibles, distribuir, modulos, moduloPara, tituloVentana } from './escritorio'
 
 test('respeta permisos, denegaciones individuales y Caja de locales', () => {
-    assert.equal(new Set(modulos.map(m => m.ruta)).size, 64)
-    assert.equal(disponibles({ rol: 'ADMIN' }).length, 63)
-    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 64)
+    assert.equal(new Set(modulos.map(m => m.ruta)).size, 63)
+    assert.equal(disponibles({ rol: 'ADMIN' }).length, 62)
+    assert.equal(disponibles({ rol: 'ADMIN', ubicacionTipo: 'LOCAL' }).length, 63)
+    assert.ok(!modulos.some(m => ['/produccion-v2', '/postulaciones'].includes(m.ruta)))
     assert.deepEqual(disponibles({ rol: 'ADMIN_OPS', permisos: {} }), [])
     assert.deepEqual(disponibles({ ubicacionTipo: 'LOCAL', permisos: { permisoCostos: true } })
         .map(m => m.ruta), ['/costos/transferencias', '/stock-sucursales', '/costos', '/costos/mermas', '/costos/categorias', '/caja'])

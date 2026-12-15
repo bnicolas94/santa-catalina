@@ -38,7 +38,6 @@ export const modulos = [
     { ruta: '/empleados/remotos', nombre: 'Fichado remoto', grupo: 7, icono: '⏱️' },
     { ruta: '/empleados/liquidacion-semanal', nombre: 'Liquidación semanal', grupo: 7, icono: '💰' },
     { ruta: '/empleados/analytics', nombre: 'Analíticas de personal', grupo: 7, icono: '📉' },
-    { ruta: '/postulaciones', nombre: 'Postulaciones', grupo: 7, icono: '📝' },
     { ruta: '/evaluaciones-candidatos', nombre: 'Evaluación de candidatos', grupo: 7, icono: '📋' },
     { ruta: '/empleados?open=new', nombre: 'Nuevo empleado', grupo: 7, icono: '➕', permiso: 'permisoPersonalLegajos' },
     { ruta: '/empleados?open=import', nombre: 'Importar fichadas', grupo: 7, icono: '📥', permiso: 'permisoPersonalAsistencia' },
@@ -82,7 +81,7 @@ export function subcategoria(m: typeof modulos[number]) {
     }
     if (m.ruta === '/empleados') return 'Legajos'
     if (m.ruta === '/empleados/remotos') return 'Asistencia'
-    if (m.ruta === '/postulaciones' || m.ruta === '/evaluaciones-candidatos') return 'Selección'
+    if (m.ruta === '/evaluaciones-candidatos') return 'Selección'
     return 'Liquidaciones y recibos'
 }
 

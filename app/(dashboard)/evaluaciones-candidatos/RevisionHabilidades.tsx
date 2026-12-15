@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { CONSULTAS_CLIENTES, FILAS_CONTROL, PLANILLA_FILAS, REGLAS_CLIENTES, TEXTO_TIPEO_V3, metricasErrores, metricasPlanilla, metricasTipeo, type PlanillaResultado, type RespuestasV3 } from '@/lib/postulaciones/habilidades'
-import styles from './page.module.css'
+import styles from './historico.module.css'
 
 type Resultado = {
     respuestas?: RespuestasV3 | null

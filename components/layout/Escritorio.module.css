@@ -19,11 +19,27 @@
     inset: var(--header-height) 0 0 var(--main-offset);
     z-index: 80;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     background: #edf0f5;
     font: 500 14px var(--font-ui);
 }
 
+.desktop[data-fondo="Bosque"] { background: linear-gradient(130deg, #eff8ea, #bcdbcc); --color-secondary: #114f40; }
+.desktop[data-fondo="Océano"] { background: linear-gradient(130deg, #ecf6ff, #aecde9); --color-secondary: #174569; }
+.desktop[data-fondo="Arena"] { background: linear-gradient(130deg, #fff9ed, #e7ceb0); --color-secondary: #70442a; }
+.espacios {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px 12px;
+    background: #ffffffad;
+    color: var(--color-secondary);
+    font-size: 13px;
+    overflow-x: auto;
+    white-space: nowrap;
+}
+.espacios button:hover { background: white; }
+.espacios select { padding: 5px; max-width: 190px; border-radius: 6px; border: 1px solid #d5dbe1; font: inherit; color: inherit; }
 .bar, .tasks, .title {
     display: flex;
     align-items: center;

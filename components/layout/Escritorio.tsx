@@ -6,6 +6,8 @@ import { usePathname, useRouter } from 'next/navigation'
 import type { AccessToken } from '@/lib/access-control'
 import { ajustar, anclar, grupos, moduloPara, disponibles, distribuir, tituloVentana, type Rect } from '@/lib/escritorio'
 import s from './Escritorio.module.css'
+import Espacios, { fondos } from './Espacios'
+import { capturar, posicion, type Espacio } from '@/lib/espacios'
 import { accesosCategoria, preferenciasValidas, registrarReciente, type Preferencias } from '@/lib/escritorio'
 
 type Ventana = {
@@ -54,6 +56,8 @@ export default function Escritorio({ usuario, modo, children }: Props) {
     const router = useRouter()
     const [pagina, mostrar] = useState<string | null>('/')
     const clave = 'erp.distribucion.' + usuario.id
+    const claveFondo = 'erp.fondo.' + usuario.id
+    const [fondo, cambiarFondo] = useState(() => fondos.find(f => leer(claveFondo) === f) ?? fondos[0])
     const [preferencia, elegir] = useState(() => leer(clave) === 'mosaico' ? 'mosaico' : 'cascada')
     const [lista, actualizar] = useState<Ventana[]>([])
     const claveAccesos = 'erp.accesos.' + usuario.id
@@ -171,12 +175,25 @@ export default function Escritorio({ usuario, modo, children }: Props) {
         }))
     }
 
+    function abrirEspacio(espacio: Espacio) {
+        if (!area.width || !area.height) return
+        const nuevas = espacio.ventanas.flatMap(plano => {
+            const modulo = opciones.find(m => m.ruta === plano.ruta)
+            if (!modulo) return []
+            const id = ++serie.current
+            return [{ ...plano, id, z: ++orden.current, titulo: modulo.nombre + ' · ' + id,
+                rect: posicion(plano.rect, area) }]
+        })
+        if (nuevas.length) actualizar(prev => [...prev.map(v => ({ ...v, mini: true })), ...nuevas])
+    }
+
     function conectar(frame: HTMLIFrameElement, v: Ventana) {
         const doc = frame.contentDocument
         if (!doc || !moduloPara(doc.location.pathname, opciones)) return
         doc.addEventListener('pointerdown', () => activar(v.id), true)
         doc.addEventListener('input', () => cambiar(v.id, { editada: true }), true)
         doc.addEventListener('transferencia-guardada', () => cambiar(v.id, { editada: false }))
+        doc.addEventListener('transferencia-retomada', () => cambiar(v.id, { editada: true }))
         doc.addEventListener('click', e => {
             const link = (e.target as Element).closest<HTMLAnchorElement>('a[href]')
             if (!link || link.origin !== location.origin || link.pathname.startsWith('/api/') ||
@@ -230,7 +247,7 @@ export default function Escritorio({ usuario, modo, children }: Props) {
             mostrar(pathname)
         }, visible, cantidad: lista.length })}
         {visible || lista.length ? createPortal(
-            <section aria-label="Escritorio" className={s.desktop} hidden={!visible}>
+            <section aria-label="Escritorio" data-fondo={fondo} className={s.desktop} hidden={!visible}>
                 <div className={s.bar}>
                     <strong>Escritorio</strong>
                     <button disabled={!abiertas.length} onClick={() => actualizar(prev => prev.map(v => ({ ...v, mini: true })))}>Minimizar todas</button>
@@ -239,6 +256,9 @@ export default function Escritorio({ usuario, modo, children }: Props) {
                     <button aria-pressed={preferencia === 'cascada'} onClick={() => organizar(false)}>Cascada</button>
                     <button onClick={() => mostrar(null)}>Volver al panel</button>
                 </div>
+                {usuario.id && <Espacios usuario={usuario.id} opciones={opciones}
+                    capturar={() => capturar(lista, area, opciones)} abrir={abrirEspacio}
+                    fondo={fondo} cambiar={valor => { cambiarFondo(valor); guardar(claveFondo, valor) }} />}
                 <div ref={espacio} className={s.space}>
                     {!abiertas.length && <div className={s.empty}>
                         <strong>{lista.length ? 'Ventanas minimizadas' : 'Escritorio'}</strong>
