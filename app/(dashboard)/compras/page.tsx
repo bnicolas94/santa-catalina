@@ -1399,7 +1399,7 @@ function ComprasContent() {
                                         Podés modificar la cabecera y todos los ítems en una sola operación. Los pagos ya registrados se conservan; el total nuevo no puede quedar por debajo de los <strong>${Number(facturaForm.montoPagado || 0).toLocaleString('es-AR')}</strong> abonados.
                                     </div>
                                 )}
-                                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+                                <div className="factura-cabecera" style={{ display: 'grid', gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
                                     <div className="form-group">
                                         <label className="form-label">Sede / ubicación</label>
                                         <select className="form-select" value={facturaForm.ubicacionId} onChange={(e) => setFacturaForm({ ...facturaForm, ubicacionId: e.target.value })} required>

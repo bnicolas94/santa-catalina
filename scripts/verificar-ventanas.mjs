@@ -29,6 +29,10 @@ function ejemplo(tipo) {
         </script></html>`
     const contenido = `
         <div class="modal-body" style="max-height:60vh;overflow:auto">
+            <div class="factura-cabecera" style="display:grid;gap:16px">
+                <select><option>Central</option></select><select><option>Proveedor</option></select>
+                <input placeholder="Remito"><input type="date">
+            </div>
             <div class="table-container"><table class="table" style="min-width:960px"><tr><td>Insumos</td></tr></table></div>
             <div style="height:1200px"></div><input placeholder="Último campo">
         </div>
@@ -51,11 +55,14 @@ function ejemplo(tipo) {
                 const m = modal.getBoundingClientRect()
                 return r.top >= m.top-1 && r.bottom <= m.bottom+1 && r.left >= 0 && r.right <= innerWidth
             }
+            const accionesVisibles = [...document.querySelectorAll('.modal-footer button')].every(visible)
+            const fechaLegible = document.querySelector('input[type=date]').clientWidth >= 170
             cuerpo.scrollTop = cuerpo.scrollHeight
             if (innerHeight <= 350) modal.scrollTop = modal.scrollHeight
             const ok = [...document.querySelectorAll('.modal-footer button')].every(visible)
                 && tabla.scrollWidth > tabla.clientWidth && modal.scrollWidth <= modal.clientWidth
-                && (innerHeight <= 350 || (cuerpo.scrollTop > 0 && visible(document.querySelector('input'))))
+                && accionesVisibles && fechaLegible
+                && (innerHeight <= 350 || (cuerpo.scrollTop > 0 && visible(cuerpo.lastElementChild)))
             parent.postMessage({indice:location.search.slice(1), ok}, location.origin)
         </script></html>`
 }

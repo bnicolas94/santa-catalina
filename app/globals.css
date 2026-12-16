@@ -585,6 +585,26 @@ a:hover {
   }
 }
 
+.factura-cabecera { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media screen {
+  html[data-ventana-erp] .factura-cabecera {
+    grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+    align-items: end;
+  }
+}
+
+@media screen and (min-height: 220px) and (max-height: 350px) {
+  html[data-ventana-erp] .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 5px 10px;
+    background: var(--color-gray-50);
+  }
+  html[data-ventana-erp] .modal-footer .btn { padding: 7px 10px; }
+  html[data-ventana-erp] .modal { scroll-padding-bottom: 85px; }
+}
+
 @media screen and (max-height: 350px) {
   html[data-ventana-erp] .modal-overlay > .modal {
     display: block;
