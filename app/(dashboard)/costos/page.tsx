@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { useSession } from 'next-auth/react'
+import { canAccessPath, type AccessToken } from '@/lib/access-control'
 
 interface CategoriaGasto {
     id: string
@@ -19,6 +21,8 @@ interface GastoOperativo {
 }
 
 export default function CostosPage() {
+    const { data: session } = useSession()
+    const transferencias = canAccessPath('/costos/transferencias', (session?.user ?? {}) as AccessToken)
     const [gastos, setGastos] = useState<GastoOperativo[]>([])
     const [categorias, setCategorias] = useState<CategoriaGasto[]>([])
     const [loading, setLoading] = useState(true)
@@ -142,7 +146,7 @@ export default function CostosPage() {
                             <option value="2028">2028</option>
                         </select>
                     </div>
-                    <Link href="/costos/transferencias" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center' }}>↔️ Transferencias de insumos</Link>
+                    {transferencias && <Link href="/costos/transferencias" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center' }}>↔️ Transferencias de insumos</Link>}
                     <Link href="/costos/mermas" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center' }}>🗑️ Mermas / Desperdicio</Link>
                     <a href="/costos/categorias" className="btn btn-outline" style={{ display: 'inline-flex', alignItems: 'center' }}>⚙️ Categorías</a>
                     <button className="btn btn-primary" onClick={() => setShowModal(true)}>+ Registrar Gasto</button>

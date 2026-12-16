@@ -7,6 +7,7 @@ export function permisosDesdeRol(rol: RolConPermisos): Record<PermissionKey, boo
     const permisoPersonal = rol.permisoPersonal === true
     return {
         permisoDashboard: rol.permisoDashboard === true,
+        permisoTransferencias: rol.permisoCostos === true,
         permisoStock: rol.permisoStock === true,
         permisoCaja: rol.permisoCaja === true,
         permisoPersonal,

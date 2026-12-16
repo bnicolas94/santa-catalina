@@ -21,7 +21,7 @@ type Parte = { autor: string; fecha: string; origenId: string; destinoId: string
 type Cantidad = { secundaria?: number; cantidad: number; unidad: string }
 type Remito = { numero: string; estado: string; rutaDistinta: boolean; ingreso?: Parte; egreso?: Parte
     detalle: { nombre: string; enviado?: Cantidad; recibido?: Cantidad; difiere: boolean }[] }
-type Datos = { admin: boolean; sede: string | null; remitos: Remito[]; ubicaciones: Ubicacion[]; insumos: Insumo[]; transferencias: Transferencia[] }
+type Datos = { verCostos: boolean; admin: boolean; sede: string | null; remitos: Remito[]; ubicaciones: Ubicacion[]; insumos: Insumo[]; transferencias: Transferencia[] }
 type RenglonForm = { insumoId: string; cantidad: string }
 
 const numero = (valor: number) => valor.toLocaleString('es-AR', { maximumFractionDigits: 6 })
@@ -184,16 +184,17 @@ export default function TransferenciasInsumoPage() {
             <div className="page-header" style={{ alignItems: 'flex-start', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
                 <div>
                     <h1>↔️ Transferencias de insumos</h1>
-                    <p style={{ margin: '4px 0 0', color: 'var(--color-gray-500)' }}>Egresos de origen e ingresos en destino, con lista de insumos y costo de referencia.</p>
+                    <p style={{ margin: '4px 0 0', color: 'var(--color-gray-500)' }}>Egresos de origen e ingresos en destino, con lista de insumos.</p>
                 </div>
                 <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                    <Link href="/costos" className="btn btn-outline">← Costos</Link>
+                    {datos?.verCostos && <Link href="/costos" className="btn btn-outline">← Costos</Link>}
                     <button className="btn btn-outline" onClick={() => void cargar()}>Actualizar</button>
                     {['egreso','ingreso'].map(tipo => <button key={tipo} className="btn btn-primary" onClick={() => abrir(tipo)}
                         disabled={!datos || datos.ubicaciones.length < 2 || (!datos.admin && !propia)}>+ Registrar {tipo}</button>)}
                 </div>
             </div>
 
+            {loading && !datos && <p>Cargando transferencias…</p>}
             {success && <div className="toast toast-success">{success}</div>}
             {error && <div className="toast toast-error">{error}</div>}
 
@@ -206,7 +207,7 @@ export default function TransferenciasInsumoPage() {
                     </select>
                 </div>
                 <p style={{ color: 'var(--color-gray-500)', margin: 'var(--space-3) 0 0', fontSize: 'var(--text-sm)' }}>
-                    La valuación es informativa. Una transferencia interna no genera un gasto, una compra ni cambia el stock global.
+                    Una transferencia interna no genera un gasto, una compra ni cambia el stock global.
                 </p>
             </div>
 
@@ -250,6 +251,7 @@ export default function TransferenciasInsumoPage() {
                     </details>
                 })}
             </section>}
+            {datos?.verCostos && <>
             <h2>Historial anterior sin remito</h2>
             {loading ? <div className="empty-state"><div className="spinner" /><p>Cargando transferencias...</p></div> :
                 !datos?.transferencias.length ? <div className="empty-state"><p>Sin transferencias anteriores.</p></div> :
@@ -289,6 +291,7 @@ export default function TransferenciasInsumoPage() {
                         {datos.transferencias.length === 100 && <p style={{ color: 'var(--color-gray-500)' }}>Se muestran las 100 transferencias más recientes.</p>}
                     </div>}
 
+            </>}
             {!modal && usuario && datos && <BorradoresTransferencia usuario={usuario} sedes={datos.ubicaciones} recuperar={retomar} />}
             {modal && <div className="modal-overlay" onClick={cancelar}>
                 <div className="modal" onClick={event => event.stopPropagation()} style={{ maxWidth: 800, width: 'min(800px, 95vw)', maxHeight: '90vh', overflowY: 'auto' }}>

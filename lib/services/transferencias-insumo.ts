@@ -56,7 +56,7 @@ export function cantidadSecundariaTransferida(
 }
 
 
-type Usuario = { id: string; rol?: string }
+type Usuario = { id: string; rol?: string | null }
 type Linea = RenglonTransferencia & { nombre: string; unidad: string; secundaria?: number }
 type Parte = { numero: string; lado: string; origenId: string; destinoId: string; lineas: Linea[] }
 
@@ -156,12 +156,12 @@ export async function registrarTransferenciaInsumo(input: TransferenciaInput, us
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 })
 }
 
-export async function listarTransferenciasInsumo(usuario: Usuario, ubicacionId?: string) {
+export async function listarTransferenciasInsumo(usuario: Usuario, ubicacionId?: string, verCostos = false) {
     const [ubicaciones, insumos, transferencias] = await Promise.all([
         prisma.ubicacion.findMany({ where: { activo: true }, select: { id: true, nombre: true, tipo: true }, orderBy: { nombre: 'asc' } }),
         prisma.insumo.findMany({ where: { activo: true }, select: { id: true, nombre: true, unidadMedida: true,
             stocks: { select: { ubicacionId: true, cantidad: true } } }, orderBy: { nombre: 'asc' } }),
-        prisma.transferenciaInsumo.findMany({
+        !verCostos ? [] : prisma.transferenciaInsumo.findMany({
             where: ubicacionId ? { OR: [{ origenId: ubicacionId }, { destinoId: ubicacionId }] } : undefined,
             orderBy: { fecha: 'desc' }, take: 100,
             select: { id: true, fecha: true, observaciones: true,
@@ -177,8 +177,8 @@ export async function listarTransferenciasInsumo(usuario: Usuario, ubicacionId?:
     if (!empleado) throw new SedeIncorrecta()
     const sede = empleado.ubicacionId
     const partes = await prisma.cargaRemito.findMany({ orderBy: { fecha: 'desc' } })
-    const remitos = cruzar(partes.map(p => ({ ...p, lineas: p.lineas as unknown as Linea[] })))
+    const remitos = cruzar(partes.map(p => ({ ...p, lineas: (p.lineas as unknown as Linea[]).map(({ insumoId, nombre, unidad, cantidad, secundaria }) => ({ insumoId, nombre, unidad, cantidad, secundaria })) })))
         .filter(r => [r.egreso, r.ingreso].some(p => p && (!ubicacionId || [p.origenId,p.destinoId].includes(ubicacionId))
             && (admin || [p.origenId,p.destinoId].includes(sede ?? ''))))
-    return { ubicaciones, insumos, transferencias, admin, sede, remitos }
+    return { ubicaciones, insumos, transferencias, verCostos, admin, sede, remitos }
 }

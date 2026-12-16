@@ -265,6 +265,9 @@ export function EmpleadoDialog({ empleado, esAdmin = false, onSave, onClose }: E
     }
 
     const permisoHeredado = (clave: PermissionKey) => {
+        if (clave === 'permisoTransferencias') {
+            return formData.permisosIndividuales.find(p => p.clave === 'permisoCostos')?.permitido ?? (selectedRole?.permisoCostos === true)
+        }
         if (SUBPERMISOS_PERSONAL.some(permiso => permiso.clave === clave)) return selectedRole?.permisoPersonal === true
         return selectedRole?.[clave as keyof EmployeeRole] === true
     }

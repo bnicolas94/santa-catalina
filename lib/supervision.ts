@@ -25,7 +25,7 @@ function vista(id: string, nombre: string, grupo: number, permiso: PermissionKey
 export const vistas = [
     vista('insumos', 'Insumos', 0, 'permisoStock'),
     vista('productos', 'Productos', 0, 'permisoStock'),
-    vista('transferencias', 'Transferencias', 0, 'permisoCostos'),
+    vista('transferencias', 'Transferencias', 0, 'permisoTransferencias'),
     vista('compras', 'Compras', 1, 'permisoCompras'),
     vista('proveedores', 'Proveedores', 1, 'permisoCompras'),
     vista('cajas', 'Saldos de caja', 2, 'permisoCaja'),

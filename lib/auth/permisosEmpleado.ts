@@ -15,6 +15,7 @@ export const PERMISOS_MODULO: ReadonlyArray<{
 }> = [
     { clave: 'permisoDashboard', nombre: 'Dashboard', descripcion: 'Indicadores generales y pantalla de inicio.' },
     { clave: 'permisoStock', nombre: 'Stock', descripcion: 'Productos, insumos, conteos e inventario.' },
+    { clave: 'permisoTransferencias', nombre: 'Transferencias de insumos', descripcion: 'Ingresos y egresos por remito de la sede asignada. Hereda el acceso de Costos.' },
     { clave: 'permisoCompras', nombre: 'Compras', descripcion: 'Compras, proveedores y cuentas corrientes.' },
     { clave: 'permisoClientes', nombre: 'Clientes', descripcion: 'Alta, consulta y edición de clientes.' },
     { clave: 'permisoPedidos', nombre: 'Pedidos', descripcion: 'Pedidos, ventas e importación de planillas.' },
@@ -70,6 +71,7 @@ export function aplicarPermisosIndividuales(
         for (const permiso of SUBPERMISOS_PERSONAL) efectivos[permiso.clave] = excepcionPersonal.permitido
     }
     for (const permiso of validos) efectivos[permiso.clave as PermissionKey] = permiso.permitido
+    if (!validos.some(p => p.clave === 'permisoTransferencias')) efectivos.permisoTransferencias = efectivos.permisoCostos
     efectivos.permisoPersonal = SUBPERMISOS_PERSONAL.some(permiso => efectivos[permiso.clave])
     return efectivos
 }
