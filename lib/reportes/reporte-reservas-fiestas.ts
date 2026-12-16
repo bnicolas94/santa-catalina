@@ -95,14 +95,15 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
     const porDiaPaquete = new Map<string, { fecha: string; nombre: string; ubicacion: string; paquetes: number; planchas: number }>()
     const porSabor = new Map<string, { codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; planchas: number; villaElisa: number; gutierrez: number; sinClasificar: number }>()
     const porDiaSabor = new Map<string, { fecha: string; codigo: string; nombre: string; tipo: 'Premium' | 'Elegidos comunes'; ubicacion: string; planchas: number }>()
-    const incidencias: Array<{ id: string; fecha: string; motivo: string }> = []
+    const incidencias: Array<{ id: string; fecha: string; motivo: string; producto?: string; cantidad?: string; cliente?: string; modalidad?: string; ubicacion?: string; observaciones?: string }> = []
     const pedidos = new Set<string>()
     let paquetes = 0, planchas = 0, estandar = 0, personalizados = 0, premiumPlanchas = 0, comunesPlanchas = 0, sinDesglose = 0
     for (const registro of seleccionados) {
         const id = `${registro.origen}:${registro.id}`
-        if (registro.duplicado || registro.conflicto) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'ID duplicado o contradictorio' }); continue }
+        const datosIncidencia = { producto: registro.producto, cantidad: registro.cantidad, cliente: `${registro.nombre} ${registro.apellido}`.trim(), modalidad: registro.modalidad, ubicacion: registro.ubicacion, observaciones: registro.observaciones }
+        if (registro.duplicado || registro.conflicto) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'ID duplicado o contradictorio', ...datosIncidencia }); continue }
         const lineas = lineasVerificadas(registro.producto, registro.cantidad)
-        if (!lineas) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'Producto o cantidad no interpretables' }); continue }
+        if (!lineas) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'Producto o cantidad no interpretables', ...datosIncidencia }); continue }
         const elegidas = lineas.filter(x => esPersonalizado(x.nombre))
         const boxes = elegidas.filter(x => esBoxPremium(x.nombre))
         const otrosElegidos = elegidas.filter(x => !esBoxPremium(x.nombre))
