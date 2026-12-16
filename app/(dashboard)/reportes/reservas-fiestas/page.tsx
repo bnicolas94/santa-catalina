@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
+import * as XLSX from 'xlsx'
 import type { calcularReporteReservasFiestas } from '@/lib/reportes/reporte-reservas-fiestas'
 
 type Datos = ReturnType<typeof calcularReporteReservasFiestas> & { actualizado: string; fuente: string; calidad: { sinFechaEntrega: number; duplicados: number; conflictos: number }; insumosSemanales: ReturnType<typeof import('@/lib/reportes/insumos-reservas-fiestas').calcularInsumosSemanalesFiestas> }
@@ -58,6 +59,17 @@ export default function ReservasFiestasPage() {
         const enlace = document.createElement('a')
         enlace.href = url; enlace.download = `reservas-fiestas-${desde}-${hasta}.csv`; enlace.click(); URL.revokeObjectURL(url)
     }
+    const exportarExcel = () => {
+        if (!datos) return
+        const libro = XLSX.utils.book_new()
+        const agregar = (nombre: string, filas: unknown[][]) => XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), nombre)
+        agregar('Resumen diario', [['Fecha', 'Pedidos', 'Paquetes', 'Planchas', 'Estándar', 'Personalizados', 'Planchas premium', 'Planchas comunes', 'Sin desglose'], ...dias.map(x => [x.fecha, x.pedidos, x.paquetes, x.planchas, x.estandar, x.personalizados, x.premium, x.comunes, x.sinDesglose])])
+        agregar('Presentaciones', [['Paquete', 'Villa Elisa', 'Gutiérrez', 'Sin clasificar', 'Paquetes', 'Planchas'], ...datos.porPaquete.map(x => [x.nombre, x.villaElisa, x.gutierrez, x.sinClasificar, x.paquetes, x.planchas])])
+        agregar('Sabores', [['Sabor', 'Tipo', 'Villa Elisa', 'Gutiérrez', 'Sin clasificar', 'Planchas'], ...datos.porSabor.map(x => [x.nombre, x.tipo, x.villaElisa, x.gutierrez, x.sinClasificar, x.planchas])])
+        agregar('Insumos semanales', [['Semana desde', 'Semana hasta', 'Insumo', 'Cantidad estimada', 'Unidad'], ...datos.insumosSemanales.flatMap(semana => semana.insumos.map(insumo => [semana.desde, semana.hasta, insumo.nombre, insumo.cantidad, insumo.unidad]))])
+        agregar('Pendientes', [['Semana desde', 'Semana hasta', 'Detalle'], ...datos.insumosSemanales.flatMap(semana => semana.pendientes.map(motivo => [semana.desde, semana.hasta, motivo]))])
+        XLSX.writeFile(libro, `reservas-fiestas-${desde}-${hasta}.xlsx`)
+    }
     const cambiarAnio = (valor: number) => {
         if (!Number.isInteger(valor) || valor < 2026 || valor > 2100) return
         setAnio(valor); setDesde(`${valor}-12-21`); setHasta(`${valor}-12-31`)
@@ -66,7 +78,7 @@ export default function ReservasFiestasPage() {
         <Link href="/reportes" className="btn btn-ghost btn-sm">← Reportes</Link>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', justifyContent: 'space-between', gap: 12, marginTop: 12 }}>
             <div><h1 style={{ marginBottom: 6 }}>Reservas de fiestas</h1><p style={{ margin: 0, color: 'var(--color-gray-600)' }}>Qué preparar del 21 al 31 de diciembre, según la Fecha Entrega de Pedidos_online.</p></div>
-            <div style={{ display: 'flex', gap: 8 }}><button className="btn btn-secondary" onClick={() => setRevision(x => x + 1)}>Actualizar</button><button className="btn btn-secondary" onClick={exportar} disabled={!datos}>Descargar CSV</button></div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn btn-secondary" onClick={() => setRevision(x => x + 1)}>Actualizar</button><button className="btn btn-secondary" onClick={exportar} disabled={!datos}>Descargar CSV</button><button className="btn btn-primary" onClick={exportarExcel} disabled={!datos}>Descargar Excel</button></div>
         </div>
         <div className="card" style={{ padding: 20, margin: '20px 0', display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'end' }}>
             <label>Año<input className="form-input" type="number" min="2026" max="2100" value={anio} onChange={e => cambiarAnio(Number(e.target.value))} style={{ width: 100 }} /></label>
