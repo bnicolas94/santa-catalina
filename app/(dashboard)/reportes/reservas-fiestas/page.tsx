@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import type { calcularReporteReservasFiestas } from '@/lib/reportes/reporte-reservas-fiestas'
 
-type Datos = ReturnType<typeof calcularReporteReservasFiestas> & { actualizado: string; fuente: string; calidad: { sinFechaEntrega: number; duplicados: number; conflictos: number } }
+type Datos = ReturnType<typeof calcularReporteReservasFiestas> & { actualizado: string; fuente: string; calidad: { sinFechaEntrega: number; duplicados: number; conflictos: number }; insumosSemanales: ReturnType<typeof import('@/lib/reportes/insumos-reservas-fiestas').calcularInsumosSemanalesFiestas> }
 const numero = (valor: number) => valor.toLocaleString('es-AR')
 const ubicaciones = (valor: { villaElisa: number; gutierrez: number; sinClasificar: number }) => `Villa Elisa ${numero(valor.villaElisa)} · Gutiérrez ${numero(valor.gutierrez)}${valor.sinClasificar ? ` · Sin clasificar ${numero(valor.sinClasificar)}` : ''}`
 const fecha = (valor: string) => new Date(`${valor}T12:00:00Z`).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', timeZone: 'UTC' })
@@ -99,6 +99,19 @@ export default function ReservasFiestasPage() {
                 <section className="card" style={{ padding: 20 }}><h2 style={{ fontSize: 20, marginTop: 0 }}>Planchas por sabor elegido</h2><p style={{ color: 'var(--color-gray-600)' }}>Total por sabor y ubicación. Desplegá un sabor para ver las fechas de entrega.</p><div style={{ overflowX: 'auto' }}><table className="table" style={{ width: '100%' }}><thead><tr><th>Sabor y ubicación</th><th>Planchas</th></tr></thead><tbody>{datos.porSabor.map(x => <tr key={x.codigo}><td colSpan={2}><details><summary style={{ cursor: 'pointer' }}><strong>{x.nombre} · {x.tipo}</strong><span style={{ display: 'block', margin: '4px 0 0 18px', color: 'var(--color-gray-600)' }}>{ubicaciones(x)} planchas · Total {numero(x.planchas)}</span></summary><table className="table" style={{ width: '100%', marginTop: 10 }}><thead><tr><th>Fecha de entrega</th><th>Ubicación</th><th>Planchas</th></tr></thead><tbody>{datos.porDiaSabor.filter(dia => dia.codigo === x.codigo).map(dia => <tr key={`${dia.fecha}:${dia.ubicacion}`}><td>{fecha(dia.fecha)}</td><td>{dia.ubicacion}</td><td><strong>{numero(dia.planchas)}</strong></td></tr>)}</tbody></table></details></td></tr>)}</tbody></table></div>{!datos.porSabor.length && <p>No hay sabores identificados para estos filtros.</p>}</section>
                 <section className="card" style={{ padding: 20 }}><h2 style={{ fontSize: 20, marginTop: 0 }}>Datos para revisar</h2><p>{numero(datos.resumen.incidencias)} incidencias en el rango · {numero(datos.calidad.sinFechaEntrega)} filas del Sheet sin Fecha Entrega válida (no se pueden asignar a un período).</p>{datos.incidencias.length ? <div style={{ maxHeight: 300, overflowY: 'auto' }}><table className="table" style={{ width: '100%' }}><thead><tr><th>Fecha</th><th>ID</th><th>Motivo</th></tr></thead><tbody>{datos.incidencias.map((x, i) => <tr key={`${x.id}:${i}`}><td>{fecha(x.fecha)}</td><td>{x.id}</td><td>{x.motivo}</td></tr>)}</tbody></table></div> : <p>Sin incidencias para estos filtros.</p>}</section>
             </div>
+            <section className="card" style={{ padding: 20, marginTop: 16 }}>
+                <h2 style={{ fontSize: 20, marginTop: 0 }}>Insumos para las reservas por semana</h2>
+                <p>Consumo estimado con las recetas vigentes, agrupado de lunes a domingo por fecha de entrega. Se aplican los filtros del reporte.</p>
+                {!datos.insumosSemanales.length && <p>No hay reservas para calcular en este rango.</p>}
+                {datos.insumosSemanales.map(semana => <div key={semana.desde} style={{ marginTop: 16 }}>
+                    <h3>{fecha(semana.desde)} al {fecha(semana.hasta)}</h3>
+                    {semana.insumos.length ? <div style={{ overflowX: 'auto' }}><table className="table" style={{ width: '100%' }}>
+                        <thead><tr><th>Insumo</th><th>Cantidad estimada</th><th>Unidad</th></tr></thead>
+                        <tbody>{semana.insumos.map(insumo => <tr key={insumo.id}><th scope="row">{insumo.nombre}</th><td>{insumo.cantidad.toLocaleString('es-AR', { maximumFractionDigits: 4 })}</td><td>{insumo.unidad}</td></tr>)}</tbody>
+                    </table></div> : <p>Sin cantidades calculables.</p>}
+                    {semana.pendientes.length > 0 && <details><summary>Cálculo parcial · ver datos pendientes</summary><ul>{semana.pendientes.map(motivo => <li key={motivo}>{motivo}</li>)}</ul></details>}
+                </div>)}
+            </section>
             <p style={{ color: 'var(--color-gray-600)', fontSize: 13, marginTop: 18 }}>Fuente: {datos.fuente}. Última lectura: {new Date(datos.actualizado).toLocaleString('es-AR')}. Es una estimación de demanda, no un plan de lotes ni un descuento de stock. El panel privado de fiestas aún no está conciliado con el Sheet.</p>
         </>}
     </main>

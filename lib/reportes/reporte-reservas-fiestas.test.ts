@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { calcularInsumosSemanalesFiestas } from './insumos-reservas-fiestas'
 import { calcularReporteReservasFiestas } from './reporte-reservas-fiestas'
 import type { RegistroReservaCandidata } from './reservas-fiestas'
 
@@ -11,6 +12,23 @@ const pedido = (id: string, cambios: Partial<RegistroReservaCandidata> = {}) => 
 }) as RegistroReservaCandidata
 
 const filtros = { desde: '2026-12-21', hasta: '2026-12-31' }
+
+test('estima insumos de reservas pendientes por semana, incluso sin precio', () => {
+    const reporte = calcularReporteReservasFiestas([
+        pedido('1'), pedido('2', { fechaEntregaDia: '2026-12-31' }),
+        pedido('3', { estado: 'Cancelado' }),
+    ], filtros)
+    const insumo = { nombre: 'Tomate', unidadMedida: 'kg', precioUnitario: 0 }
+    const semanas = calcularInsumosSemanalesFiestas(reporte, [{
+        id: 'ele', nombre: 'Elegidos', codigoInterno: 'ELE', presentaciones: [], fichasTecnicas: [],
+        recetasElegidos: [{ alcance: 'sabor', cantidad: 0.5, merma: 0, insumoId: 'tomate',
+            variante: { codigo: 'tom' }, presentacion: null, insumo }],
+    }])
+    assert.deepEqual(semanas.map(s => [s.desde, s.hasta, s.insumos[0]?.cantidad]), [
+        ['2026-12-21', '2026-12-27', 1], ['2026-12-28', '2026-12-31', 1],
+    ])
+    assert.ok(semanas[0].pendientes.some(motivo => motivo.includes('empaque')))
+})
 
 test('cuenta reservas pendientes, paquetes y planchas por sabor sin depender del precio', () => {
     const r = calcularReporteReservasFiestas([pedido('1')], filtros)
