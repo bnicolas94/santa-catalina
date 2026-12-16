@@ -20,7 +20,7 @@ export async function PUT(
         if (!tienePermisoEnSesion(session, 'permisoPersonalLegajos')) {
             return NextResponse.json({ error: 'No tenés permiso para administrar legajos.' }, { status: 403 })
         }
-        if (Object.prototype.hasOwnProperty.call(body, 'permisosIndividuales') && usuario.rol !== 'ADMIN') {
+        if (('permisosIndividuales' in body || 'supervision' in body) && usuario.rol !== 'ADMIN') {
             return NextResponse.json({ error: 'Sólo ADMIN puede modificar permisos individuales.' }, { status: 403 })
         }
         

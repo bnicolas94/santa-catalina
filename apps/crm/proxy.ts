@@ -41,6 +41,24 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/?crm=sin-acceso', erpBaseUrl))
   }
 
+  // Un JWT anterior puede conservar Atención después de activar solo lectura.
+  try {
+    const base = process.env.ERP_BASE_URL || 'https://app.santacatalina.online'
+    const session = await fetch(new URL('/api/auth/session', base), {
+      headers: { Cookie: request.cookies.getAll()
+        .filter(c => c.name === PRODUCTION_SESSION_COOKIE || c.name.startsWith(PRODUCTION_SESSION_COOKIE + '.'))
+        .map(c => c.name + '=' + c.value).join('; ') },
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(6000),
+    })
+    if (!session.ok) throw Error()
+    const { user } = await session.json()
+    if (!user?.id || user.id !== token.id || user.supervision?.activo !== false ||
+        (user.rol !== 'ADMIN' && !user.permisos?.permisoAtencion && !user.permisos?.permisoAtencionAdmin)) {
+      return NextResponse.json({ error: 'Acceso al CRM restringido' }, { status: 403 })
+    }
+  } catch {
+    return NextResponse.json({ error: 'No se pudo validar la sesión del ERP' }, { status: 503 })
+  }
   const response = NextResponse.next()
   response.headers.set('X-Content-Type-Options', 'nosniff')
   response.headers.set('Referrer-Policy', 'same-origin')

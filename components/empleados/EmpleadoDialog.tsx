@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import DocumentosTab from './DocumentosTab'
+import { perfil, opciones, type Supervision } from '@/lib/supervision'
 import EvaluacionesTab from './EvaluacionesTab'
 import LiquidacionFinalModal from './LiquidacionFinalModal'
 import styles from './EmpleadoDialog.module.css'
@@ -111,6 +112,7 @@ interface EmployeeFormData {
     incluidoNomina: boolean
     fichadoRemotoHabilitado: boolean
     permisosIndividuales: Array<{ clave: PermissionKey; permitido: boolean }>
+    supervision: Supervision
 }
 
 interface LocationOption { id: string; nombre: string; tipo: string }
@@ -175,6 +177,7 @@ export function EmpleadoDialog({ empleado, esAdmin = false, onSave, onClose }: E
         permisosIndividuales: (empleado?.permisosIndividuales || [])
             .filter(permiso => PERMISOS_MODULO.some(definicion => definicion.clave === permiso.clave))
             .map(permiso => ({ clave: permiso.clave as PermissionKey, permitido: permiso.permitido })),
+        supervision: perfil(empleado?.permisosIndividuales),
     })
 
     useEffect(() => {
@@ -384,6 +387,10 @@ export function EmpleadoDialog({ empleado, esAdmin = false, onSave, onClose }: E
         try {
             const payload = { ...formData }
             if (!isEdit || !esAdmin) delete (payload as Partial<EmployeeFormData>).permisosIndividuales
+            const anterior = perfil(empleado?.permisosIndividuales)
+            if (!isEdit || !esAdmin || opciones.every(k => anterior[k] === formData.supervision[k])) {
+                delete (payload as Partial<EmployeeFormData>).supervision
+            }
             await onSave(payload)
             onClose()
         } catch (error: unknown) {
@@ -907,6 +914,17 @@ export function EmpleadoDialog({ empleado, esAdmin = false, onSave, onClose }: E
 
                         {tab === 'accesos' && isEdit && esAdmin && (
                             <section className={styles.accessSection}>
+                                {(!esCuentaAdmin || formData.supervision.activo) && <fieldset className={styles.accessNotice}>
+                                    <legend>Supervisión</legend>
+                                    {opciones.map((k, i) => (k === 'activo' || formData.supervision.activo) && (
+                                        <label key={k} style={{ display: 'block', padding: 5 }}>
+                                            <input type="checkbox" checked={formData.supervision[k]}
+                                                onChange={e => setFormData({ ...formData, supervision: { ...formData.supervision, [k]: e.target.checked } })} />
+                                            {' '}{['Supervisor · Solo lectura', 'Todas las consultas, incluidas nómina y cajas de todas las sedes', 'Exportar CSV', 'Imprimir'][i]}
+                                        </label>
+                                    ))}
+                                    {formData.supervision.activo && <p>Solo podrá consultar datos reales. Si no habilitás todas las consultas, se aplican los permisos de abajo. Al desactivar la supervisión recuperará sus permisos operativos.</p>}
+                                </fieldset>}
                                 <div className={styles.accessIntro}>
                                     <div>
                                         <span className={styles.accessEyebrow}>Excepciones por usuario</span>

@@ -23,6 +23,9 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'No tenés permiso para administrar legajos.' }, { status: 403 })
         }
         const body = await request.json()
+        if ('supervision' in body) {
+            return NextResponse.json({ error: 'Configurá la supervisión desde Accesos individuales después del alta.' }, { status: 400 })
+        }
         const empleado = await EmpleadoService.create(body)
         return NextResponse.json(empleado, { status: 201 })
     } catch (error: any) {

@@ -29,6 +29,7 @@ export type PermissionKey =
     | 'permisoVozConfiguracion'
 
 export type AccessToken = {
+    supervision?: import('./supervision').Supervision
     rol?: string | null
     ubicacionTipo?: string | null
     permisos?: Partial<Record<PermissionKey, boolean>> | null
@@ -242,6 +243,8 @@ export function getAccessRule(pathname: string): AccessRule | undefined {
 }
 
 export function canAccessPath(pathname: string, token: AccessToken): boolean {
+    if (isPathWithin(pathname, '/supervision') || isPathWithin(pathname, '/api/supervision')) return token.supervision?.activo === true
+    if (token.supervision?.activo) return false
     if (token.rol === 'ADMIN') return true
     if (isPathWithin(pathname, '/mi-fichado') || isPathWithin(pathname, '/api/mi-fichado')) return true
 

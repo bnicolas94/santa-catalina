@@ -2,6 +2,7 @@ import { NextAuthOptions } from 'next-auth'
 import type { RolEmpleado } from '@prisma/client'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import { prisma } from './prisma'
+import { perfil, type Supervision } from './supervision'
 import bcrypt from 'bcryptjs'
 import { aplicarAccesosOperativos, permisosDesdeRol } from './auth/permisosRol'
 import { aplicarPermisosIndividuales, type PermisoEmpleadoPersistido } from './auth/permisosEmpleado'
@@ -10,6 +11,7 @@ import { COOKIE_SESION_PRODUCCION, DOMINIO_COOKIE_PRODUCCION } from './auth/cook
 const esProduccion = process.env.NODE_ENV === 'production'
 
 type UsuarioAutenticado = {
+    supervision?: Supervision
     id?: string
     rol?: string
     ubicacionId?: string | null
@@ -125,6 +127,7 @@ export const authOptions: NextAuthOptions = {
                     name: empleado.nombre,
                     email: empleado.email,
                     rol: rolAsignado?.nombre || empleado.rol,
+                    supervision: perfil(empleado.permisosIndividuales),
                     ubicacionId: empleado.ubicacionId,
                     ubicacionTipo: empleado.ubicacion?.tipo || null,
                     fichadoRemotoHabilitado: empleado.fichadoRemotoHabilitado,
@@ -144,6 +147,7 @@ export const authOptions: NextAuthOptions = {
             if (user) {
                 const usuario = user as UsuarioAutenticado
                 token.id = user.id
+                token.supervision = usuario.supervision
                 token.rol = usuario.rol
                 token.ubicacionId = usuario.ubicacionId
                 token.ubicacionTipo = usuario.ubicacionTipo
@@ -154,6 +158,7 @@ export const authOptions: NextAuthOptions = {
                 // La sesión JWT puede sobrevivir a un cambio de rol. Volvemos a
                 // leer la asignación para que los accesos marcados se apliquen
                 // sin obligar al usuario a borrar cookies o autenticarse de cero.
+                token.supervision = undefined
                 try {
                     const empleadoActual = await prisma.empleado.findUnique({
                         where: { id: String(token.id) },
@@ -183,6 +188,7 @@ export const authOptions: NextAuthOptions = {
                             empleadoActual.permisosIndividuales,
                             empleadoActual.ubicacion?.tipo,
                         )
+                        token.supervision = perfil(empleadoActual.permisosIndividuales)
                     }
                 } catch (error) {
                     // Una caída temporal de la base no invalida una sesión que ya
@@ -197,12 +203,17 @@ export const authOptions: NextAuthOptions = {
                 token.permisos as ReturnType<typeof permisosDesdeRol>,
                 token.ubicacionTipo,
             )
+            if ((token.supervision as Supervision | undefined)?.activo) {
+                token.permisos = { ...token.permisos as object, permisoAtencion: false, permisoAtencionAdmin: false }
+                token.fichadoRemotoHabilitado = false
+            }
             return token
         },
         async session({ session, token }) {
             if (session.user) {
                 const usuarioSesion = session.user as typeof session.user & UsuarioAutenticado
                 usuarioSesion.id = String(token.id)
+                usuarioSesion.supervision = token.supervision as Supervision | undefined
                 usuarioSesion.rol = token.rol as string | undefined
                 usuarioSesion.ubicacionId = token.ubicacionId as string | null | undefined
                 usuarioSesion.ubicacionTipo = token.ubicacionTipo as string | null | undefined

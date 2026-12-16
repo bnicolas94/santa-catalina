@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { perfil, opciones, valido, type Supervision } from '@/lib/supervision'
 import { eventBus } from '@/lib/events'
 import bcrypt from 'bcryptjs'
 import { cambioSalarialRelevante, configuracionSalarialEfectiva } from '@/lib/rrhh/historialSalarial'
@@ -73,6 +74,7 @@ export interface UpdateEmpleadoInput {
     fichadoRemotoHabilitado?: boolean
     codigosReloj?: CodigoRelojInput[]
     permisosIndividuales?: PermisoEmpleadoPersistido[]
+    supervision?: Supervision
 }
 
 export interface EmpleadoFilters {
@@ -424,8 +426,20 @@ export class EmpleadoService {
                 }
             }
 
+            const config = input.supervision
+            if (config !== undefined && !valido(config)) throw new EmpleadoValidationError('Perfil de supervisión inválido.')
+            const previo = perfil(actualizado.permisosIndividuales)
+            if ((config ?? previo).activo && [actualizado.rolRel?.nombre, actualizado.rol].some(r => r?.toUpperCase() === 'ADMIN')) {
+                throw new EmpleadoValidationError('Desactivá la supervisión antes de asignar ADMIN.')
+            }
+            if (config !== undefined && (previo.activo || config.activo)) {
+                await tx.permisoEmpleado.deleteMany({ where: { empleadoId: id, clave: { startsWith: 'supervision.' } } })
+                if (config.activo) await tx.permisoEmpleado.createMany({
+                    data: opciones.map(k => ({ empleadoId: id, clave: 'supervision.' + k, permitido: config[k], actualizadoPorId: registradoPorId })),
+                })
+            }
             if (permisosIndividuales !== undefined) {
-                await tx.permisoEmpleado.deleteMany({ where: { empleadoId: id } })
+                await tx.permisoEmpleado.deleteMany({ where: { empleadoId: id, NOT: { clave: { startsWith: 'supervision.' } } } })
                 if (permisosIndividuales.length) {
                     await tx.permisoEmpleado.createMany({
                         data: permisosIndividuales.map(permiso => ({
@@ -459,7 +473,7 @@ export class EmpleadoService {
                 })
             }
 
-            return codigosReloj === undefined && permisosIndividuales === undefined
+            return codigosReloj === undefined && permisosIndividuales === undefined && config === undefined
                 ? actualizado
                 : tx.empleado.findUniqueOrThrow({ where: { id }, select: EMPLEADO_SELECT })
         })

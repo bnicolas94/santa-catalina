@@ -1,4 +1,5 @@
 import { canAccessPath, type AccessToken } from './access-control'
+import { autorizadas } from './supervision'
 export const grupos = ['Inventario', 'Compras', 'Finanzas', 'Ventas', 'Logística', 'Producción', 'Reportes', 'Personal', 'Calidad', 'Sistema'] as const
 
 export const modulos = [
@@ -67,7 +68,7 @@ export const modulos = [
     { ruta: '/pedidos-online-excel', nombre: 'Pedidos online → Excel', grupo: 9, icono: '🔄' },
 ] as const
 
-export function subcategoria(m: typeof modulos[number]) {
+export function subcategoria(m: typeof modulos[number] | ReturnType<typeof autorizadas>[number]) {
     if (m.ruta.startsWith('/reportes/pedidos-')) return 'Pedidos'
     if (m.ruta.startsWith('/cajas/google-sheets') || m.ruta === '/pedidos-online-excel') return 'Integraciones'
     if (m.grupo !== 7) return undefined
@@ -86,6 +87,7 @@ export function subcategoria(m: typeof modulos[number]) {
 }
 
 export function disponibles(usuario: AccessToken) {
+    if (usuario.supervision?.activo) return autorizadas(usuario)
     const local = usuario.ubicacionTipo?.toUpperCase() === 'LOCAL'
     return modulos.filter(m => {
         if (!canAccessPath(m.ruta.split('?')[0], usuario)) return false

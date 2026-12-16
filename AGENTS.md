@@ -92,6 +92,8 @@ Personal comparte el menú superior y abre las rutas del mismo origen bajo `/emp
 
 ### Autenticación y autorización
 
+- Supervisión de solo lectura se configura por ADMIN en Accesos individuales de una cuenta no ADMIN existente. Las claves `supervision.*` de PermisoEmpleado se conservan al reemplazar excepciones. El middleware Node consulta actividad y restricción en cada solicitud protegida y sólo permite GET/HEAD de /supervision y /api/supervision a supervisores. El catálogo de lib/supervision.ts y las proyecciones explícitas de app/api/supervision/route.ts limitan los datos. Todas las consultas incluye nómina y todas las cajas. En alcance parcial rigen permisos efectivos y cajas autorizadas. CSV por página e impresión son opcionales. El proxy productivo del CRM valida la sesión vigente con el ERP para impedir acceso con JWT anteriores. Publicar el ERP antes del CRM.
+
 - NextAuth usa credenciales, bcrypt y sesiones JWT de 8 horas.
 - En producción la sesión se comparte entre `app.santacatalina.online` y `empleados.santacatalina.online`; mantener alineadas las cookies de `lib/auth.ts`, `lib/auth/cookies.ts` y `middleware.ts`.
 - El middleware protege páginas y API. Una API sin sesión debe responder JSON `401`, no HTML; sin permiso debe responder `403`.

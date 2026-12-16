@@ -17,6 +17,7 @@ const config: EmbeddedSignupConfiguration = {
 
 test('no expone secretos en el estado público de Embedded Signup', () => {
   const status = embeddedSignupConfigurationStatus({
+    NODE_ENV: 'test',
     META_APP_ID: config.appId,
     META_APP_SECRET: config.appSecret,
     META_EMBEDDED_SIGNUP_CONFIG_ID: config.configId,

@@ -14,6 +14,7 @@ type Acceso = { ruta: string; nombre: string; grupo: string; icono: string; vent
 
 function accesos(usuario: Usuario): Acceso[] {
     const items: Acceso[] = disponibles(usuario).map(m => ({ ...m, grupo: grupos[m.grupo], ventana: true, seccion: subcategoria(m) }))
+    if (usuario.supervision?.activo) return items
     const admin = usuario.rol === 'ADMIN'
     const permisos = usuario.permisos
     function agregar(grupo: string, ruta: string, nombre: string, icono: string, permitido = admin) {
@@ -82,7 +83,7 @@ export default function Header({ portalPersonal = false }: { portalPersonal?: bo
                 <div className={s.row}>
                     <button className={s.mobile} aria-label="Menú" aria-expanded={compacto}
                         onClick={() => { expandir(!compacto); desplegar(compacto ? '' : 'menu') }}>☰</button>
-                    <strong className={s.brand}>Santa Catalina <small>ERP</small></strong>
+                    <strong className={s.brand}>Santa Catalina <small>{usuario?.supervision?.activo ? '🔒 Solo lectura' : 'ERP'}</small></strong>
                     {integrado && <button className={s.desktop} aria-pressed={visible} onClick={() => {
                         cerrar()
                         if (!modo) alternar()

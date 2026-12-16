@@ -6,7 +6,7 @@ import { conversationListWhere, isConversationListView } from './listing'
 function agent(): CrmSessionUser {
   return {
     id: 'agent-a',
-    nombre: 'Agente A',
+    name: 'Agente A',
     email: 'agente@santacatalina.online',
     rol: 'EMPLEADO',
     permisos: { permisoAtencion: true, permisoAtencionAdmin: false },
