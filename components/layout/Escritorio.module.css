@@ -20,6 +20,7 @@
     z-index: 80;
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     background: #edf0f5;
     font: 500 14px var(--font-ui);
 }
@@ -67,9 +68,11 @@
 .tasks button, .title button:hover { background: #ffffff21; }
 .space { position: relative; overflow: hidden; isolation: isolate; }
 .empty {
+    overflow: auto;
+    align-content: safe center;
     height: 100%;
     display: grid;
-    place-content: center;
+    justify-content: center;
     text-align: center;
     gap: 8px;
     color: #526076;
@@ -121,6 +124,7 @@
 }
 .window[data-active=true] { box-shadow: 0 10px 32px #14243638; border-color: var(--color-secondary); }
 .title {
+    flex: none;
     cursor: move;
     touch-action: none;
     user-select: none;
@@ -141,6 +145,11 @@
     cursor: nwse-resize;
     touch-action: none;
     background: linear-gradient(135deg, transparent 50%, #8794a6 51%);
+}
+@media (max-height: 780px) {
+    .desktop .bar, .desktop .espacios, .desktop .tasks { padding-block: 3px; }
+    .desktop .tasks { min-height: 34px; }
+    .desktop button { padding-block: 4px; }
 }
 @media (max-width: 768px) {
     .desktop:not([hidden]) { display: none; }

@@ -84,6 +84,10 @@
     .tabla tbody th, .tabla tfoot th { font-size: clamp(17px, min(1.9vw, 3.3vh), 28px); }
     .tabla td { font-size: clamp(28px, min(4vw, 7vh), 58px); }
 }
+@media screen and (min-width: 980px) and (max-height: 540px) {
+    :global(html[data-ventana-erp]) .pantalla { overflow: auto; }
+    :global(html[data-ventana-erp]) .tablaScroll { min-height: 180px; }
+}
 @media (max-width: 599px) {
     .encabezado { display: block; }
     .derecha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin-top: 8px; }

@@ -531,6 +531,68 @@ a:hover {
   background: var(--color-gray-50);
 }
 
+/* El viewport de cada ventana del escritorio puede ser menor que el de un teléfono. */
+@media screen {
+  html[data-ventana-erp] {
+    .modal-overlay { padding: 6px; }
+    .modal-overlay > .modal {
+      min-width: 0;
+      max-height: 100% !important;
+      overflow: auto !important;
+    }
+    .modal-header, .modal-footer {
+      flex: none;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .modal-header h2 { overflow-wrap: anywhere; }
+    .modal-footer .btn, .page-header .btn {
+      max-width: 100%;
+      white-space: normal;
+      height: auto;
+      overflow-wrap: anywhere;
+    }
+    .page-header > div { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+    .table-container { min-width: 0; max-width: 100%; }
+  }
+}
+
+@media screen and (min-height: 351px) {
+  html[data-ventana-erp] {
+    .modal:has(> .modal-body + .modal-footer, > form > .modal-body + .modal-footer),
+    .modal > form:has(> .modal-body + .modal-footer) {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .modal-body:has(+ .modal-footer) {
+      min-height: 0;
+      max-height: none !important;
+      overflow: auto;
+    }
+    .modal-body:has(+ .modal-footer) > * { flex-shrink: 0; }
+  }
+}
+
+@media screen and (max-height: 600px), screen and (max-width: 760px) {
+  html[data-ventana-erp] {
+    body > main { padding: 10px !important; }
+    .page-header { margin-bottom: 12px; gap: 8px; }
+    .page-header h1 { font-size: 1.35rem; }
+    .modal-header, .modal-footer { padding: 8px 12px; }
+    .modal-body { padding: 12px; }
+    .table :is(th, td) { padding: 7px 10px; }
+  }
+}
+
+@media screen and (max-height: 350px) {
+  html[data-ventana-erp] .modal-overlay > .modal {
+    display: block;
+    overflow: auto !important;
+  }
+  html[data-ventana-erp] .modal-body { max-height: none !important; }
+}
+
 /* Toast / Notification */
 .toast {
   position: fixed;

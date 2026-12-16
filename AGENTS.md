@@ -90,6 +90,10 @@ Personal comparte el menú superior y abre las rutas del mismo origen bajo `/emp
 
 ## Reglas transversales que no deben romperse
 
+### Ventanas del escritorio
+
+Escritorio marca el documento de cada marco con `data-ventana-erp`. Los ajustes compartidos para pantallas pequeñas viven en `app/globals.css` y se limitan a pantalla dentro del marco. En Windows, `node scripts/verificar-ventanas.mjs` comprueba en Edge los estilos con estructuras de ejemplo sin sesión ni base de datos. Admite EDGE_PATH para otra instalación. No sustituye la prueba funcional de cada módulo.
+
 ### Autenticación y autorización
 
 - Supervisión de solo lectura se configura por ADMIN en Accesos individuales de una cuenta no ADMIN existente. Las claves `supervision.*` de PermisoEmpleado se conservan al reemplazar excepciones. El middleware Node consulta actividad y restricción en cada solicitud protegida y sólo permite GET/HEAD de /supervision y /api/supervision a supervisores. El catálogo de lib/supervision.ts y las proyecciones explícitas de app/api/supervision/route.ts limitan los datos. Todas las consultas incluye nómina y todas las cajas. En alcance parcial rigen permisos efectivos y cajas autorizadas. CSV por página e impresión son opcionales. El proxy productivo del CRM valida la sesión vigente con el ERP para impedir acceso con JWT anteriores. Publicar el ERP antes del CRM.

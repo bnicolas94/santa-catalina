@@ -189,6 +189,7 @@ export default function Escritorio({ usuario, modo, children }: Props) {
 
     function conectar(frame: HTMLIFrameElement, v: Ventana) {
         const doc = frame.contentDocument
+        if (doc) doc.documentElement.dataset.ventanaErp = ''
         if (!doc || !moduloPara(doc.location.pathname, opciones)) return
         doc.addEventListener('pointerdown', () => activar(v.id), true)
         doc.addEventListener('input', () => cambiar(v.id, { editada: true }), true)
