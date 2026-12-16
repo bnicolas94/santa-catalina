@@ -550,6 +550,22 @@ model MovimientoStock {
   @@map("movimientos_stock")
 }
 
+model CargaRemito {
+  id        String   @id @default(uuid())
+  numero    String
+  lado      String
+  origenId  String
+  destinoId String
+  autorId   String
+  autor     String
+  fecha     DateTime @default(now())
+  nota      String?
+  lineas    Json
+
+  @@unique([numero, lado])
+  @@map("cargas_remito")
+}
+
 model TransferenciaInsumo {
   id          String                        @id @default(uuid())
   fecha       DateTime                      @default(now())

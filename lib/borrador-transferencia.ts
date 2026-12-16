@@ -1,4 +1,6 @@
 export type BorradorTransferencia = {
+    lado?: string
+    remito?: string
     origenId: string
     destinoId: string
     observaciones: string
@@ -15,6 +17,8 @@ export function leerBorrador(raw: string | null): BorradorTransferencia | null {
         for (const fila of b.renglones) {
             if (typeof fila?.insumoId !== 'string' || typeof fila.cantidad !== 'string') return null
         }
+        if (b.lado !== undefined && !['egreso','ingreso'].includes(b.lado)) return null
+        if (b.remito !== undefined && typeof b.remito !== 'string') return null
         return b
     } catch { return null }
 }

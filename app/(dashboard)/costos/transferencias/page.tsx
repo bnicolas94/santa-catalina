@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import BorradoresTransferencia from '@/components/layout/BorradoresTransferencia'
 import { claveBorradores, type BorradorTransferencia } from '@/lib/borrador-transferencia'
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 type Ubicacion = { id: string; nombre: string; tipo: string }
@@ -17,7 +17,11 @@ type Transferencia = {
     registradoPor: { nombre: string; apellido: string | null } | null
     detalles: { id: string; cantidad: number; costoUnitario: number; insumo: { id: string; nombre: string; unidadMedida: string } }[]
 }
-type Datos = { ubicaciones: Ubicacion[]; insumos: Insumo[]; transferencias: Transferencia[] }
+type Parte = { autor: string; fecha: string; origenId: string; destinoId: string; nota: string | null; lado: string }
+type Cantidad = { secundaria?: number; cantidad: number; unidad: string }
+type Remito = { numero: string; estado: string; rutaDistinta: boolean; ingreso?: Parte; egreso?: Parte
+    detalle: { nombre: string; enviado?: Cantidad; recibido?: Cantidad; difiere: boolean }[] }
+type Datos = { admin: boolean; sede: string | null; remitos: Remito[]; ubicaciones: Ubicacion[]; insumos: Insumo[]; transferencias: Transferencia[] }
 type RenglonForm = { insumoId: string; cantidad: string }
 
 const numero = (valor: number) => valor.toLocaleString('es-AR', { maximumFractionDigits: 6 })
@@ -45,7 +49,7 @@ export default function TransferenciasInsumoPage() {
     const canalStock = useRef<BroadcastChannel | null>(null)
     const cargar = useCallback(async () => {
         const consulta = ++ultimaConsulta.current
-        setLoading(true)
+        if (ultimaConsulta.current === 1) setLoading(true)
         try {
             const params = new URLSearchParams()
             if (filtroSede) params.set('ubicacionId', filtroSede)
@@ -73,6 +77,13 @@ export default function TransferenciasInsumoPage() {
         }
     }, [cargar])
 
+    useEffect(() => {
+        if (!datos?.admin || modal) return
+        const actualizar = () => { if (!document.hidden) void cargar() }
+        const timer = window.setInterval(actualizar, 60000)
+        return () => window.clearInterval(timer)
+    }, [datos?.admin, modal, cargar])
+
     const stockOrigen = useMemo(() => new Map((datos?.insumos || []).map(insumo => [
         insumo.id, insumo.stocks.find(stock => stock.ubicacionId === origenId)?.cantidad || 0,
     ])), [datos, origenId])
@@ -81,11 +92,23 @@ export default function TransferenciasInsumoPage() {
         .map(insumo => ({ ...insumo, cantidad: insumo.stocks.find(stock => stock.ubicacionId === filtroSede)?.cantidad || 0 })),
     [datos, filtroSede, buscarStock])
 
-    function abrir() {
+    const [lado, setLado] = useState('egreso')
+    const [remito, setRemito] = useState('')
+    const [buscar, setBuscar] = useState('')
+    const [soloAlertas, setSoloAlertas] = useState(false)
+    const propia = datos?.admin ? '' : datos?.sede || ''
+    const nombre = (id: string) => datos?.ubicaciones.find(u => u.id === id)?.nombre ?? id
+    const lista = datos?.remitos ?? []
+    const diferencias = lista.filter(r => r.estado === 'Diferencias').length
+    const pendientes = lista.filter(r => r.estado.startsWith('Falta')).length
+    const visibles = lista.filter(r => r.numero.includes(buscar.trim().toUpperCase()) && (!soloAlertas || r.estado !== 'Conciliado'))
+
+    function abrir(tipo: string, parte?: Parte, numero = '') {
         marcarPendiente(false)
-        const origen = filtroSede || datos?.ubicaciones[0]?.id || ''
-        setOrigenId(origen)
-        setDestinoId(datos?.ubicaciones.find(sede => sede.id !== origen)?.id || '')
+        setLado(tipo)
+        setRemito(numero)
+        setOrigenId(parte?.origenId || (tipo === 'egreso' ? propia || filtroSede : ''))
+        setDestinoId(parte?.destinoId || (tipo === 'ingreso' ? propia || filtroSede : ''))
         setObservaciones('')
         setRenglones([{ insumoId: '', cantidad: '' }])
         setError('')
@@ -99,7 +122,7 @@ export default function TransferenciasInsumoPage() {
         try {
             if (!navigator.locks) throw new Error()
             const clave = claveBorradores(usuario) + Date.now() + '-' + crypto.randomUUID()
-            localStorage.setItem(clave, JSON.stringify({ origenId, destinoId, observaciones, renglones }))
+            localStorage.setItem(clave, JSON.stringify({ remito, lado, origenId, destinoId, observaciones, renglones }))
             setModal(false)
             setError('')
             setSuccess('Borrador guardado en este equipo. El stock no cambió.')
@@ -108,6 +131,8 @@ export default function TransferenciasInsumoPage() {
     }
 
     function retomar(b: BorradorTransferencia) {
+        setLado(b.lado ?? 'egreso')
+        setRemito(b.remito ?? '')
         setOrigenId(b.origenId)
         setDestinoId(b.destinoId)
         setObservaciones(b.observaciones)
@@ -137,13 +162,13 @@ export default function TransferenciasInsumoPage() {
         try {
             const response = await fetch('/api/costos/transferencias', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ origenId, destinoId, observaciones,
+                body: JSON.stringify({ numero: remito, lado, origenId, destinoId, observaciones,
                     renglones: renglones.map(item => ({ insumoId: item.insumoId, cantidad: Number(item.cantidad) })) }),
             })
             const body = await response.json()
             if (!response.ok) throw new Error(body.error || 'No se pudo registrar la transferencia')
             setModal(false)
-            setSuccess('Transferencia registrada: egreso e ingreso aplicados al stock de cada sede.')
+            setSuccess('Remito ' + remito + ' · ' + lado + ' registrado. Se actualizó el stock de ' + nombre(lado === 'egreso' ? origenId : destinoId))
             document.dispatchEvent(new Event('transferencia-guardada'))
             canalStock.current?.postMessage('actualizar')
             await cargar()
@@ -163,18 +188,19 @@ export default function TransferenciasInsumoPage() {
                 </div>
                 <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                     <Link href="/costos" className="btn btn-outline">← Costos</Link>
-                    <button className="btn btn-primary" onClick={abrir} disabled={!datos?.ubicaciones || datos.ubicaciones.length < 2}>+ Nueva transferencia</button>
+                    <button className="btn btn-outline" onClick={() => void cargar()}>Actualizar</button>
+                    {['egreso','ingreso'].map(tipo => <button key={tipo} className="btn btn-primary" onClick={() => abrir(tipo)}
+                        disabled={!datos || datos.ubicaciones.length < 2 || (!datos.admin && !propia)}>+ Registrar {tipo}</button>)}
                 </div>
             </div>
 
-            {!modal && usuario && datos && <BorradoresTransferencia usuario={usuario} sedes={datos.ubicaciones} recuperar={retomar} />}
             {success && <div className="toast toast-success">{success}</div>}
             {error && <div className="toast toast-error">{error}</div>}
 
             <div className="card" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
                 <div className="form-group" style={{ maxWidth: 340, margin: 0 }}>
                     <label className="form-label" htmlFor="filtro-sede">Sucursal</label>
-                    <select className="form-select" id="filtro-sede" value={filtroSede} onChange={event => setFiltroSede(event.target.value)}>
+                    <select className="form-select" id="filtro-sede" value={filtroSede} onChange={event => { setLoading(true); setFiltroSede(event.target.value) }}>
                         <option value="">Todas las sedes</option>
                         {datos?.ubicaciones.map(sede => <option key={sede.id} value={sede.id}>{sede.nombre}</option>)}
                     </select>
@@ -197,8 +223,36 @@ export default function TransferenciasInsumoPage() {
                 </div>
             </div>}
 
+            {datos && !loading && <section className="card" style={{ padding: 16, marginBottom: 20 }}>
+                <h2>Control de remitos</h2>
+                {!datos.admin && !propia && <p role="alert">Necesitás una sede asignada para registrar movimientos.</p>}
+                <div role="status" style={{ background: diferencias ? '#fee2e2' : '#f1f5f9', color: diferencias ? '#991b1b' : '#334155', padding: 12, marginBlock: 12 }}>
+                    {datos.admin && <strong>Alertas de Administración · </strong>}{diferencias} con diferencias · {pendientes} pendientes de otra carga
+                </div>
+                <input className="form-input" style={{ maxWidth: 240, marginRight: 16 }} placeholder="Buscar por remito" aria-label="Buscar por remito" value={buscar} onChange={e => setBuscar(e.target.value)} />
+                <label><input type="checkbox" checked={soloAlertas} onChange={e => setSoloAlertas(e.target.checked)} /> Sólo diferencias y pendientes</label>
+                {!visibles.length && <p>Sin remitos para este filtro.</p>}
+                {visibles.map(r => {
+                    const parte = r.egreso || r.ingreso!
+                    const tipo = r.egreso ? 'ingreso' : 'egreso'
+                    return <details key={r.numero} style={{ paddingBlock: 14, borderBottom: '1px solid #ddd' }}>
+                        <summary style={{ cursor: 'pointer' }}><strong>Remito {r.numero}</strong> · {nombre(parte.origenId)} → {nombre(parte.destinoId)} · <b style={{ color: r.estado === 'Conciliado' ? '#166534' : '#b45309' }}>{r.estado}</b></summary>
+                        {r.rutaDistinta && <p role="alert">Las sedes declaradas no coinciden.</p>}
+                        {[r.egreso,r.ingreso].map(p => p && <p key={p.lado}>{p.lado.toUpperCase()} · {nombre(p.origenId)} → {nombre(p.destinoId)} · {p.autor} · {fechaArgentina(p.fecha)} {p.nota}</p>)}
+                        {r.estado.startsWith('Falta') && (datos.admin || propia === (r.egreso ? parte.destinoId : parte.origenId)) &&
+                            <button className="btn btn-primary" onClick={() => abrir(tipo, parte, r.numero)}>Registrar {tipo}</button>}
+                        <table className="table"><thead><tr><th>Insumo</th><th>Enviado</th><th>Recibido</th></tr></thead>
+                            <tbody>{r.detalle.map((f,i) => <tr key={i} style={{ color: f.difiere && r.estado === 'Diferencias' ? '#991b1b' : undefined }}>
+                                <td>{f.nombre}{f.difiere && r.estado === 'Diferencias' && ' · Revisar'}</td>
+                                {[f.enviado,f.recibido].map((v,j) => <td key={j}>{v ? numero(v.cantidad) + ' ' + v.unidad + (v.secundaria ? ' · Sec. ' + numero(v.secundaria) : '') : '—'}</td>)}
+                            </tr>)}</tbody>
+                        </table>
+                    </details>
+                })}
+            </section>}
+            <h2>Historial anterior sin remito</h2>
             {loading ? <div className="empty-state"><div className="spinner" /><p>Cargando transferencias...</p></div> :
-                !datos?.transferencias.length ? <div className="empty-state"><p>Todavía no hay transferencias para esta sede.</p></div> :
+                !datos?.transferencias.length ? <div className="empty-state"><p>Sin transferencias anteriores.</p></div> :
                     <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
                         {datos.transferencias.map(transferencia => {
                             const total = transferencia.detalles.reduce((sum, item) => sum + item.cantidad * item.costoUnitario, 0)
@@ -235,37 +289,43 @@ export default function TransferenciasInsumoPage() {
                         {datos.transferencias.length === 100 && <p style={{ color: 'var(--color-gray-500)' }}>Se muestran las 100 transferencias más recientes.</p>}
                     </div>}
 
+            {!modal && usuario && datos && <BorradoresTransferencia usuario={usuario} sedes={datos.ubicaciones} recuperar={retomar} />}
             {modal && <div className="modal-overlay" onClick={cancelar}>
                 <div className="modal" onClick={event => event.stopPropagation()} style={{ maxWidth: 800, width: 'min(800px, 95vw)', maxHeight: '90vh', overflowY: 'auto' }}>
-                    <div className="modal-header"><h2>{pendiente ? 'Revisar borrador' : 'Nueva transferencia'}</h2><button className="modal-close" type="button" onClick={cancelar} disabled={saving}>×</button></div>
+                    <div className="modal-header"><h2>Registrar {lado}</h2><button className="modal-close" type="button" onClick={cancelar} disabled={saving}>×</button></div>
                     <form onSubmit={registrar}>
                         <div className="modal-body">
-                            <p style={{ marginTop: 0 }}>Al registrar, el stock se descuenta de origen y se acredita en destino de inmediato.</p>
+                            <p style={{ marginTop: 0 }}>Se actualizará únicamente el stock de {lado === 'egreso' ? 'origen' : 'destino'}. Cargá las cantidades reales.</p>
+                            {error && <p role="alert" style={{ color: '#991b1b' }}>{error}</p>}
+                            <label className="form-label">Número de remito
+                                <input className="form-input" required maxLength={40} placeholder="Ej. 0001-000123" value={remito} onChange={e => setRemito(e.target.value)} />
+                            </label>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
                                 <div className="form-group"><label className="form-label" htmlFor="transferencia-origen">Egreso de</label>
-                                    <select id="transferencia-origen" className="form-select" value={origenId} onChange={event => {
+                                    <select disabled={!!propia && lado === "egreso"} id="transferencia-origen" className="form-select" value={origenId} onChange={event => {
                                         const nuevoOrigen = event.target.value
                                         setOrigenId(nuevoOrigen)
-                                        if (destinoId === nuevoOrigen) setDestinoId('')
+                                        if (propia && lado === 'ingreso' && nuevoOrigen === propia) setOrigenId('')
+                                        else if (destinoId === nuevoOrigen) setDestinoId('')
                                     }} required>
                                         <option value="">Seleccionar</option>{datos?.ubicaciones.map(sede => <option key={sede.id} value={sede.id}>{sede.nombre}</option>)}
                                     </select></div>
                                 <div className="form-group"><label className="form-label" htmlFor="transferencia-destino">Ingreso en</label>
-                                    <select id="transferencia-destino" className="form-select" value={destinoId} onChange={event => setDestinoId(event.target.value)} required>
+                                    <select disabled={!!propia && lado === "ingreso"} id="transferencia-destino" className="form-select" value={destinoId} onChange={event => setDestinoId(event.target.value)} required>
                                         <option value="">Seleccionar</option>{datos?.ubicaciones.filter(sede => sede.id !== origenId).map(sede => <option key={sede.id} value={sede.id}>{sede.nombre}</option>)}
                                     </select></div>
                             </div>
                             <h3 style={{ margin: 'var(--space-2) 0' }}>Lista de insumos</h3>
                             {renglones.map((item, index) => {
                                 const insumo = datos?.insumos.find(value => value.id === item.insumoId)
-                                const disponible = item.insumoId ? stockOrigen.get(item.insumoId) || 0 : null
+                                const disponible = lado === 'egreso' && item.insumoId ? stockOrigen.get(item.insumoId) || 0 : null
                                 return <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 1fr) 140px auto', gap: 'var(--space-2)', alignItems: 'start', marginBottom: 'var(--space-3)' }}>
                                     <div><select className="form-select" aria-label={`Insumo ${index + 1}`} value={item.insumoId} onChange={event => editarRenglon(index, { insumoId: event.target.value })} required>
                                         <option value="">Seleccionar insumo</option>{datos?.insumos.filter(value => value.id === item.insumoId || !renglones.some(row => row.insumoId === value.id)).map(value =>
                                             <option key={value.id} value={value.id}>{value.nombre}</option>)}</select>
                                         {disponible !== null && <small style={{ color: 'var(--color-gray-500)' }}>Disponible: {numero(disponible)} {insumo?.unidadMedida}</small>}
                                     </div>
-                                    <div><input className="form-input" type="number" min="0.000001" step="0.000001" max={disponible || undefined} placeholder="Cantidad" aria-label={`Cantidad ${index + 1}`} value={item.cantidad} onChange={event => editarRenglon(index, { cantidad: event.target.value })} required />
+                                    <div><input className="form-input" type="number" min="0.000001" step="0.000001" max={disponible ?? undefined} placeholder="Cantidad" aria-label={`Cantidad ${index + 1}`} value={item.cantidad} onChange={event => editarRenglon(index, { cantidad: event.target.value })} required />
                                         {insumo && <small>{insumo.unidadMedida}</small>}</div>
                                     <button className="btn btn-outline" type="button" aria-label={`Quitar renglón ${index + 1}`} disabled={renglones.length === 1} onClick={() => setRenglones(actual => actual.filter((_, position) => position !== index))}>×</button>
                                 </div>
@@ -274,9 +334,8 @@ export default function TransferenciasInsumoPage() {
                             <div className="form-group" style={{ marginTop: 'var(--space-4)' }}><label className="form-label" htmlFor="transferencia-obs">Observaciones</label>
                                 <textarea id="transferencia-obs" className="form-input" value={observaciones} onChange={event => setObservaciones(event.target.value)} maxLength={500} rows={3} /></div>
                         </div>
-                        <div className="modal-footer" style={{ flexWrap: 'wrap' }}><button className="btn btn-outline" type="button" onClick={cancelar} disabled={saving}>Cancelar</button>
-                            {usuario && <button className="btn btn-outline" type="button" onClick={guardarBorrador} disabled={saving}>Guardar borrador</button>}
-                            <button className="btn btn-primary" type="submit" disabled={saving || origenId === destinoId}>{saving ? 'Registrando...' : 'Registrar transferencia'}</button></div>
+                        <div className="modal-footer" style={{ flexWrap: "wrap" }}>{usuario && <button className="btn btn-outline" type="button" onClick={guardarBorrador} disabled={saving}>Guardar borrador</button>}<button className="btn btn-outline" type="button" onClick={cancelar} disabled={saving}>Cancelar</button>
+                            <button className="btn btn-primary" type="submit" disabled={saving || origenId === destinoId}>{saving ? 'Registrando...' : 'Registrar ' + lado}</button></div>
                     </form>
                 </div>
             </div>}

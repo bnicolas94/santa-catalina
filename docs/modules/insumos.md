@@ -100,7 +100,7 @@ Este módulo resuelve la problemática de control de inventario en una planta de
 
 ### Transferencias de insumos entre sedes
 
-`/costos/transferencias` requiere `permisoCostos` o ADMIN. Permite registrar una transferencia con varios insumos entre dos sedes activas distintas. Al confirmarla, una sola transacción descuenta el stock de origen y acredita el de destino, con control de stock suficiente y concurrencia. Guarda cabecera, autor, observaciones, costo unitario fotografiado y dos `MovimientoStock` vinculados por renglón (`traslado_salida` y `traslado_entrada`). No modifica el stock global de `Insumo`, no registra compra, pago ni gasto. Las cantidades secundarias se trasladan en proporción al stock secundario de origen. La pantalla muestra las últimas 100 transferencias; al filtrar por sede, muestra también el saldo actual del sistema para cada insumo activo de esa sede.
+Con permiso de Costos, cada sede registra su egreso o ingreso en `/costos/transferencias`. ADMIN puede cargar ambos y ve alertas en la pantalla, actualizadas cada minuto mientras está visible y sin formulario abierto. El número es único en toda la empresa por lado, sin distinguir mayúsculas. Se aceptan las cargas en cualquier orden. Cada carga guarda autor, fecha, insumos y movimientos en una transacción que modifica sólo el saldo de esa sede. El cruce compara recorrido, insumos, unidades y cantidades. Las diferencias quedan visibles sin ajustes automáticos del stock global. Las operaciones previas siguen en el historial sin remito.
 
 ## 🚀 Posibles mejoras
 

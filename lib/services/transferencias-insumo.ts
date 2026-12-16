@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 
 export type RenglonTransferencia = { insumoId: string; cantidad: number }
 export type TransferenciaInput = {
+    numero: string
+    lado: "egreso" | "ingreso"
     origenId: string
     destinoId: string
     observaciones: string | null
@@ -14,6 +16,9 @@ export class TransferenciaValidationError extends Error {}
 export function leerTransferenciaInput(body: unknown): TransferenciaInput {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new TransferenciaValidationError('Transferencia inválida')
     const data = body as Record<string, unknown>
+    const numero = typeof data.numero === 'string' ? data.numero.trim().toUpperCase() : ''
+    const lado = data.lado
+    if (!/^[A-Z0-9][A-Z0-9./-]{0,39}$/.test(numero) || (lado !== 'ingreso' && lado !== 'egreso')) throw new TransferenciaValidationError('Indicá el lado y un número de remito válido')
     const origenId = typeof data.origenId === 'string' ? data.origenId.trim() : ''
     const destinoId = typeof data.destinoId === 'string' ? data.destinoId.trim() : ''
     const observaciones = typeof data.observaciones === 'string' ? data.observaciones.trim() : ''
@@ -29,7 +34,7 @@ export function leerTransferenciaInput(body: unknown): TransferenciaInput {
         const insumoId = typeof item.insumoId === 'string' ? item.insumoId.trim() : ''
         const cantidad = typeof item.cantidad === 'number' ? item.cantidad : Number.NaN
         if (!insumoId) throw new TransferenciaValidationError(`Elegí el insumo del renglón ${index + 1}`)
-        if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 1_000_000_000 || Math.round(cantidad * 1_000_000) !== cantidad * 1_000_000) {
+        if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 1_000_000_000 || Number(cantidad.toFixed(6)) !== cantidad) {
             throw new TransferenciaValidationError(`La cantidad del renglón ${index + 1} debe ser positiva y tener hasta 6 decimales`)
         }
         return { insumoId, cantidad }
@@ -37,7 +42,7 @@ export function leerTransferenciaInput(body: unknown): TransferenciaInput {
     if (new Set(renglones.map(item => item.insumoId)).size !== renglones.length) {
         throw new TransferenciaValidationError('Un insumo no puede aparecer dos veces en la misma transferencia')
     }
-    return { origenId, destinoId, observaciones: observaciones || null, renglones }
+    return { numero, lado, origenId, destinoId, observaciones: observaciones || null, renglones }
 }
 
 export function cantidadSecundariaTransferida(
@@ -50,8 +55,45 @@ export function cantidadSecundariaTransferida(
     return Math.min(secundariaDisponible, Math.round((cantidad / disponible) * secundariaDisponible * 1_000_000) / 1_000_000)
 }
 
-export async function registrarTransferenciaInsumo(input: TransferenciaInput, registradoPorId: string) {
+
+type Usuario = { id: string; rol?: string }
+type Linea = RenglonTransferencia & { nombre: string; unidad: string; secundaria?: number }
+type Parte = { numero: string; lado: string; origenId: string; destinoId: string; lineas: Linea[] }
+
+export function cruzar<T extends Parte>(partes: T[]) {
+    const grupos = new Map<string, { ingreso?: T; egreso?: T }>()
+    for (const parte of partes) {
+        const par = grupos.get(parte.numero) ?? {}
+        if (parte.lado === 'ingreso') par.ingreso = parte
+        else par.egreso = parte
+        grupos.set(parte.numero, par)
+    }
+    return Array.from(grupos, ([numero, { ingreso, egreso }]) => {
+        const rutaDistinta = !!(ingreso && egreso && (ingreso.origenId !== egreso.origenId || ingreso.destinoId !== egreso.destinoId))
+        const filas = new Map<string, { nombre: string; enviado?: Linea; recibido?: Linea }>()
+        for (const item of egreso?.lineas ?? []) filas.set(item.insumoId, { nombre: item.nombre, enviado: item })
+        for (const item of ingreso?.lineas ?? []) filas.set(item.insumoId, { ...filas.get(item.insumoId), nombre: item.nombre, recibido: item })
+        const detalle = Array.from(filas.values(), fila => ({ ...fila, difiere: fila.enviado?.cantidad !== fila.recibido?.cantidad || fila.enviado?.unidad !== fila.recibido?.unidad || fila.enviado?.secundaria !== fila.recibido?.secundaria }))
+        const estado = !ingreso ? 'Falta ingreso' : !egreso ? 'Falta egreso' :
+            rutaDistinta || detalle.some(f => f.difiere) ? 'Diferencias' : 'Conciliado'
+        return { numero, estado, ingreso, egreso, rutaDistinta, detalle }
+    })
+}
+
+export function puedeCargar(input: TransferenciaInput, sede: string | null, admin: boolean) {
+    return admin || sede === (input.lado === 'egreso' ? input.origenId : input.destinoId)
+}
+
+export class SedeIncorrecta extends Error {}
+
+export async function registrarTransferenciaInsumo(input: TransferenciaInput, usuario: Usuario) {
     return prisma.$transaction(async tx => {
+        const autor = await tx.empleado.findFirst({ where: { id: usuario.id, activo: true },
+            select: { nombre: true, apellido: true, ubicacionId: true } })
+        if (!autor || !puedeCargar(input, autor.ubicacionId, usuario.rol === 'ADMIN')) throw new SedeIncorrecta()
+        const salida = input.lado === 'egreso'
+        const clave = { numero: input.numero, lado: input.lado }
+        if (await tx.cargaRemito.findUnique({ where: { numero_lado: clave } })) throw new TransferenciaValidationError('Ese lado del remito ya fue registrado')
         const sedes = await tx.ubicacion.findMany({
             where: { id: { in: [input.origenId, input.destinoId] }, activo: true },
             select: { id: true, nombre: true },
@@ -61,50 +103,60 @@ export async function registrarTransferenciaInsumo(input: TransferenciaInput, re
         const destino = sedes.find(sede => sede.id === input.destinoId)!
         const insumos = await tx.insumo.findMany({
             where: { id: { in: input.renglones.map(item => item.insumoId) }, activo: true },
-            select: { id: true, nombre: true, precioUnitario: true, stocks: {
+            select: { id: true, nombre: true, precioUnitario: true, unidadMedida: true, factorConversion: true, stocks: {
                 where: { ubicacionId: input.origenId }, select: { cantidad: true, cantidadSecundaria: true },
             } },
         })
         if (insumos.length !== input.renglones.length) throw new TransferenciaValidationError('Uno o más insumos no existen o están inactivos')
         const porId = new Map(insumos.map(insumo => [insumo.id, insumo]))
-        const transferencia = await tx.transferenciaInsumo.create({
-            data: { origenId: input.origenId, destinoId: input.destinoId, observaciones: input.observaciones, registradoPorId },
-        })
+        const otra = await tx.cargaRemito.findUnique({ where: { numero_lado: {
+            numero: input.numero, lado: salida ? 'ingreso' : 'egreso',
+        } } })
+        const anteriores = otra && otra.origenId === origen.id && otra.destinoId === destino.id
+            ? otra.lineas as unknown as Linea[] : []
+        const lineas = []
+        const fecha = new Date()
         for (const item of input.renglones) {
             const insumo = porId.get(item.insumoId)!
             const stock = insumo.stocks[0]
-            if (!stock || stock.cantidad < item.cantidad) {
-                throw new TransferenciaValidationError(`Stock insuficiente de ${insumo.nombre} en ${origen.nombre}. Disponible: ${stock?.cantidad || 0}`)
+            let secundaria = insumo.factorConversion && insumo.factorConversion > 0 ? Number((item.cantidad / insumo.factorConversion).toFixed(6)) : 0
+            const previa = anteriores.find(l => l.insumoId === item.insumoId && l.unidad === insumo.unidadMedida)
+            if (!salida && previa && previa.secundaria !== undefined) {
+                secundaria = previa.cantidad === item.cantidad ? previa.secundaria : Number((item.cantidad * previa.secundaria / previa.cantidad).toFixed(6))
+            } else if (!salida && stock && stock.cantidad >= item.cantidad) {
+                secundaria = cantidadSecundariaTransferida(item.cantidad, stock.cantidad, stock.cantidadSecundaria)
             }
-            const secundaria = cantidadSecundariaTransferida(item.cantidad, stock.cantidad, stock.cantidadSecundaria)
-            const salidaStock = await tx.stockInsumo.updateMany({
-                where: { insumoId: item.insumoId, ubicacionId: input.origenId, cantidad: { gte: item.cantidad },
-                    ...(secundaria > 0 ? { cantidadSecundaria: { gte: secundaria } } : {}) },
-                data: { cantidad: { decrement: item.cantidad }, cantidadSecundaria: { decrement: secundaria } },
-            })
-            if (salidaStock.count !== 1) throw new TransferenciaValidationError(`El stock de ${insumo.nombre} cambió. Actualizá la pantalla y reintentá.`)
-            await tx.stockInsumo.upsert({
-                where: { insumoId_ubicacionId: { insumoId: item.insumoId, ubicacionId: input.destinoId } },
-                create: { insumoId: item.insumoId, ubicacionId: input.destinoId, cantidad: item.cantidad, cantidadSecundaria: secundaria },
-                update: { cantidad: { increment: item.cantidad }, cantidadSecundaria: { increment: secundaria } },
-            })
-            const costoTotal = item.cantidad * insumo.precioUnitario
-            const comun = { insumoId: item.insumoId, cantidad: item.cantidad, cantidadSecundaria: secundaria,
-                fecha: transferencia.fecha, costoTotal, estadoPago: null,
-                observaciones: `Transferencia ${transferencia.id}: ${origen.nombre} → ${destino.nombre}` }
-            const salida = await tx.movimientoStock.create({ data: { ...comun, tipo: 'traslado_salida', ubicacionId: origen.id } })
-            const entrada = await tx.movimientoStock.create({ data: { ...comun, tipo: 'traslado_entrada', ubicacionId: destino.id } })
-            await tx.transferenciaInsumoDetalle.create({ data: {
-                transferenciaId: transferencia.id, insumoId: item.insumoId, cantidad: item.cantidad,
-                cantidadSecundaria: secundaria, costoUnitario: insumo.precioUnitario,
-                movimientoSalidaId: salida.id, movimientoEntradaId: entrada.id,
+            if (salida) {
+                if (!stock || stock.cantidad < item.cantidad) throw new TransferenciaValidationError('Stock insuficiente de ' + insumo.nombre)
+                secundaria = cantidadSecundariaTransferida(item.cantidad, stock.cantidad, stock.cantidadSecundaria)
+                const salidaStock = await tx.stockInsumo.updateMany({
+                    where: { insumoId: item.insumoId, ubicacionId: input.origenId, cantidad: { gte: item.cantidad },
+                        ...(secundaria > 0 ? { cantidadSecundaria: { gte: secundaria } } : {}) },
+                    data: { cantidad: { decrement: item.cantidad }, cantidadSecundaria: { decrement: secundaria } },
+                })
+                if (salidaStock.count !== 1) throw new TransferenciaValidationError(`El stock de ${insumo.nombre} cambió. Actualizá la pantalla y reintentá.`)
+            } else {
+                await tx.stockInsumo.upsert({
+                    where: { insumoId_ubicacionId: { insumoId: item.insumoId, ubicacionId: input.destinoId } },
+                    create: { insumoId: item.insumoId, ubicacionId: input.destinoId, cantidad: item.cantidad, cantidadSecundaria: secundaria },
+                    update: { cantidad: { increment: item.cantidad }, cantidadSecundaria: { increment: secundaria } },
+                })
+            }
+            const movimiento = await tx.movimientoStock.create({ data: {
+                ...item, fecha, cantidadSecundaria: secundaria, estadoPago: null,
+                ubicacionId: salida ? origen.id : destino.id, tipo: salida ? 'traslado_salida' : 'traslado_entrada',
+                costoTotal: item.cantidad * insumo.precioUnitario,
+                observaciones: 'Remito ' + input.numero + ' · ' + origen.nombre + ' → ' + destino.nombre,
             } })
+            lineas.push({ ...item, secundaria, nombre: insumo.nombre, unidad: insumo.unidadMedida, movimientoId: movimiento.id, costoUnitario: insumo.precioUnitario })
         }
-        return { id: transferencia.id }
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+        return tx.cargaRemito.create({ data: { ...clave, fecha, origenId: origen.id, destinoId: destino.id,
+            autorId: usuario.id, autor: [autor.nombre, autor.apellido].filter(Boolean).join(' '), nota: input.observaciones, lineas },
+            select: { id: true } })
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 })
 }
 
-export async function listarTransferenciasInsumo(ubicacionId?: string) {
+export async function listarTransferenciasInsumo(usuario: Usuario, ubicacionId?: string) {
     const [ubicaciones, insumos, transferencias] = await Promise.all([
         prisma.ubicacion.findMany({ where: { activo: true }, select: { id: true, nombre: true, tipo: true }, orderBy: { nombre: 'asc' } }),
         prisma.insumo.findMany({ where: { activo: true }, select: { id: true, nombre: true, unidadMedida: true,
@@ -120,5 +172,13 @@ export async function listarTransferenciasInsumo(ubicacionId?: string) {
             },
         }),
     ])
-    return { ubicaciones, insumos, transferencias }
+    const admin = usuario.rol === 'ADMIN'
+    const empleado = await prisma.empleado.findFirst({ where: { id: usuario.id, activo: true }, select: { ubicacionId: true } })
+    if (!empleado) throw new SedeIncorrecta()
+    const sede = empleado.ubicacionId
+    const partes = await prisma.cargaRemito.findMany({ orderBy: { fecha: 'desc' } })
+    const remitos = cruzar(partes.map(p => ({ ...p, lineas: p.lineas as unknown as Linea[] })))
+        .filter(r => [r.egreso, r.ingreso].some(p => p && (!ubicacionId || [p.origenId,p.destinoId].includes(ubicacionId))
+            && (admin || [p.origenId,p.destinoId].includes(sede ?? ''))))
+    return { ubicaciones, insumos, transferencias, admin, sede, remitos }
 }
