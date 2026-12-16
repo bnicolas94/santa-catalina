@@ -1,4 +1,30 @@
-.employeeModal{width:min(920px,96vw)!important;max-width:920px!important;overflow:hidden!important}
+.employeeModal {
+    display: flex;
+    flex-direction: column;
+    width: min(920px, 96vw) !important;
+    max-width: 920px !important;
+    overflow: hidden !important;
+}
+.employeeModal > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.employeeModal > :global(.modal-header), .tabs, .employeeModal :global(.modal-footer) {
+    flex: none;
+}
+.employeeModal > form > :global(.modal-body) {
+    min-height: 0;
+    overflow: auto;
+}
+.employeeModal :global(.modal-footer) { flex-wrap: wrap; }
+@media (max-height: 600px) {
+    .employeeModal > :global(.modal-header), .employeeModal :global(.modal-footer) { padding: 8px 16px; }
+}
+@media (max-height: 300px) {
+    .employeeModal { overflow-y: auto !important; }
+    .employeeModal > form { flex: none; }
+}
 .tabs{display:flex;overflow-x:auto;padding:0 16px;border-bottom:1px solid var(--color-gray-200);background:var(--color-gray-50)}
 .roleSummary{grid-column:1/-1;position:relative;overflow:hidden;padding:17px 18px;border:1px solid color-mix(in srgb,var(--role-color) 35%,#d0d5dd);border-radius:13px;background:color-mix(in srgb,var(--role-color) 5%,#fff)}
 .roleSummary:before{position:absolute;inset:0 auto 0 0;width:5px;background:var(--role-color);content:""}.roleSummaryHeader{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.roleSummaryHeader>div{display:grid;gap:2px}.roleSummaryHeader span,.roleSummaryGrid span{color:#667085;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.roleSummaryHeader strong{font-size:16px}.inheritedBadge{padding:5px 8px;border-radius:999px;background:#dcfae6!important;color:#067647!important;font-size:10px!important}.roleSummary>p{margin:8px 0 14px;color:#667085;font-size:12px}.roleSummaryGrid{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:12px;padding-top:12px;border-top:1px solid #e4e7ec}.roleSummaryGrid>div{display:grid;gap:4px}.roleSummaryGrid strong{color:#344054;font-size:11px;line-height:1.4}

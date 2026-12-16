@@ -348,7 +348,7 @@ export default function RolesConfigModal({ onClose, onRolesChanged }: RolesConfi
                                 <div className={styles.welcomeIcon}>R</div>
                                 <h3>Seleccioná un tipo de empleado</h3>
                                 <p>Podrás revisar quiénes lo usan, qué módulos habilita y qué valores toma como referencia cada ficha.</p>
-                                <button type="button" className="btn btn-primary" onClick={() => { setEditRole({ ...EMPTY_ROLE }); setAplicarHorasAEmpleados(false); setSuccess('') }}>Crear el primer tipo</button>
+                                <button type="button" className="btn btn-primary" onClick={() => { setEditRole({ ...EMPTY_ROLE }); setAplicarHorasAEmpleados(false); setSuccess('') }}>{roles.length ? 'Crear otro tipo' : 'Crear el primer tipo'}</button>
                             </div>
                         ) : (
                             <form onSubmit={handleSave} className={styles.form}>

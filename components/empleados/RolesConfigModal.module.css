@@ -10,3 +10,23 @@
 .scheduleGrid{display:grid;grid-template-columns:minmax(220px,.75fr) minmax(300px,1.25fr);align-items:stretch;gap:14px}.hoursInput{display:flex;align-items:center;height:42px;border:1px solid #d0d5dd;border-radius:9px;background:#fff}.hoursInput:focus-within{border-color:#b4233b;box-shadow:0 0 0 3px rgba(180,35,59,.1)}.hoursInput input{min-width:0;width:100%;height:100%;padding:0 12px;border:0;outline:0;background:transparent;color:#182230;font:inherit}.hoursInput b{padding-right:12px;color:#667085;font-size:11px}.bulkCard{position:relative;display:grid;grid-template-columns:24px 1fr;align-items:center;gap:11px;padding:13px 14px;border:1px solid #e3e7ed;border-radius:11px;background:#f8fafc;cursor:pointer}.bulkCard input{position:absolute;opacity:0}.bulkCardActive{border-color:#d27a89;background:#fff8f9}.bulkCheck{display:grid;place-items:center;width:22px;height:22px;border:1px solid #cfd5df;border-radius:6px;background:#fff;color:#fff;font-size:13px;font-weight:800}.bulkCardActive .bulkCheck{border-color:#b4233b;background:#b4233b}.bulkCard strong,.bulkCard small{display:block}.bulkCard strong{font-size:12px}.bulkCard small{margin-top:3px;color:#667085;font-size:10px;line-height:1.4}
 .cashboxLimitCard{position:relative;display:grid;grid-template-columns:24px 1fr;align-items:center;gap:11px;padding:13px 14px;border:1px solid #e3e7ed;border-radius:11px;background:#f8fafc;cursor:pointer}.cashboxLimitCard input,.cashboxCard input{position:absolute;opacity:0}.cashboxLimitCardActive{border-color:#d27a89;background:#fff8f9}.cashboxLimitCard strong,.cashboxLimitCard small,.cashboxCard strong,.cashboxCard small{display:block}.cashboxLimitCard strong{font-size:12px}.cashboxLimitCard small{margin-top:3px;color:#667085;font-size:10px;line-height:1.4}.cashboxGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}.cashboxCard{position:relative;display:grid;grid-template-columns:22px 1fr;align-items:center;gap:10px;padding:11px 12px;border:1px solid #e3e7ed;border-radius:10px;background:#fff;cursor:pointer}.cashboxCard:hover{border-color:#cbd2dc}.cashboxCardActive{border-color:#d27a89;background:#fff8f9}.cashboxCheck{display:grid;place-items:center;width:20px;height:20px;border:1px solid #cfd5df;border-radius:5px;background:#fff;color:#fff;font-size:12px;font-weight:800}.cashboxCardActive .cashboxCheck{border-color:#b4233b;background:#b4233b}.cashboxCard strong{font-size:11px}.cashboxCard small{margin-top:2px;color:#667085;font-size:9px;line-height:1.35}.cashboxNote{margin:10px 0 0;color:#667085;font-size:10px;line-height:1.45}.cashboxEmpty{grid-column:1/-1;margin:0;padding:20px;border:1px dashed #d0d5dd;border-radius:10px;color:#667085;font-size:11px;text-align:center}
 @media(max-width:800px){.overlay{padding:0}.modal{width:100%;height:100%;max-height:none;border-radius:0}.header{padding:19px}.stats{display:none}.workspace{grid-template-columns:1fr}.sidebar{max-height:36vh;border-right:0;border-bottom:1px solid #e8ebf0}.editor{min-height:50vh}.permissionsGrid,.salaryGrid,.scheduleGrid,.cashboxGrid{grid-template-columns:1fr}.identityGrid{grid-template-columns:1fr}.fullWidth{grid-column:auto}}
+.roleCard { flex: none; }
+.modal .welcome { height: auto; min-height: 100%; }
+.modal .workspace { grid-template-columns: minmax(0, 330px) minmax(0, 1fr); }
+@media (max-height: 600px) {
+    .modal .header { padding: 10px 18px; }
+    .modal .header p, .modal .eyebrow { display: none; }
+    .modal .stats div, .modal .sidebarTop { padding: 8px 12px; }
+    .modal .welcome { padding: 16px; }
+}
+@media (max-width: 800px) {
+    .modal .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40% 60%; }
+    .workspace .editor { min-height: 0; }
+    .workspace .sidebar { max-height: none; overflow: auto; }
+    .sidebar .roleList { flex: none; }
+}
+@media (max-height: 360px) {
+    .modal .stats { display: none; }
+    .workspace .sidebar { overflow: auto; }
+    .sidebar .roleList { flex: none; }
+}

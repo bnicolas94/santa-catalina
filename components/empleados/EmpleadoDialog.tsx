@@ -536,7 +536,7 @@ export function EmpleadoDialog({ empleado, esAdmin = false, onSave, onClose }: E
                 </div>
 
                 <form onSubmit={handleSubmit}>
-                    <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
+                    <div className="modal-body">
                         {/* Tab 1: Personal */}
                         {tab === 'personal' && (
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
