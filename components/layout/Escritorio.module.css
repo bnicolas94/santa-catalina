@@ -39,6 +39,32 @@
     overflow-x: auto;
     white-space: nowrap;
 }
+.personalizacionBar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 0;
+    padding: 3px 12px;
+    background: #ffffffad;
+}
+.personalizacionBar > button {
+    padding: 5px 10px;
+    border: 1px solid #d5dbe1;
+    border-radius: 6px;
+    background: white;
+    color: var(--color-secondary);
+    font: inherit;
+    cursor: pointer;
+}
+.personalizacionBar > .espacios {
+    position: absolute;
+    top: calc(100% + 3px);
+    left: 8px;
+    z-index: 5;
+    border: 1px solid #d5dbe1;
+    border-radius: 8px;
+    box-shadow: 0 6px 18px #14243624;
+}
 .espacios button:hover { background: white; }
 .espacios select { padding: 5px; max-width: 190px; border-radius: 6px; border: 1px solid #d5dbe1; font: inherit; color: inherit; }
 .bar, .tasks, .title {

@@ -58,6 +58,7 @@ export default function Escritorio({ usuario, modo, children }: Props) {
     const clave = 'erp.distribucion.' + usuario.id
     const claveFondo = 'erp.fondo.' + usuario.id
     const [fondo, cambiarFondo] = useState(() => fondos.find(f => leer(claveFondo) === f) ?? fondos[0])
+    const [personalizando, setPersonalizando] = useState(false)
     const [preferencia, elegir] = useState(() => leer(clave) === 'mosaico' ? 'mosaico' : 'cascada')
     const [lista, actualizar] = useState<Ventana[]>([])
     const claveAccesos = 'erp.accesos.' + usuario.id
@@ -257,9 +258,14 @@ export default function Escritorio({ usuario, modo, children }: Props) {
                     <button aria-pressed={preferencia === 'cascada'} onClick={() => organizar(false)}>Cascada</button>
                     <button onClick={() => mostrar(null)}>Volver al panel</button>
                 </div>
-                {usuario.id && <Espacios usuario={usuario.id} opciones={opciones}
-                    capturar={() => capturar(lista, area, opciones)} abrir={abrirEspacio}
-                    fondo={fondo} cambiar={valor => { cambiarFondo(valor); guardar(claveFondo, valor) }} />}
+                <div className={s.personalizacionBar}>
+                    <button aria-expanded={personalizando} onClick={() => setPersonalizando(value => !value)}>
+                        Personalizar
+                    </button>
+                    {personalizando && usuario.id && <Espacios usuario={usuario.id} opciones={opciones}
+                        capturar={() => capturar(lista, area, opciones)} abrir={abrirEspacio}
+                        fondo={fondo} cambiar={valor => { cambiarFondo(valor); guardar(claveFondo, valor) }} />}
+                </div>
                 <div ref={espacio} className={s.space}>
                     {!abiertas.length && <div className={s.empty}>
                         <strong>{lista.length ? 'Ventanas minimizadas' : 'Escritorio'}</strong>
