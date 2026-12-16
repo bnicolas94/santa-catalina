@@ -254,19 +254,15 @@ export default function Escritorio({ usuario, modo, children }: Props) {
                     <strong>Escritorio</strong>
                     <button disabled={!abiertas.length} onClick={() => actualizar(prev => prev.map(v => ({ ...v, mini: true })))}>Minimizar todas</button>
                     <span className={s.fill} />
+                    {usuario.id && <button aria-expanded={personalizando} onClick={() => setPersonalizando(value => !value)}>Personalizar</button>}
                     <button aria-pressed={preferencia === 'mosaico'} onClick={() => organizar(true)}>Mosaico</button>
                     <button aria-pressed={preferencia === 'cascada'} onClick={() => organizar(false)}>Cascada</button>
                     <button onClick={() => mostrar(null)}>Volver al panel</button>
                 </div>
-                <div className={s.personalizacionBar}>
-                    <button aria-expanded={personalizando} onClick={() => setPersonalizando(value => !value)}>
-                        Personalizar
-                    </button>
-                    {personalizando && usuario.id && <Espacios usuario={usuario.id} opciones={opciones}
-                        capturar={() => capturar(lista, area, opciones)} abrir={abrirEspacio}
-                        fondo={fondo} cambiar={valor => { cambiarFondo(valor); guardar(claveFondo, valor) }} />}
-                </div>
                 <div ref={espacio} className={s.space}>
+                    {personalizando && usuario.id && <div className={s.personalizacionBar}><Espacios usuario={usuario.id} opciones={opciones}
+                        capturar={() => capturar(lista, area, opciones)} abrir={abrirEspacio}
+                        fondo={fondo} cambiar={valor => { cambiarFondo(valor); guardar(claveFondo, valor) }} /></div>}
                     {!abiertas.length && <div className={s.empty}>
                         <strong>{lista.length ? 'Ventanas minimizadas' : 'Escritorio'}</strong>
                         {lista.length ? 'Seleccioná una ventana en la barra inferior.' : 'Elegí un módulo para abrir una ventana.'}

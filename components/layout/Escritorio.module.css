@@ -19,7 +19,7 @@
     inset: var(--header-height) 0 0 var(--main-offset);
     z-index: 80;
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
     background: #edf0f5;
     font: 500 14px var(--font-ui);
@@ -40,27 +40,12 @@
     white-space: nowrap;
 }
 .personalizacionBar {
-    position: relative;
-    display: flex;
-    align-items: center;
-    min-height: 0;
-    padding: 3px 12px;
-    background: #ffffffad;
-}
-.personalizacionBar > button {
-    padding: 5px 10px;
-    border: 1px solid #d5dbe1;
-    border-radius: 6px;
-    background: white;
-    color: var(--color-secondary);
-    font: inherit;
-    cursor: pointer;
-}
-.personalizacionBar > .espacios {
     position: absolute;
-    top: calc(100% + 3px);
-    left: 8px;
-    z-index: 5;
+    top: 0;
+    right: 8px;
+    max-width: calc(100% - 16px);
+    background: white;
+    z-index: 2147483647;
     border: 1px solid #d5dbe1;
     border-radius: 8px;
     box-shadow: 0 6px 18px #14243624;
