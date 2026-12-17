@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { sumarSueldosGanancia } from '@/lib/reportes/sueldos-ganancia'
 import { resumenOperativo } from '@/lib/reportes/gastos-operativos'
 import { calcularConsumoPedidos, type ProductoConReceta } from '@/lib/reportes/consumo-pedidos'
 import { validarFiltrosPedidosOnline, type ReportePedidosOnline } from '@/lib/reportes/pedidos-online'
@@ -33,13 +34,14 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
     const { inicio, fin } = validarFiltrosPedidosOnline({ desde, hasta })
     const ubicaciones = await resolverUbicacionesSheet(ubicacionId)
     // Los gastos cargados como YYYY-MM-DD se guardan a medianoche UTC.
-    const [reporte, productos, gastos, mermas, categorias] = await Promise.all([
+    const [reporte, productos, gastos, mermas, categorias, liquidaciones] = await Promise.all([
         obtenerReportePedidosConjunto({ desde, hasta, ubicaciones, estado: 'entregado' }),
         cargarProductosReceta(),
         prisma.gastoOperativo.groupBy({
             by: ['categoriaId'],
             where: {
                 ubicacionId,
+                movimientosCaja: { none: { liquidacionSueldoId: { not: null } } },
                 AND: [
                     { OR: [{ fecha: new Date(desde) }, {
                         fecha: { gte: inicio, lt: fin, not: new Date(fin.toISOString().slice(0, 10)) },
@@ -55,14 +57,24 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
             select: { id: true, nombre: true, esOperativo: true, activo: true },
             orderBy: { nombre: 'asc' },
         }),
+        prisma.liquidacionSueldo.findMany({
+            where: { estado: { not: 'anulado' }, ...(ubicacionId ? { empleado: { ubicacionId } } : {}) },
+            select: { periodo: true, periodoDesde: true, fechaGeneracion: true, totalNeto: true, estado: true },
+        }),
     ])
     const porCategoria = new Map(gastos.map(g => [g.categoriaId, g]))
     const detalle = categorias.map(c => {
         const g = porCategoria.get(c.id)
         return { ...c, monto: g?._sum.monto ?? 0, cantidad: g?._count ?? 0 }
     }).sort((a, b) => b.monto - a.monto)
+    const sueldos = sumarSueldosGanancia(liquidaciones, desde, hasta)
+    const resumen = resumirGanancia(reporte, productos, resumenOperativo(detalle).gastos, mermas.resumen.costoTotal, mermas.resumen.estimados)
+    const sueldosManuales = detalle.filter(c => c.nombre.trim().toLowerCase() === 'sueldos').reduce((n, c) => n + c.cantidad, 0)
     return {
-        ...resumirGanancia(reporte, productos, resumenOperativo(detalle).gastos, mermas.resumen.costoTotal, mermas.resumen.estimados),
+        ...resumen,
+        resultado: pesos(resumen.resultado - sueldos.monto),
+        parcial: resumen.parcial || sueldos.pendientes > 0 || sueldosManuales > 0,
+        sueldos, sueldosManuales,
         categorias: detalle,
     }
 }

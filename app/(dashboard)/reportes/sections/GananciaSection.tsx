@@ -39,6 +39,7 @@ export default function GananciaSection({ rango, ubicacionId, admin, alGuardar }
         ['Ventas entregadas', d.ventas],
         ['Mercadería vendida', -d.mercaderia],
         ['Gastos operativos', -d.gastos],
+        ['Sueldos liquidados y pagados', -d.sueldos.monto],
         ['Mermas registradas', -d.mermas],
     ] as const
     const titulo = d.parcial ? 'Resultado parcial' : d.resultado < 0 ? 'Pérdida estimada' :
@@ -53,6 +54,8 @@ export default function GananciaSection({ rango, ubicacionId, admin, alGuardar }
         <p>{rango.label} · {d.entregados} pedidos entregados · {d.valorados} paquetes con costo</p>
         {d.parcial && <div role="status" style={{ background: '#fff4d6', color: '#704400', padding: 14, borderRadius: 10, marginTop: 14 }}>
             <strong>Faltan datos para estimar la ganancia completa.</strong>
+            {d.sueldos.pendientes > 0 && <p>Liquidaciones del período pendientes de pago, aún sin descontar: {d.sueldos.pendientes}.</p>}
+            {d.sueldosManuales > 0 && <p>Hay {d.sueldosManuales} gastos manuales en Sueldos. Revisá si duplican liquidaciones antes de tomar el resultado como completo.</p>}
             {d.sinPrecio > 0 && <p>Pedidos sin precio válido que no suman ingresos: {d.sinPrecio}.</p>}
             {d.sinPaquetes > 0 && <p>Pedidos sin paquetes identificados: {d.sinPaquetes}.</p>}
             {d.sinCosto > 0 && <p>Paquetes sin costo completo: {d.sinCosto}. Su costo quedó fuera del cálculo.</p>}
@@ -67,7 +70,8 @@ export default function GananciaSection({ rango, ubicacionId, admin, alGuardar }
         <GastosOperativos categorias={d.categorias} admin={admin} alGuardar={alGuardar} />
         <div style={{ fontSize: 'var(--text-sm)', lineHeight: 1.65 }}>
             <p>Google Sheets · Pedidos comunes y online por fecha de entrega. Lectura del {new Date(d.actualizado).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}.</p>
-            <p>La mercadería se estima con recetas y precios actuales. Sólo se descuentan gastos clasificados como operativos y mermas registradas en el ERP.</p>
+            <p>La mercadería se estima con recetas y precios actuales. Se descuentan gastos operativos, mermas y el neto de {d.sueldos.cantidad} liquidaciones pagadas. Los sueldos se asignan al inicio del período trabajado, o a la fecha de generación cuando falta ese dato. Se incluyen automáticamente, independientemente de la categoría manual Sueldos.</p>
+            {d.sueldos.cantidad === 0 && <p>No se encontraron liquidaciones pagadas para este período y sede. Verificá la liquidación en Personal.</p>}
             {ubicacionId && <p>Se incluyen únicamente gastos y mermas de la sede elegida. Los gastos generales quedan fuera.</p>}
             {d.mermasEstimadas > 0 && <p>Mermas valoradas sin costo histórico: {d.mermasEstimadas}.</p>}
             {d.sinFecha > 0 && <p>En las hojas hay {d.sinFecha} pedidos entregados sin fecha válida. No se pueden asignar a un período.</p>}
