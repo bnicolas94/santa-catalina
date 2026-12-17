@@ -37,8 +37,7 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
     const [reporte, productos, gastos, mermas, categorias, liquidaciones] = await Promise.all([
         obtenerReportePedidosConjunto({ desde, hasta, ubicaciones, estado: 'entregado' }),
         cargarProductosReceta(),
-        prisma.gastoOperativo.groupBy({
-            by: ['categoriaId'],
+        prisma.gastoOperativo.findMany({
             where: {
                 ubicacionId,
                 movimientosCaja: { none: { liquidacionSueldoId: { not: null } } },
@@ -49,8 +48,9 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
                     { OR: [{ compraId: null, movimientosStock: { none: {} } }, { tipoRegistro: 'concepto_compra' }] },
                 ],
             },
-            _sum: { monto: true },
-            _count: true,
+            select: { id: true, categoriaId: true, fecha: true, descripcion: true, monto: true,
+                ubicacion: { select: { nombre: true } } },
+            orderBy: [{ fecha: 'desc' }, { id: 'asc' }],
         }),
         getMermasPeriodo(inicio, new Date(fin.getTime() - 1), ubicacionId),
         prisma.categoriaGasto.findMany({
@@ -63,10 +63,20 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
                 totalNeto: true, descuentosPrestamos: true, estado: true },
         }),
     ])
-    const porCategoria = new Map(gastos.map(g => [g.categoriaId, g]))
+    const porCategoria = new Map<string, typeof gastos>()
+    for (const g of gastos) {
+        const filas = porCategoria.get(g.categoriaId) ?? []
+        filas.push(g)
+        porCategoria.set(g.categoriaId, filas)
+    }
     const detalle = categorias.map(c => {
-        const g = porCategoria.get(c.id)
-        return { ...c, monto: g?._sum.monto ?? 0, cantidad: g?._count ?? 0 }
+        const registros = porCategoria.get(c.id) ?? []
+        return { ...c, monto: registros.reduce((s, g) => s + g.monto, 0), cantidad: registros.length,
+            registros: registros.map(g => ({
+                id: g.id, descripcion: g.descripcion, monto: g.monto, sede: g.ubicacion?.nombre ?? 'Sin sede',
+                fecha: g.fecha.toISOString().endsWith('T00:00:00.000Z') ? g.fecha.toISOString().slice(0, 10)
+                    : g.fecha.toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }),
+            })) }
     }).sort((a, b) => b.monto - a.monto)
     const sueldos = sumarSueldosGanancia(liquidaciones, desde, hasta)
     const resumen = resumirGanancia(reporte, productos, resumenOperativo(detalle).gastos, mermas.resumen.costoTotal, mermas.resumen.estimados)

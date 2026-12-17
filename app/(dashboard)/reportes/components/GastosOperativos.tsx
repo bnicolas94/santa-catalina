@@ -2,16 +2,17 @@
 
 import { useState } from 'react'
 import { toast } from 'react-hot-toast'
-import { resumenOperativo, type GastoCategoria } from '@/lib/reportes/gastos-operativos'
+import { resumenOperativo } from '@/lib/reportes/gastos-operativos'
+import type { Ganancia } from '@/lib/services/reportes-ganancia'
 
 const moneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' })
 const normalizar = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export default function GastosOperativos({ categorias, admin, alGuardar }: {
-    categorias: GastoCategoria[]; admin: boolean; alGuardar: () => void
+    categorias: Ganancia['categorias']; admin: boolean; alGuardar: () => void
 }) {
     const [buscar, setBuscar] = useState('')
-    const [filtro, setFiltro] = useState('todas')
+    const [filtro, setFiltro] = useState('movimientos')
     const [seleccion, setSeleccion] = useState(new Set<string>())
     const [guardando, setGuardando] = useState(false)
     const [error, setError] = useState('')
@@ -44,8 +45,8 @@ export default function GastosOperativos({ categorias, admin, alGuardar }: {
         }
     }
 
-    return <details id="gastos-operativos" style={{ margin: '16px 0', padding: 14, border: '1px solid var(--color-gray-200)', borderRadius: 10 }}>
-        <summary style={{ cursor: 'pointer', fontWeight: 650 }}>{admin ? 'Revisar y marcar gastos operativos' : 'Ver gastos por categoría'}{cambios.length > 0 && ' · Cambios sin guardar'}</summary>
+    return <details open id="gastos-operativos" style={{ margin: '16px 0', padding: 14, border: '1px solid var(--color-gray-200)', borderRadius: 10 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 650 }}>Desglose de gastos operativos{cambios.length > 0 && ' · Cambios sin guardar'}</summary>
         <p style={{ margin: '12px 0' }}>Las categorías marcadas se descuentan de Ganancia. Los importes corresponden al período y la sede elegidos. Se excluyen las compras de stock para evitar descontar dos veces la mercadería.</p>
         {admin && <p><strong>La clasificación se aplica a todas las sedes y períodos, incluso los anteriores.</strong> Revisá los cambios antes de guardar. Al cambiar los filtros del reporte se descartan los cambios pendientes.</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '14px 0' }}>
@@ -58,11 +59,11 @@ export default function GastosOperativos({ categorias, admin, alGuardar }: {
                 {admin && <option value="cambios">Cambios pendientes</option>}
             </select>
         </div>
-        <div style={{ maxHeight: 340, overflowY: 'auto' }}>
+        <div>
             {!visibles.length && <p>No hay categorías para este filtro.</p>}
             {visibles.map(c => {
                 const marcada = seleccion.has(c.id) ? !c.esOperativo : c.esOperativo
-                return <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
+                return <div key={c.id}><label style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
                     padding: '10px 6px', borderBottom: '1px solid var(--color-gray-200)', background: seleccion.has(c.id) ? 'var(--color-gray-100)' : undefined }}>
                     {admin && <input type="checkbox" disabled={guardando} checked={marcada} onChange={() => {
                         const nueva = new Set(seleccion)
@@ -75,6 +76,22 @@ export default function GastosOperativos({ categorias, admin, alGuardar }: {
                     </span>
                     <strong>{moneda.format(c.monto)}</strong>
                 </label>
+                {c.registros.length > 0 && <details style={{ padding: '6px 6px 14px' }}>
+                    <summary style={{ cursor: 'pointer' }}>Ver {c.cantidad} gastos de {c.nombre}</summary>
+                    <div style={{ overflowX: 'auto', maxHeight: 400, marginTop: 10 }}>
+                        <table className="table">
+                            <caption style={{ textAlign: 'left' }}>{c.nombre} · {moneda.format(c.monto)} · {c.esOperativo ? 'Incluido en el cálculo actual' : 'Excluido del cálculo actual'}</caption>
+                            <thead><tr><th>Fecha</th><th>Concepto</th><th>Sede</th><th style={{ textAlign: 'right' }}>Importe</th></tr></thead>
+                            <tbody>{c.registros.map(g => <tr key={g.id}>
+                                <td style={{ whiteSpace: 'nowrap' }}>{g.fecha.split('-').reverse().join('/')}</td>
+                                <td style={{ minWidth: 180, overflowWrap: 'anywhere' }}>{g.descripcion || 'Sin descripción'}</td>
+                                <td>{g.sede}</td><td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{moneda.format(g.monto)}</td>
+                            </tr>)}</tbody>
+                            <tfoot><tr><th colSpan={3}>Total {c.nombre}</th><th style={{ textAlign: 'right' }}>{moneda.format(c.monto)}</th></tr></tfoot>
+                        </table>
+                    </div>
+                </details>}
+                </div>
             })}
         </div>
         <div aria-live="polite" style={{ marginTop: 14 }}>
