@@ -28,7 +28,7 @@ function tipoEstandar(nombre: string, presentacion: number) {
 }
 
 // Algunas cargas expresan Cantidad en paquetes, mientras otras la expresan en sándwiches.
-function lineasVerificadas(producto: string, cantidad: string) {
+function lineasVerificadas(producto: string, cantidad: string, observaciones = '') {
     const directas = interpretarLineasPaquetes(producto, cantidad)
     if (directas) return directas
     const normalizado = producto
@@ -36,6 +36,11 @@ function lineasVerificadas(producto: string, cantidad: string) {
         .replace(/(\d+\s*x\s*)Combo Vegetariano(?!\s*(?:\(|\d))/gi, '$1 16 Combo Vegetariano')
     const convertidas = interpretarLineasPaquetes(normalizado, cantidad)
     if (convertidas) return convertidas
+    const combos = [...observaciones.matchAll(/^-\s*(\d+\s*x\s*\d+\s+[^\n(]+?)\s*\(\s*\d+\s*u\.?\s*\)\s*$/gim)].map(x => x[1].trim())
+    if (combos.length > 1) {
+        const desdeObservaciones = interpretarLineasPaquetes(combos.join(' + '), cantidad)
+        if (desdeObservaciones) return desdeObservaciones
+    }
     const partes = normalizado.trim().split(/\s*\+\s*/)
     const matches = partes.map(parte => parte.trim().match(/^(?:(\d+)\s*x\s*)?(\d+)\s+(.+)$/i))
     if (!matches.length || matches.some(match => !match)) return null
@@ -105,7 +110,7 @@ export function calcularReporteReservasFiestas(registros: RegistroReservaCandida
         const id = `${registro.origen}:${registro.id}`
         const datosIncidencia = { producto: registro.producto, cantidad: registro.cantidad, cliente: `${registro.nombre} ${registro.apellido}`.trim(), modalidad: registro.modalidad, ubicacion: registro.ubicacion, observaciones: registro.observaciones }
         if (registro.duplicado || registro.conflicto) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'ID duplicado o contradictorio', ...datosIncidencia }); continue }
-        const lineas = lineasVerificadas(registro.producto, registro.cantidad)
+        const lineas = lineasVerificadas(registro.producto, registro.cantidad, registro.observaciones)
         if (!lineas) { incidencias.push({ id, fecha: registro.fechaEntregaDia, motivo: 'Producto o cantidad no interpretables', ...datosIncidencia }); continue }
         const elegidas = lineas.filter(x => esPersonalizado(x.nombre))
         const boxes = elegidas.filter(x => esBoxPremium(x.nombre))
