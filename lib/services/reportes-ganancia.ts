@@ -58,8 +58,9 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
             orderBy: { nombre: 'asc' },
         }),
         prisma.liquidacionSueldo.findMany({
-            where: { estado: { not: 'anulado' }, ...(ubicacionId ? { empleado: { ubicacionId } } : {}) },
-            select: { periodo: true, periodoDesde: true, fechaGeneracion: true, totalNeto: true, estado: true },
+            where: { estado: { notIn: ['anulado', 'borrador'] }, ...(ubicacionId ? { empleado: { ubicacionId } } : {}) },
+            select: { periodo: true, periodoHasta: true, tipo: true, desglose: true, fechaGeneracion: true,
+                totalNeto: true, descuentosPrestamos: true, estado: true },
         }),
     ])
     const porCategoria = new Map(gastos.map(g => [g.categoriaId, g]))
@@ -73,7 +74,7 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
     return {
         ...resumen,
         resultado: pesos(resumen.resultado - sueldos.monto),
-        parcial: resumen.parcial || sueldos.pendientes > 0 || sueldosManuales > 0,
+        parcial: resumen.parcial || sueldos.estimadas > 0 || sueldosManuales > 0,
         sueldos, sueldosManuales,
         categorias: detalle,
     }

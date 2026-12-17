@@ -128,7 +128,7 @@ Escritorio marca el documento de cada marco con `data-ventana-erp`. Los ajustes 
 - Tras cambiar el schema, ejecutar `npx prisma generate` y crear/verificar la migración correspondiente.
 - Antes de desplegar cambios de datos o estructura, ejecutar y verificar `npm run db:backup`. Nunca ejecutar `db:reset` sobre una base compartida o productiva.
 - `npm start` ejecuta `prisma migrate deploy` y sólo inicia Next.js si todas las migraciones pendientes terminan correctamente; Railway depende de este orden para no servir código contra un esquema anterior.
-- Ganancia descuenta automáticamente el neto de liquidaciones pagadas, por inicio del período trabajado (periodoDesde, fecha del texto histórico o generación en Argentina). La sede usa la asignación actual del empleado. Nómina se muestra separada de gastos operativos y no depende de la categoría manual Sueldos. Gastos vinculados en Caja a liquidaciones se excluyen para evitar doble descuento. Liquidaciones pendientes y gastos manuales de Sueldos marcan resultado parcial para revisión.
+- Ganancia comparte imputación y clasificación con Analíticas: nómina habitual por cierre del período trabajado y extraordinarias por generación en Argentina. Descuenta bruto antes de préstamos (totalNeto + descuentosPrestamos), incluye pendientes y excluye anuladas/borradores. Habituales y extraordinarias se muestran separadas con conciliación del neto y préstamos. La sede usa la asignación actual del empleado. Gastos vinculados en Caja a liquidaciones se excluyen para evitar doble descuento. Fechas estimadas y gastos manuales de Sueldos marcan resultado parcial para revisión.
 
 - Mantener operaciones compuestas de caja, stock, compras, pedidos y nómina dentro de transacciones cuando deban ser atómicas.
 
