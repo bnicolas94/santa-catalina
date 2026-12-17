@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from 'react'
+import { fechaClaveRRHH } from '@/lib/rrhh/fechas'
 
 interface Fichada {
     id: string
@@ -25,8 +26,10 @@ interface Fichada {
 
 export function FichadasTab({ empleadoId, empleado }: { empleadoId: string, empleado: any }) {
     const [fichadas, setFichadas] = useState<Fichada[]>([])
-    const [loading, setLoading] = useState(false)
-    const [filtroMes, setFiltroMes] = useState(new Date().toISOString().substring(0, 7)) // YYYY-MM
+    const [loading, setLoading] = useState(true)
+    const [errorCarga, setErrorCarga] = useState(false)
+    const [soloExtras, setSoloExtras] = useState(false)
+    const [filtroMes, setFiltroMes] = useState(() => fechaClaveRRHH(new Date()).slice(0, 7))
     const [expandedDays, setExpandedDays] = useState<Record<string, boolean>>({})
 
     // Estados para carga manual
@@ -44,9 +47,12 @@ export function FichadasTab({ empleadoId, empleado }: { empleadoId: string, empl
         try {
             const res = await fetch(`/api/fichadas?empleadoId=${empleadoId}`)
             const data = await res.json()
+            if (!res.ok || !Array.isArray(data)) throw new Error('No se pudieron consultar las fichadas')
+            setErrorCarga(false)
             setFichadas(data)
         } catch (error) {
             console.error(error)
+            setErrorCarga(true)
         } finally {
             setLoading(false)
         }
@@ -71,10 +77,16 @@ export function FichadasTab({ empleadoId, empleado }: { empleadoId: string, empl
         setExpandedDays(prev => ({ ...prev, [day]: !prev[day] }))
     }
 
-    // Filtrar y agrupar
-    const fichadasFiltradas = fichadas.filter(f => f.fechaHora.startsWith(filtroMes))
-    const gruposPorDia = agruparFichadasPorDia(fichadasFiltradas)
-    const diasOrdenados = Object.keys(gruposPorDia).sort((a, b) => b.localeCompare(a))
+    const gruposPorDia = agruparFichadasPorDia(fichadas.filter(f => fechaClaveRRHH(f.fechaHora).startsWith(filtroMes)))
+    const jornadas = Object.keys(gruposPorDia).sort((a, b) => b.localeCompare(a)).map(dia => ({
+        dia, marcas: gruposPorDia[dia],
+        resumen: calcularResumenDia(gruposPorDia[dia], empleado?.horasTrabajoDiarias || 8, {
+            horarioEntrada: empleado?.turno?.horaInicio || empleado?.horarioEntrada,
+        }),
+    }))
+    const extras = jornadas.filter(j => j.resumen.horasExtras > 0)
+    const visibles = soloExtras ? extras : jornadas
+    const horas = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
 
     const handleManualSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -174,7 +186,7 @@ export function FichadasTab({ empleadoId, empleado }: { empleadoId: string, empl
                             <input
                                 type="month"
                                 value={filtroMes}
-                                onChange={e => setFiltroMes(e.target.value)}
+                                onChange={e => setFiltroMes(e.target.value || fechaClaveRRHH(new Date()).slice(0, 7))}
                                 onClick={(e) => e.currentTarget.showPicker?.()}
                                 className="form-input"
                                 style={{ padding: '4px 8px', height: '36px' }}
@@ -191,12 +203,15 @@ export function FichadasTab({ empleadoId, empleado }: { empleadoId: string, empl
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                {diasOrdenados.length > 0 ? (
-                    diasOrdenados.map(dia => {
-                        const marcas = gruposPorDia[dia]
-                        const resumen = calcularResumenDia(marcas, empleado?.horasTrabajoDiarias || 8, {
-                            horarioEntrada: empleado?.turno?.horaInicio || empleado?.horarioEntrada,
-                        })
+                {loading ? <p role="status">Consultando fichadas…</p> : errorCarga ? <p role="alert">No se pudieron cargar las fichadas. Usá Actualizar para reintentar.</p> : <>
+                    <div style={{display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', padding: 16, background: '#eef5fc', borderRadius: 12}}>
+                        <strong>{horas(extras.reduce((s, j) => s + j.resumen.horasExtras, 0))} h extras estimadas</strong>
+                        <span>{extras.length} días con extras</span>
+                        <label><input type="checkbox" checked={soloExtras} onChange={e => setSoloExtras(e.target.checked)} /> Solo días con extras</label>
+                        <small style={{width: '100%'}}>Según fichadas y horario habitual. Para ver lo liquidado con ajustes y turnos, consultá los recibos.</small>
+                    </div>
+                    {visibles.length > 0 ? (
+                    visibles.map(({ dia, marcas, resumen }) => {
                         const isExpanded = expandedDays[dia]
                         const [yyyy, mm, dd] = dia.split('-')
                         const fechaLegible = `${dd}/${mm}/${yyyy}`
@@ -229,11 +244,11 @@ export function FichadasTab({ empleadoId, empleado }: { empleadoId: string, empl
                                             ) : (
                                                 <>
                                                     <span className="badge badge-info" style={{ backgroundColor: 'var(--color-info-bg)', color: 'var(--color-info)' }}>
-                                                        ⏱️ {resumen.horasTrabajadas} hs trabajadas
+                                                        {horas(resumen.horasTrabajadas)} h trabajadas
                                                     </span>
                                                     {resumen.horasExtras > 0 && (
                                                         <span className="badge badge-success">
-                                                            🚀 {resumen.horasExtras} hs extras
+                                                            {horas(resumen.horasExtras)} h extras
                                                         </span>
                                                     )}
                                                 </>
@@ -292,9 +307,10 @@ export function FichadasTab({ empleadoId, empleado }: { empleadoId: string, empl
                 ) : (
                     <div className="empty-state" style={{ padding: 'var(--space-10)', backgroundColor: 'white', borderRadius: 'var(--radius-lg)' }}>
                         <svg width="48" height="48" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ marginBottom: 'var(--space-3)', color: 'var(--color-gray-300)' }}><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                        <p style={{ color: 'var(--color-gray-500)', textAlign: 'center' }}>No hay fichadas para este mes ({filtroMes}).</p>
+                        <p style={{ color: 'var(--color-gray-500)', textAlign: 'center' }}>{soloExtras ? 'No hay días con extras en este mes.' : 'No hay fichadas para este mes.'}</p>
                     </div>
                 )}
+                </>}
             </div>
 
             {manualOpen && (

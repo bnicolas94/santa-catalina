@@ -32,6 +32,8 @@ import {
     type RegistroFichadaArchivo,
 } from '@/lib/fichadas/importar-archivo'
 import Link from 'next/link'
+import { buscarPersona } from '@/lib/rrhh/buscar-persona'
+import ui from './directorio.module.css'
 import { normalizarCodigoReloj, origenRelojDesdeFuente } from '@/lib/rrhh/relojes'
 import { imprimirCaratulaLegajo, imprimirCaratulasLegajo } from '@/components/empleados/imprimirCaratulaLegajo'
 import { nombreEmpleadoApellidoPrimero, ordenarEmpleadosPorApellido } from '@/lib/rrhh/nombres-empleados'
@@ -357,16 +359,25 @@ function EmpleadosContent() {
     }
 
     const empleadosOrdenados = useMemo(() => ordenarEmpleadosPorApellido(empleados), [empleados])
-    const filteredEmpleados = empleadosOrdenados.filter(e => {
-        const busqueda = searchTerm.trim().toLocaleLowerCase('es-AR')
-        const nombreVisible = nombreEmpleadoApellidoPrimero(e).toLocaleLowerCase('es-AR')
-        const nombreTradicional = `${e.nombre} ${e.apellido || ''}`.trim().toLocaleLowerCase('es-AR')
-        const matchesSearch = nombreVisible.includes(busqueda)
-            || nombreTradicional.includes(busqueda)
-            || e.dni?.includes(searchTerm)
-        const matchesActivo = filterActivo === 'todos' ? true : e.activo === filterActivo
-        return matchesSearch && matchesActivo
-    })
+    const coincide = buscarPersona(searchTerm)
+    const [sede, setSede] = useState('')
+    const [rol, setRol] = useState('')
+    const [hoy, setHoy] = useState<'' | 'tieneEntrada' | 'esTarde' | 'esAusente'>('')
+    const roles = [...new Set(empleados.map(e => e.rol))].sort((a, b) => a.localeCompare(b, 'es'))
+    const base = empleadosOrdenados.filter(e =>
+        (filterActivo === 'todos' || e.activo === filterActivo)
+        && (!sede || (e.ubicacionId || 'ninguna') === sede)
+        && (!rol || e.rol === rol)
+        && coincide(e.nombre, e.apellido, e.dni, e.codigoBiometrico, ...(e.codigosReloj?.map(r => r.codigo) ?? [])))
+    const indicadores = [
+        ['', 'Todos'], ['tieneEntrada', 'Con entrada'], ['esTarde', 'Tardanzas'], ['esAusente', 'Sin fichadas'],
+    ] as const
+    const conMarca = (e: EmpleadoConRelojes, clave: typeof hoy) =>
+        !clave || Boolean((e as EmpleadoConRelojes & { asistenciaHoy?: Record<string, boolean> }).asistenciaHoy?.[clave])
+    const filteredEmpleados = base.filter(e => !puedeAsistencia || conMarca(e, hoy))
+    const limpiar = () => {
+        setSearchTerm(''); setRol(''); setSede(''); setFilterActivo(true); setHoy('')
+    }
     const todosVisiblesSeleccionados = filteredEmpleados.length > 0 && filteredEmpleados.every(empleado => empleadosCaratulaSeleccionados.has(empleado.id))
 
     const alternarEmpleadoCaratula = (id: string) => {
@@ -400,21 +411,17 @@ function EmpleadosContent() {
         }
     }
 
-    const stats = {
-        total: empleados.length,
-        presentes: empleados.filter(e => (e as any).asistenciaHoy?.tieneEntrada).length,
-        tardanzas: empleados.filter(e => (e as any).asistenciaHoy?.esTarde).length,
-        ausentes: empleados.filter(e => (e as any).asistenciaHoy?.esAusente).length
-    }
-
     return (
-        <div className="fade-in">
-            <div className="page-header" style={{ marginBottom: 'var(--space-4)' }}>
-                <div>
-                    <h1>⚙️ Equipo y RRHH</h1>
-                    <p style={{ color: 'var(--color-gray-500)', marginTop: 'var(--space-1)' }}>
-                        Gestión de nómina, fichadas y liquidaciones
-                    </p>
+        <div className={ui.directory}>
+            <div className={ui.heading}>
+                <div><small>PERSONAL</small><h1>Directorio de empleados</h1></div>
+                <div className={ui.actions}>
+                    {puedeAsistencia && openParam !== 'import' && <button className="btn btn-outline btn-sm" onClick={handleImportarClic} disabled={importLoading}>{importLoading ? 'Procesando…' : 'Importar fichadas'}</button>}
+                    {puedeLiquidaciones && <>
+                        <button className="btn btn-outline btn-sm" onClick={() => setShowReportePagos(true)}>Reporte de pagos</button>
+                        <Link className="btn btn-outline btn-sm" href="/empleados/liquidacion-semanal">Liquidación semanal</Link>
+                    </>}
+                    {puedeLegajos && <button className="btn btn-primary btn-sm" onClick={() => handleOpenDialog()}>+ Nuevo empleado</button>}
                 </div>
                 {openParam === 'import' && puedeAsistencia && <button type="button" className="btn btn-primary"
                     onClick={handleImportarClic} disabled={importLoading}>
@@ -437,58 +444,39 @@ function EmpleadosContent() {
                 </div>
             )}
 
-            {/* Stats Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
-                <div className="card shadow-sm" style={{ padding: 'var(--space-4)', borderLeft: '4px solid var(--color-primary)' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-gray-400)', textTransform: 'uppercase' }}>Total Equipo</div>
-                    <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800 }}>{stats.total}</div>
+            <section className={ui.panel} aria-label="Buscar y filtrar empleados">
+                <div className={ui.filters}>
+                    <label>Buscar empleado<input type="search" placeholder="Nombre, apellido, DNI o reloj" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} /></label>
+                    <label>Sede<select value={sede} onChange={e => setSede(e.target.value)}>
+                        <option value="">Todas las sedes</option>
+                        {ubicaciones.map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+                        <option value="ninguna">Sin asignar</option>
+                    </select></label>
+                    <label>Rol<select value={rol} onChange={e => setRol(e.target.value)}>
+                        <option value="">Todos los roles</option>
+                        {roles.map(r => <option key={r} value={r}>{r}</option>)}
+                    </select></label>
+                    <label>Estado<select value={String(filterActivo)} onChange={e => setFilterActivo(e.target.value === 'todos' ? 'todos' : e.target.value === 'true')}>
+                        <option value="true">Activos</option><option value="false">Inactivos</option><option value="todos">Todos</option>
+                    </select></label>
+                    <button className="btn btn-ghost btn-sm" onClick={limpiar}>Limpiar filtros</button>
                 </div>
-                <div className="card shadow-sm" style={{ padding: 'var(--space-4)', borderLeft: '4px solid var(--color-success)' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-gray-400)', textTransform: 'uppercase' }}>Presentes Hoy</div>
-                    <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--color-success)' }}>{stats.presentes}</div>
-                </div>
-                <div className="card shadow-sm" style={{ padding: 'var(--space-4)', borderLeft: '4px solid var(--color-danger)' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-gray-400)', textTransform: 'uppercase' }}>Tardanzas</div>
-                    <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: stats.tardanzas > 0 ? 'var(--color-danger)' : 'inherit' }}>{stats.tardanzas}</div>
-                </div>
-                <div className="card shadow-sm" style={{ padding: 'var(--space-4)', borderLeft: '4px solid var(--color-gray-300)' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-gray-400)', textTransform: 'uppercase' }}>Ausentes / Restan</div>
-                    <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--color-gray-500)' }}>{stats.ausentes}</div>
-                </div>
-            </div>
-
-            {/* Toolbar Secundaria */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', minHeight: 36 }}>
+                {puedeAsistencia && !loading && <div className={ui.chips}>
+                    <strong>Hoy</strong>
+                    {indicadores.map(([clave, titulo]) => <button key={clave} aria-pressed={hoy === clave} onClick={() => setHoy(hoy === clave ? '' : clave)}>
+                        {titulo} <b>{base.filter(e => conMarca(e, clave)).length}</b>
+                    </button>)}
+                </div>}
+            </section>
+            <div className={ui.heading}>
+                <strong role="status">{loading ? 'Buscando…' : filteredEmpleados.length + ' de ' + empleados.length + ' empleados'}</strong>
+                <div className={ui.actions}>
                     {puedeLegajos && empleadosCaratulaSeleccionados.size > 0 && <>
                         <button type="button" className="btn btn-primary btn-sm" disabled={imprimiendoCaratulaId === 'varios'} onClick={() => void imprimirCaratulasSeleccionadas()}>
                             {imprimiendoCaratulaId === 'varios' ? 'Preparando…' : `🖨 Imprimir carátulas (${empleadosCaratulaSeleccionados.size})`}
                         </button>
                         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEmpleadosCaratulaSeleccionados(new Set())}>Limpiar selección</button>
                     </>}
-                </div>
-                <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-                    <div className="form-group" style={{ margin: 0, position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-gray-400)' }}>🔍</span>
-                        <input 
-                            type="text" 
-                            className="form-input" 
-                            placeholder="Buscar por nombre, apellido o DNI..." 
-                            value={searchTerm}
-                            onChange={e => setSearchTerm(e.target.value)}
-                            style={{ paddingLeft: '36px', width: '300px', height: '36px' }}
-                        />
-                    </div>
-                    <select 
-                        className="form-select" 
-                        value={String(filterActivo)} 
-                        onChange={e => setFilterActivo(e.target.value === 'todos' ? 'todos' : e.target.value === 'true')}
-                        style={{ height: '36px', fontSize: 'var(--text-sm)' }}
-                    >
-                        <option value="true">Activos</option>
-                        <option value="false">Inactivos</option>
-                        <option value="todos">Todos</option>
-                    </select>
                 </div>
             </div>
             
@@ -498,7 +486,7 @@ function EmpleadosContent() {
                     <p>Cargando empleados...</p>
                 </div>
             ) : (
-                <div className="table-container">
+                <div className={ui.results}>
                     <table className="table">
                         <thead>
                             <tr>
@@ -531,12 +519,17 @@ function EmpleadosContent() {
                                                     <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
                                                 </Link>
                                                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-gray-500)', marginTop: '2px' }}>
-                                                    DNI: {(emp as any).dni || 'S/D'} • Reloj: {(emp as any).codigoBiometrico || 'Sin vincular'}
+                                                    DNI: {emp.dni || 'S/D'} · Reloj: {emp.codigoBiometrico || '—'}
+                                                </div>
+                                                <div className={ui.links}>
+                                                    {puedeAsistencia && <Link prefetch={false} href={'/empleados/' + emp.id + '?tab=fichadas'}>Fichadas y extras</Link>}
+                                                    {puedeLiquidaciones && <Link prefetch={false} href={'/empleados/' + emp.id + '?tab=liquidaciones'}>Recibos</Link>}
+                                                    {puede('permisoPersonalPrestamos') && <Link prefetch={false} href={'/empleados/' + emp.id + '?tab=prestamos'}>Préstamos</Link>}
                                                 </div>
                                             </div>
                                         </div>
                                     </td>
-                                    <td>
+                                    <td data-label="Rol y puesto">
                                         <span className="badge badge-info">
                                             {emp.rol}
                                         </span>
@@ -552,11 +545,11 @@ function EmpleadosContent() {
                                             </div>
                                         )}
                                     </td>
-                                    <td>
+                                    <td data-label="Contacto">
                                         <div>{emp.email}</div>
                                         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-gray-500)' }}>{emp.telefono || '—'}</div>
                                     </td>
-                                    {puedeLiquidaciones && <td>
+                                    {puedeLiquidaciones && <td data-label="Sueldo y ciclo">
                                         <div style={{ fontWeight: 600 }}>{(emp as any).cicloPago || 'SEMANAL'}</div>
                                         <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-gray-500)' }}>
                                             ${(emp as any).sueldoBaseMensual?.toLocaleString() || '0'}
@@ -567,7 +560,7 @@ function EmpleadosContent() {
                                             </span>
                                         )}
                                     </td>}
-                                    <td>
+                                    <td data-label="Sede">
                                         <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                                             {puedeLegajos ? <select
                                                 value={emp.ubicacionId || ''}
@@ -609,7 +602,7 @@ function EmpleadosContent() {
                                             </div>
                                         </div>
                                     </td>
-                                    {puedeAsistencia && <td>
+                                    {puedeAsistencia && <td data-label="Hoy">
                                         <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
                                             <div 
                                                 title={ (emp as any).asistenciaHoy?.tieneEntrada ? 'Entrada registrada' : 'Sin entrada' }
@@ -630,13 +623,13 @@ function EmpleadosContent() {
                                             )}
                                         </div>
                                     </td>}
-                                    <td>
+                                    <td data-label="Estado">
                                         {!emp.activo ? <span className="badge badge-neutral">Inactivo</span>
                                             : emp.incluidoNomina === false
                                                 ? <span className="badge badge-warning">Fuera de nómina</span>
                                                 : <span className="badge badge-success">Activo</span>}
                                     </td>
-                                    <td>
+                                    <td data-label="Acciones">
                                         <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                                             {puedeLegajos && <button
                                                 className="btn btn-ghost btn-icon"
@@ -685,10 +678,10 @@ function EmpleadosContent() {
                                     </td>
                                 </tr>
                             ))}
-                            {empleados.length === 0 && (
+                            {filteredEmpleados.length === 0 && !loadError && (
                                 <tr>
-                                    <td colSpan={6} style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-gray-500)' }}>
-                                        No hay empleados registrados.
+                                    <td colSpan={6 + Number(puedeLiquidaciones) + Number(puedeAsistencia)} className={ui.empty}>
+                                        No hay empleados con estos filtros. <button className="btn btn-outline btn-sm" onClick={limpiar}>Limpiar filtros</button>
                                     </td>
                                 </tr>
                             )}

@@ -3,7 +3,9 @@
 export const dynamic = 'force-dynamic'
 
 import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
+import { Suspense } from 'react'
+import { nombreEmpleadoApellidoPrimero } from '@/lib/rrhh/nombres-empleados'
 import { useSession } from 'next-auth/react'
 import Link from 'next/link'
 import { FichadasTab } from '@/components/empleados/FichadasTab'
@@ -14,6 +16,11 @@ import { imprimirCaratulaLegajo } from '@/components/empleados/imprimirCaratulaL
 import type { PermissionKey } from '@/lib/access-control'
 
 export default function EmpleadoDetailPage() {
+    return <Suspense fallback={<p>Cargando ficha…</p>}><FichaEmpleado /></Suspense>
+}
+
+function FichaEmpleado() {
+    const consulta = useSearchParams()
     const { data: session } = useSession()
     const esAdmin = (session?.user as { rol?: string } | undefined)?.rol === 'ADMIN'
     const permisos = (session?.user as { permisos?: Partial<Record<PermissionKey, boolean>> } | undefined)?.permisos
@@ -25,7 +32,7 @@ export default function EmpleadoDetailPage() {
     const params = useParams()
     const [empleado, setEmpleado] = useState<any>(null)
     const [loading, setLoading] = useState(true)
-    const [activeTab, setActiveTab] = useState('resumen')
+    const [activeTab, setActiveTab] = useState(consulta.get('tab') || 'resumen')
     const [imprimiendoCaratula, setImprimiendoCaratula] = useState(false)
 
     useEffect(() => {
@@ -39,7 +46,7 @@ export default function EmpleadoDetailPage() {
             : activeTab === 'fichadas' ? puedeAsistencia
                 : activeTab === 'prestamos' ? puedePrestamos
                     : activeTab === 'liquidaciones' ? puedeLiquidaciones
-                        : esAdmin
+                        : activeTab === 'uniformes' && esAdmin
         if (permitido) return
         if (puedeLegajos) setActiveTab('resumen')
         else if (puedeAsistencia) setActiveTab('fichadas')
@@ -97,7 +104,7 @@ export default function EmpleadoDetailPage() {
                             {empleado.nombre.charAt(0)}{empleado.apellido?.charAt(0) || ''}
                         </div>
                         <div>
-                            <h1 style={{ margin: 0 }}>{empleado.nombre} {empleado.apellido}</h1>
+                            <h1 style={{ margin: 0 }}>{nombreEmpleadoApellidoPrimero(empleado)}</h1>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginTop: 'var(--space-1)', color: 'var(--color-gray-500)', fontSize: 'var(--text-sm)' }}>
                                 <span className="badge badge-info">
                                     {empleado.rol}
@@ -124,7 +131,7 @@ export default function EmpleadoDetailPage() {
             </div>
 
             {/* Navegación de Tabs */}
-            <div style={{ display: 'flex', borderBottom: '1px solid var(--color-gray-200)', marginBottom: 'var(--space-6)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', borderBottom: '1px solid var(--color-gray-200)', marginBottom: 'var(--space-6)' }}>
                 {puedeLegajos && <button
                     onClick={() => setActiveTab('resumen')}
                     style={{

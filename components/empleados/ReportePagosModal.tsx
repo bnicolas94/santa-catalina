@@ -2,6 +2,7 @@
 
 import { getPrintLogos } from '@/lib/utils/printLogos'
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { buscarPersona } from '@/lib/rrhh/buscar-persona'
 import { useSession } from 'next-auth/react'
 import { imprimirRecibosLiquidacion, MODELOS_RECIBO, type ModeloRecibo } from '@/components/empleados/recibosLiquidacion'
 import { CambiarCajaPagoButton } from '@/components/empleados/CambiarCajaPagoButton'
@@ -89,8 +90,8 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
 
     const filteredDatos = useMemo(() => {
         if (!filtroNombre) return datosOrdenados
-        const low = filtroNombre.toLowerCase()
-        return datosOrdenados.filter(d => d.empleado.toLowerCase().includes(low))
+        const coincide = buscarPersona(filtroNombre)
+        return datosOrdenados.filter(d => coincide(d.empleado, d.empleadoDatos?.dni))
     }, [datosOrdenados, filtroNombre])
 
     const recibosImprimibles = filteredDatos.filter(d => d.estado !== 'anulado' && (!d.esMixtoEfectivo || d.totalNeto > 0))
@@ -302,7 +303,7 @@ export function ReportePagosModal({ onClose }: ReportePagosModalProps) {
                             <input type="date" className="form-input" value={fechaHasta} onChange={e => setFechaHasta(e.target.value)} onClick={e => e.currentTarget.showPicker?.()} />
                         </div>
                         <div className="form-group" style={{ marginBottom: 0 }}>
-                            <label className="form-label">Filtrar por nombre:</label>
+                            <label className="form-label">Nombre, apellido o DNI:</label>
                             <input type="text" className="form-input" placeholder="Buscar empleado..." value={filtroNombre} onChange={e => setFiltroNombre(e.target.value)} />
                         </div>
                     </div>
