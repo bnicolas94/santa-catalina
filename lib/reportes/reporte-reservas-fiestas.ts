@@ -31,7 +31,9 @@ function tipoEstandar(nombre: string, presentacion: number) {
 function lineasVerificadas(producto: string, cantidad: string) {
     const directas = interpretarLineasPaquetes(producto, cantidad)
     if (directas) return directas
-    const normalizado = producto.replace(/(\d+\s*x\s*)Box Premium\s*\(\s*(\d+)\s*\)/gi, '$1$2 Box Premium')
+    const normalizado = producto
+        .replace(/(\d+\s*x\s*)Box Premium\s*\(\s*(\d+)\s*\)/gi, '$1$2 Box Premium')
+        .replace(/(\d+\s*x\s*)Combo Vegetariano(?!\s*(?:\(|\d))/gi, '$1 16 Combo Vegetariano')
     const convertidas = interpretarLineasPaquetes(normalizado, cantidad)
     if (convertidas) return convertidas
     const partes = normalizado.trim().split(/\s*\+\s*/)
