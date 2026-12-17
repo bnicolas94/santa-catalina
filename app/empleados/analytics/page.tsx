@@ -72,6 +72,7 @@ export default function RRHHAnalyticsPage() {
     const seleccionarEmpleado = (id: string) => {
         setSelectedEmpleado(id)
         if (id) setActiveTab('legajo')
+        else setActiveTab('resumen')
     }
 
     const aplicarPeriodo = (periodo: { desde: string; hasta: string }) => {
@@ -98,7 +99,7 @@ export default function RRHHAnalyticsPage() {
 
         <section className={styles.filters} aria-label="Filtros de analíticas">
             <div className={styles.filterGroup}>
-                <label className={styles.employeeFilter}><span>Alcance</span><select className="form-select" value={selectedEmpleado} onChange={event => seleccionarEmpleado(event.target.value)}><option value="">Toda la dotación</option>{data.empleados.map(empleado => <option key={empleado.id} value={empleado.id}>{empleado.nombre}</option>)}</select></label>
+                <label className={styles.employeeFilter}><span>Abrir legajo individual</span><select className="form-select" value={selectedEmpleado} onChange={event => seleccionarEmpleado(event.target.value)}><option value="">Toda la dotación</option>{data.empleados.map(empleado => <option key={empleado.id} value={empleado.id}>{empleado.nombre}</option>)}</select></label>
                 <div className={styles.dateRange}>
                     <label><span>Desde</span><input type="date" className="form-input" value={fechaDesde} onChange={event => setFechaDesde(event.target.value)} /></label>
                     <span className={styles.rangeArrow}>→</span>

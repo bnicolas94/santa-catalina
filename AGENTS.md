@@ -140,6 +140,8 @@ Escritorio marca el documento de cada marco con `data-ventana-erp`. Los ajustes 
 
 ### Fechas, dinero y cantidades
 
+- Analíticas de RR. HH. (`/empleados/analytics`) atribuye la nómina habitual al cierre del período trabajado, no al movimiento de caja. `lib/analytics/panorama.ts` recupera períodos históricos y marca cuándo usa la fecha de generación. La sede y el área son actuales. `lib/analytics/metricas-rrhh.ts` evalúa la primera entrada de cada jornada prevista con planificación rotativa; sin marcas ni novedad no presupone ausencia. El reporte no modifica asistencia ni liquidaciones.
+
 - Ganancia muestra gastos por categoría, incluidas inactivas con historial. ADMIN puede simular y guardar varias clasificaciones en una transacción desde Reportes. `CategoriaGasto.esOperativo` rige para todas las sedes y períodos. En Costos → Categorías, ADMIN elige al crear y las altas que omiten la clasificación mantienen el valor predeterminado operativo.
 
 - `/reportes` abre en Ganancia. `/api/reportes/rentabilidad?vista=ganancia` requiere `permisoReportes` y usa `lib/services/reportes-ganancia.ts`. Suma sólo entregados de Pedidos_comunes y Pedidos_online por Fecha Entrega (hasta 366 días inclusive). Descuenta recetas a precios actuales de todos los paquetes vendidos, incluidos cerrados de Gutiérrez porque aquí no se suman lotes, gastos operativos registrados y mermas. Los gastos a medianoche UTC se interpretan como fecha de calendario. Por sede sólo considera gastos y mermas propios. Señala resultados parciales por faltantes o duplicados. No agrega pedidos ERP, compras de stock, nómina independiente ni movimientos de Caja.

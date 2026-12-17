@@ -1,5 +1,6 @@
 'use client'
 
+import { PanoramaNomina } from './PanoramaNomina'
 import { Doughnut } from 'react-chartjs-2'
 import type { AnalyticsData } from './analytics.types'
 import styles from './analytics.module.css'
@@ -38,38 +39,39 @@ export default function TabResumen({ data }: TabResumenProps) {
             <div className={styles.sectionIntro}>
                 <div>
                     <h2>Panorama general</h2>
-                    <p>Los indicadores esenciales del período, sin mezclar el detalle operativo.</p>
+                    <p>Dotación y asistencia hasta el {data.panorama.corte.split('-').reverse().join('/')}. Nómina según cierre del período trabajado.</p>
                 </div>
-                <span className={styles.sectionTag}>{data.stats.activos} personas activas</span>
+                <span className={styles.sectionTag}>Toda la nómina</span>
             </div>
 
             <section className={styles.primaryGrid} aria-label="Indicadores principales">
                 <article className={styles.metricCard}>
-                    <div className={styles.metricTop}><span className={styles.metricLabel}>Dotación activa</span><span className={styles.metricIcon}>RH</span></div>
+                    <div className={styles.metricTop}><span className={styles.metricLabel}>Dotación al corte</span><span className={styles.metricIcon}>RH</span></div>
                     <div className={styles.metricValue}>{data.stats.activos}</div>
-                    <div className={styles.metricHint}>{data.stats.total} legajos totales · {data.stats.nuevosMes} altas en el mes</div>
+                    <div className={styles.metricHint}>{data.stats.nuevosMes} altas · {data.stats.bajasMes} bajas documentadas</div>
                 </article>
                 <article className={styles.metricCard}>
-                    <div className={styles.metricTop}><span className={styles.metricLabel}>Inversión del período</span><span className={`${styles.metricIcon} ${styles.metricIconSuccess}`}>$</span></div>
-                    <div className={`${styles.metricValue} ${styles.positive}`}>{money(data.nomina.total)}</div>
-                    <div className={styles.metricHint}>Masa salarial neta consolidada</div>
+                    <div className={styles.metricTop}><span className={styles.metricLabel}>Neto liquidado</span><span className={`${styles.metricIcon} ${styles.metricIconSuccess}`}>$</span></div>
+                    <div className={`${styles.metricValue} ${styles.positive}`}>{data.panorama.actual.cantidad ? money(data.nomina.total) : 'Sin datos'}</div>
+                    <div className={styles.metricHint}>Sueldos habituales · no es flujo de caja</div>
                 </article>
                 <article className={styles.metricCard}>
                     <div className={styles.metricTop}><span className={styles.metricLabel}>Puntualidad</span><span className={`${styles.metricIcon} ${puntualidad < 85 ? styles.metricIconWarning : styles.metricIconSuccess}`}>OK</span></div>
-                    <div className={`${styles.metricValue} ${puntualidad < 85 ? styles.warningText : styles.positive}`}>{puntualidad.toFixed(1)}%</div>
+                    <div className={`${styles.metricValue} ${puntualidad < 85 ? styles.warningText : styles.positive}`}>{data.asistencia.totalEntradas ? puntualidad.toFixed(1) + '%' : 'Sin datos'}</div>
                     <div className={styles.metricHint}>{data.asistencia.tardanzas} tardanzas sobre {data.asistencia.totalEntradas} entradas</div>
                 </article>
                 <article className={styles.metricCard}>
                     <div className={styles.metricTop}><span className={styles.metricLabel}>Ausentismo</span><span className={`${styles.metricIcon} ${data.asistencia.porcentajeAusentismo > 10 ? styles.metricIconDanger : styles.metricIconWarning}`}>AU</span></div>
-                    <div className={`${styles.metricValue} ${data.asistencia.porcentajeAusentismo > 10 ? styles.dangerText : styles.warningText}`}>{data.asistencia.porcentajeAusentismo.toFixed(1)}%</div>
+                    <div className={`${styles.metricValue} ${data.asistencia.porcentajeAusentismo > 10 ? styles.dangerText : styles.warningText}`}>{data.asistencia.jornadasEsperadas ? data.asistencia.porcentajeAusentismo.toFixed(1) + '%' : 'Sin datos'}</div>
                     <div className={styles.metricHint}>{data.asistencia.ausencias} de {data.asistencia.jornadasEsperadas} jornadas esperadas</div>
                 </article>
             </section>
 
+            <PanoramaNomina data={data} />
             <div className={styles.summaryLayout}>
                 <section className={styles.panel}>
                     <div className={styles.panelHeader}>
-                        <div><h3>Composición de la dotación</h3><p>Distribución actual por estructura organizativa.</p></div>
+                        <div><h3>Composición de la dotación</h3><p>Dotación al corte según área y puesto actuales.</p></div>
                         <span className={styles.panelBadge}>Estructura</span>
                     </div>
                     <div className={styles.distributionGrid}>
@@ -92,7 +94,7 @@ export default function TabResumen({ data }: TabResumenProps) {
                     <div className={styles.signals}>
                         <div className={styles.signalRow}>
                             <span className={styles.signalIcon}>HE</span>
-                            <div className={styles.signalCopy}><strong>Horas extras</strong><span>{data.nomina.totalHsExtras.toLocaleString('es-AR')} horas pagadas</span></div>
+                            <div className={styles.signalCopy}><strong>Horas extras</strong><span>{data.nomina.totalHsExtras.toLocaleString('es-AR')} horas liquidadas</span></div>
                             <span className={styles.signalValue}>{money(data.nomina.totalMontoHsExtras)}</span>
                         </div>
                         <div className={styles.signalRow}>
@@ -107,7 +109,7 @@ export default function TabResumen({ data }: TabResumenProps) {
                         </div>
                         <div className={styles.signalRow}>
                             <span className={styles.signalIcon}>MV</span>
-                            <div className={styles.signalCopy}><strong>Movimientos</strong><span>Altas y bajas del mes</span></div>
+                            <div className={styles.signalCopy}><strong>Movimientos</strong><span>Altas y bajas documentadas del período</span></div>
                             <span className={styles.signalValue}>+{data.stats.nuevosMes} / −{data.stats.bajasMes}</span>
                         </div>
                     </div>

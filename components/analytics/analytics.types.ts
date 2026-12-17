@@ -65,6 +65,15 @@ export interface AnalyticsPrestamo {
 }
 
 export interface AnalyticsData {
+    panorama: {
+        actual: ReturnType<typeof import('@/lib/analytics/panorama').panoramaNomina>
+        anterior: AnalyticsData['panorama']['actual']
+        comparacion: { desde: string; hasta: string }
+        corte: string
+        estimadas: number
+        sinBaja: number
+        sinIngreso: number
+    }
     empleados: Array<{ id: string; nombre: string }>
     stats: { total: number; activos: number; nuevosMes: number; bajasMes: number; rotacion: number }
     distribucion: {
@@ -72,6 +81,11 @@ export interface AnalyticsData {
         puesto: Array<{ nombre: string; cantidad: number }>
     }
     asistencia: {
+        justificadas: number
+        injustificadas: number
+        otras: number
+        sinEntrada: number
+        conEntrada: number
         totalFichadas: number
         totalEntradas: number
         jornadasEsperadas: number
@@ -178,7 +192,7 @@ export interface AnalyticsHistorico {
         cantidadLiquidaciones: number
         promedioNetoPorLiquidacion: number
         deudaPendiente: number
-        puntualidad: number
+        puntualidad: number | null
         sanciones: number
     }
     semanas: AnalyticsSemana[]

@@ -6,7 +6,7 @@ export function LegajoSummary({ historico }: { historico: AnalyticsHistorico }) 
         { label: 'Neto acumulado', value: `$${kpis.totalNeto.toLocaleString()}`, detail: `${kpis.cantidadLiquidaciones} liquidaciones`, color: 'var(--color-success)' },
         { label: 'Promedio liquidación', value: `$${kpis.promedioNetoPorLiquidacion.toLocaleString()}`, detail: 'Por período', color: 'var(--color-gray-900)' },
         { label: 'Horas extra', value: `${kpis.totalHsExtras} h`, detail: `$${kpis.totalMontoHsExtras.toLocaleString()}`, color: 'var(--color-warning)' },
-        { label: 'Puntualidad', value: `${kpis.puntualidad}%`, detail: `${kpis.totalDiasTrabajados} días trabajados`, color: kpis.puntualidad >= 90 ? 'var(--color-success)' : 'var(--color-warning)' },
+        { label: 'Puntualidad', value: kpis.puntualidad === null ? 'Sin datos' : `${kpis.puntualidad}%`, detail: `${kpis.totalDiasTrabajados} días trabajados`, color: (kpis.puntualidad ?? 0) >= 90 ? 'var(--color-success)' : 'var(--color-warning)' },
         { label: 'Ausencias', value: String(kpis.totalDiasAusentes), detail: `${kpis.totalDiasJustificados} justificadas`, color: kpis.totalDiasAusentes ? 'var(--color-danger)' : 'var(--color-gray-900)' },
         { label: 'Deuda préstamos', value: `$${kpis.deudaPendiente.toLocaleString()}`, detail: `${kpis.sanciones} sanciones`, color: kpis.deudaPendiente ? 'var(--color-danger)' : 'var(--color-gray-900)' },
     ]

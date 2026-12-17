@@ -14,6 +14,7 @@ export function formatearFechaCivil(fecha: string): string {
 }
 
 export function textoEstadoAsistencia(status: string): string {
+    if (status === 'SIN_MARCAS') return 'Sin fichadas'
     if (status === 'VACACIONES') return 'Vacaciones'
     return ESTADOS_ASISTENCIA.find(estado => estado.value === status)?.label || status
 }

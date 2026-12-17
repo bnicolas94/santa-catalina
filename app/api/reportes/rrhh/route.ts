@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { periodoAnalyticsValido, periodoMesActual } from '@/lib/analytics/fechas'
-import { fechaClaveRRHH, rangoDiasRRHH } from '@/lib/rrhh/fechas'
+import { fechaClaveRRHH, rangoDiasRRHH, sumarDiasRRHH, ZONA_HORARIA_RRHH } from '@/lib/rrhh/fechas'
 import { seleccionarInasistenciaPreferida } from '@/lib/rrhh/inasistencias'
-import { calcularAusentismoRRHH, calcularPuntualidadRRHH } from '@/lib/analytics/metricas-rrhh'
+import { fechaLegajo, imputacion, panoramaNomina, periodoAnterior } from '@/lib/analytics/panorama'
+import { cargarPlanHorarios } from '@/lib/services/horarios-empleado.service'
+import { resolverHorarioPlanificado } from '@/lib/rrhh/horarios'
+import { nombreEmpleadoApellidoPrimero } from '@/lib/rrhh/nombres-empleados'
+import { calcularAusentismoRRHH, esDiaLaboralRRHH } from '@/lib/analytics/metricas-rrhh'
 import { agruparLiquidacionesPorTipo, etiquetaTipoLiquidacion, normalizarTipoLiquidacion } from '@/lib/analytics/liquidaciones'
 import { fechasDeRangoVacaciones, rangoVacacionesDesdeDesglose } from '@/lib/payroll/vacaciones'
 import type { Sancion } from '@prisma/client'
@@ -61,7 +65,7 @@ export async function GET(request: Request) {
         const empleadoId = searchParams.get('empleadoId')
 
         const ahora = new Date()
-        const inicioMesActual = new Date(ahora.getFullYear(), ahora.getMonth(), 1)
+
 
         const periodoPredeterminado = periodoMesActual(ahora)
         const desdeCivil = desdeStr || periodoPredeterminado.desde
@@ -77,50 +81,41 @@ export async function GET(request: Request) {
         const desde = rango.gte
         const hasta = new Date(rango.lt.getTime() - 1)
 
-        // Lista de empleados activos para el selector
-        const empleadosActivos = await prisma.empleado.findMany({
-            where: { activo: true },
+        const corte = hastaCivil < fechaClaveRRHH(ahora) ? hastaCivil : fechaClaveRRHH(ahora)
+        const anterior = periodoAnterior(desdeCivil, hastaCivil)
+        const personal = await prisma.empleado.findMany({
             select: {
-                id: true,
-                nombre: true,
-                apellido: true,
-                fechaIngreso: true,
-                jornal: true,
-                sueldoBaseMensual: true,
-                cicloPago: true,
-                diasTrabajoSemana: true,
+                id: true, nombre: true, apellido: true, activo: true, incluidoNomina: true,
+                fechaIngreso: true, jornal: true, sueldoBaseMensual: true, cicloPago: true, diasTrabajoSemana: true,
                 rolRel: { select: { jornal: true, cicloPago: true } },
+                liquidacionesFinales: { where: { estado: 'pagado' }, orderBy: { fechaEgreso: 'desc' }, take: 1, select: { fechaEgreso: true } },
             },
-            orderBy: [{ nombre: 'asc' }]
+            orderBy: [{ apellido: 'asc' }, { nombre: 'asc' }],
         })
-
-        // 1. Estadísticas Generales
-        const [totalEmpleados, activos, nuevosMes, bajasMes] = await Promise.all([
-            prisma.empleado.count(),
-            prisma.empleado.count({ where: { activo: true } }),
-            prisma.empleado.count({ 
-                where: { 
-                    fechaIngreso: { gte: inicioMesActual },
-                    activo: true
-                } 
-            }),
-            prisma.empleado.count({ 
-                where: { 
-                    activo: false,
-                    updatedAt: { gte: inicioMesActual }
-                } 
-            })
-        ])
+        const dotacion = personal.filter(e => e.incluidoNomina).map(e => {
+            const fin = e.liquidacionesFinales[0]?.fechaEgreso
+            const ingreso = e.fechaIngreso ? fechaLegajo(e.fechaIngreso) : null
+            const egreso = !e.activo && fin ? fechaLegajo(fin) : undefined
+            return { ...e, ingreso, egreso }
+        })
+        const enPeriodo = dotacion.filter(e => (e.activo || e.egreso) && (!e.ingreso || e.ingreso <= corte) && (!e.egreso || e.egreso >= desdeCivil))
+        const empleadosActivos = enPeriodo.filter(e => desdeCivil <= corte && (!e.egreso || e.egreso > corte))
+        const activos = empleadosActivos.length
+        const totalEmpleados = personal.length
+        const nuevosMes = dotacion.filter(e => e.ingreso && e.ingreso >= desdeCivil && e.ingreso <= corte).length
+        const bajasMes = dotacion.filter(e => e.egreso && e.egreso >= desdeCivil && e.egreso <= corte).length
+        const plan = await cargarPlanHorarios(enPeriodo.map(e => e.id), desdeCivil, hastaCivil)
+        const idsCorte = empleadosActivos.map(e => e.id)
 
         // 2. Distribución por Área y Puesto
         const [porArea, porPuesto] = await Promise.all([
             prisma.area.findMany({
                 where: { activo: true },
-                include: { _count: { select: { empleados: { where: { activo: true } } } } }
+                include: { _count: { select: { empleados: { where: { id: { in: idsCorte } } } } } }
             }),
             prisma.puesto.findMany({
                 where: { activo: true },
-                include: { _count: { select: { empleados: { where: { activo: true } } } } }
+                include: { _count: { select: { empleados: { where: { id: { in: idsCorte } } } } } }
             })
         ])
 
@@ -156,15 +151,11 @@ export async function GET(request: Request) {
 
         const totalFichadas = fichadas.length
 
-        const puntualidad = calcularPuntualidadRRHH(fichadas
-            .filter(fichada => fichada.tipo === 'entrada')
-            .map(fichada => ({
-                empleadoId: fichada.empleadoId,
-                empleadoNombre: `${fichada.empleado.nombre} ${fichada.empleado.apellido || ''}`.trim(),
-                fechaHora: fichada.fechaHora,
-                horaObjetivo: fichada.empleado.turno?.horaInicio || fichada.empleado.horarioEntrada,
-                toleranciaMinutos: fichada.empleado.turno?.toleranciaMinutos,
-            })))
+        const entradas = fichadas.filter(f => f.tipo === 'entrada').map(f => ({
+            empleadoId: f.empleadoId, empleadoNombre: nombreEmpleadoApellidoPrimero(f.empleado),
+            fechaHora: f.fechaHora, horaObjetivo: f.empleado.turno?.horaInicio || f.empleado.horarioEntrada,
+            toleranciaMinutos: f.empleado.turno?.toleranciaMinutos,
+        }))
 
         const vacacionesLegacy = vacacionesHistoricas.flatMap(liquidacion => {
             const rango = rangoVacacionesDesdeDesglose(liquidacion.desglose)
@@ -185,7 +176,7 @@ export async function GET(request: Request) {
         })
 
         const ausentismo = calcularAusentismoRRHH({
-            empleados: empleadosActivos,
+            empleados: enPeriodo, plan, entradas,
             ausencias: [
                 ...inasistenciasPeriodoPorDia.values(),
                 ...vacacionesLegacy,
@@ -197,8 +188,9 @@ export async function GET(request: Request) {
             ],
             feriados: feriadosPeriodo.map(feriado => feriado.fecha),
             desde: desdeCivil,
-            hasta: hastaCivil,
+            hasta: corte,
         })
+        const { puntualidad } = ausentismo
 
         const {
             tardanzas,
@@ -219,32 +211,38 @@ export async function GET(request: Request) {
         } catch { /* table may not exist yet */ }
 
         // 4. Masa Salarial (Liquidaciones en el periodo)
-        const liquidaciones = await prisma.liquidacionSueldo.findMany({
+        const candidatas = await prisma.liquidacionSueldo.findMany({
             where: {
-                fechaGeneracion: { gte: desde, lte: hasta },
-                estado: { not: 'anulado' }
+                estado: { notIn: ['anulado', 'borrador'] },
+                OR: [
+                    { periodoHasta: rangoDiasRRHH(anterior.desde, hastaCivil) },
+                    { periodoHasta: null },
+                    { fechaGeneracion: rango },
+                ],
             },
             include: {
-                empleado: {
-                    select: {
-                        nombre: true,
-                        apellido: true,
-                        areaId: true
-                    }
-                },
-                items: {
-                    include: {
-                        concepto: true
-                    }
-                }
+                empleado: { select: {
+                    nombre: true, apellido: true, areaId: true,
+                    ubicacion: { select: { nombre: true } }, area: { select: { nombre: true } },
+                } },
+                items: { include: { concepto: true } },
             },
-            orderBy: { fechaGeneracion: 'desc' }
+            orderBy: { fechaGeneracion: 'desc' },
         })
+        const imputadas = candidatas.map(l => ({ ...l, ...imputacion(l) }))
+        const liquidaciones = imputadas.filter(l => l.fecha >= desdeCivil && l.fecha <= hastaCivil)
+        const previas = imputadas.filter(l => l.fecha >= anterior.desde && l.fecha <= anterior.hasta && normalizarTipoLiquidacion(l.tipo, l.periodo) === 'NORMAL')
 
         // Los indicadores operativos representan nómina habitual. SAC,
         // vacaciones y liquidaciones finales se informan aparte para evitar
         // sumar conceptos de distinta naturaleza.
         const liquidacionesNomina = liquidaciones.filter(liquidacion => normalizarTipoLiquidacion(liquidacion.tipo, liquidacion.periodo) === 'NORMAL')
+        const panorama = {
+            actual: panoramaNomina(liquidacionesNomina), anterior: panoramaNomina(previas), comparacion: anterior, corte,
+            estimadas: liquidacionesNomina.filter(l => l.estimado).length,
+            sinBaja: dotacion.filter(e => !e.activo && !e.egreso && (!e.ingreso || e.ingreso <= corte)).length,
+            sinIngreso: enPeriodo.filter(e => !e.ingreso).length,
+        }
         const totalGeneralLiquidado = liquidaciones.reduce((acc, liquidacion) => acc + liquidacion.totalNeto, 0)
         const porTipoLiquidacion = agruparLiquidacionesPorTipo(liquidaciones)
         const totalMasaSalarial = liquidacionesNomina.reduce((acc, l) => acc + l.totalNeto, 0)
@@ -260,7 +258,7 @@ export async function GET(request: Request) {
         const inversionBruta = totalSueldoBase + totalMontoHorasExtras + totalMontoFeriados
         const ratioExtrasBase = inversionBruta > 0 ? (totalMontoHorasExtras / inversionBruta) * 100 : 0
         const costoHoraEfectiva = totalHorasNormales > 0 ? totalMasaSalarial / totalHorasNormales : 0
-        const costoPromedioEmpleado = activos > 0 ? totalMasaSalarial / activos : 0
+        const costoPromedioEmpleado = panorama.actual.cantidad > 0 ? totalMasaSalarial / panorama.actual.cantidad : 0
 
         // Tendencia semanal (agrupar liquidaciones por periodo)
         const tendenciaPorPeriodo: Record<string, { periodo: string, totalNeto: number, montoExtras: number, montoFeriados: number, count: number }> = {}
@@ -274,7 +272,8 @@ export async function GET(request: Request) {
             tendenciaPorPeriodo[periodo].montoFeriados += (l.montoHorasFeriado || 0)
             tendenciaPorPeriodo[periodo].count++
         })
-        const tendenciaSemanal = Object.values(tendenciaPorPeriodo).sort((a, b) => a.periodo.localeCompare(b.periodo))
+        const cierres = new Map(liquidacionesNomina.map(l => [l.periodo, l.fecha]))
+        const tendenciaSemanal = Object.values(tendenciaPorPeriodo).sort((a, b) => cierres.get(a.periodo)!.localeCompare(cierres.get(b.periodo)!))
 
         // Agrupar masa salarial por área
         const masaPorArea: Record<string, number> = {}
@@ -404,7 +403,7 @@ export async function GET(request: Request) {
         const antiguedades = empleadosActivos
             .filter(e => e.fechaIngreso)
             .map(e => {
-                const diff = ahora.getTime() - new Date(e.fechaIngreso!).getTime()
+                const diff = Date.parse(corte) - Date.parse(fechaLegajo(e.fechaIngreso!))
                 return diff / (1000 * 60 * 60 * 24 * 30) // meses
             })
         const antiguedadPromedio = antiguedades.length > 0 
@@ -422,17 +421,7 @@ export async function GET(request: Request) {
             })
 
             // Todas las liquidaciones del empleado filtradas por fecha
-            const todasLiquidaciones = await prisma.liquidacionSueldo.findMany({
-                where: { 
-                    empleadoId, 
-                    estado: { not: 'anulado' },
-                    fechaGeneracion: { gte: desde, lte: hasta }
-                },
-                orderBy: { fechaGeneracion: 'desc' },
-                include: {
-                    items: { include: { concepto: true } }
-                }
-            })
+            const todasLiquidaciones = liquidaciones.filter(l => l.empleadoId === empleadoId)
 
             // Analizar ausencias desde el desglose de cada liquidación
             const historialSemanas = todasLiquidaciones.map(liq => {
@@ -483,7 +472,7 @@ export async function GET(request: Request) {
             const totalDiasJustificados = historialSemanas.reduce((acc, s) => acc + s.diasJustificados, 0)
 
             // Puntualidad individual
-            const puntualidadIndividual = indicePuntualidad.find(indice => indice.empleadoId === empleadoId)?.porcentaje ?? 100
+            const puntualidadIndividual = indicePuntualidad.find(indice => indice.empleadoId === empleadoId)?.porcentaje ?? null
 
             // Sanciones individuales
             let sancionesIndividuales = 0
@@ -537,14 +526,13 @@ export async function GET(request: Request) {
             })
 
             const feriadosMap = new Map(feriadosRango.map(f => [
-                f.fecha.toISOString().split('T')[0],
+                fechaClaveRRHH(f.fecha),
                 f.nombre
             ]))
 
             const fichadasPorDia: Record<string, typeof fichadasRango> = {}
             fichadasRango.forEach(f => {
-                const localDate = new Date(f.fechaHora.getTime() - f.fechaHora.getTimezoneOffset() * 60000)
-                const dateStr = localDate.toISOString().split('T')[0]
+                const dateStr = fechaClaveRRHH(f.fechaHora)
                 if (!fichadasPorDia[dateStr]) {
                     fichadasPorDia[dateStr] = []
                 }
@@ -566,25 +554,17 @@ export async function GET(request: Request) {
                     .map(vacacion => vacacion.fecha)
             )
 
-            const current = new Date(desde)
-            const end = new Date(hasta)
             const nombresDias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
-            while (current <= end) {
-                const year = current.getFullYear()
-                const month = String(current.getMonth() + 1).padStart(2, '0')
-                const day = String(current.getDate()).padStart(2, '0')
-                const fechaStr = `${year}-${month}-${day}`
-                const dayOfWeekNum = current.getDay()
+            for (let fechaStr = desdeCivil; fechaStr <= corte; fechaStr = sumarDiasRRHH(fechaStr, 1)) {
+                const dayOfWeekNum = new Date(fechaStr + 'T12:00:00Z').getUTCDay()
                 const diaSemana = nombresDias[dayOfWeekNum]
 
                 const esFeriado = feriadosMap.has(fechaStr)
                 const nombreFeriado = feriadosMap.get(fechaStr) || null
 
-                const diasTrabajo = (empleadoInfo?.diasTrabajoSemana || 'Lunes a Viernes').toLowerCase()
-                let esFranco = false
-                if (dayOfWeekNum === 0 && !diasTrabajo.includes('domingo')) esFranco = true
-                if (dayOfWeekNum === 6 && diasTrabajo.includes('lunes a viernes')) esFranco = true
+                const horario = resolverHorarioPlanificado(plan, empleadoId, fechaStr)
+                const esFranco = horario ? !!horario.esFranco : !esDiaLaboralRRHH(empleadoInfo?.diasTrabajoSemana, dayOfWeekNum)
 
                 const inasistencia = inasistenciasPorDia.get(fechaStr)
                 const esVacaciones = inasistencia?.tipo === 'VACACIONES' || fechasVacacionesEmpleado.has(fechaStr)
@@ -623,7 +603,7 @@ export async function GET(request: Request) {
                     } else if (esFranco) {
                         status = 'FRANCO'
                     } else {
-                        status = 'TRABAJO' // Hábil por defecto sin inasistencia ni fichadas
+                        status = 'SIN_MARCAS'
                     }
                 }
 
@@ -635,13 +615,12 @@ export async function GET(request: Request) {
                     esFranco,
                     status,
                     horasTrabajadas,
-                    entrada: primerEntrada ? new Date(primerEntrada).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : null,
-                    salida: ultimaSalida ? new Date(ultimaSalida).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : null,
+                    entrada: primerEntrada?.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: ZONA_HORARIA_RRHH }) ?? null,
+                    salida: ultimaSalida?.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: ZONA_HORARIA_RRHH }) ?? null,
                     inasistenciaId: inasistencia?.id || null,
                     motivoInasistencia: inasistencia?.motivo || null
                 })
 
-                current.setDate(current.getDate() + 1)
             }
 
             historico = {
@@ -667,7 +646,8 @@ export async function GET(request: Request) {
         }
 
         return NextResponse.json({
-            empleados: empleadosActivos.map(e => ({ id: e.id, nombre: `${e.nombre} ${e.apellido || ''}`.trim() })),
+            panorama,
+            empleados: enPeriodo.map(e => ({ id: e.id, nombre: nombreEmpleadoApellidoPrimero(e) })),
             stats: {
                 total: totalEmpleados,
                 activos,
@@ -682,6 +662,8 @@ export async function GET(request: Request) {
             asistencia: {
                 totalFichadas,
                 totalEntradas: puntualidad.totalEntradas,
+                justificadas: ausentismo.justificadas, injustificadas: ausentismo.injustificadas,
+                otras: ausentismo.otras, sinEntrada: ausentismo.sinEntrada, conEntrada: ausentismo.conEntrada,
                 jornadasEsperadas,
                 tardanzas,
                 detalleTardanzas: detalleTardanzas.sort((a, b) => b.fecha.getTime() - a.fecha.getTime()),

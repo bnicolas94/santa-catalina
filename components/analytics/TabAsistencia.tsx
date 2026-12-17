@@ -70,13 +70,13 @@ export default function TabAsistencia({ data, setSelectedEmpleado, setActiveTab 
             <section className={styles.primaryGrid} aria-label="Indicadores de asistencia">
                 <article className={styles.metricCard}>
                     <div className={styles.metricTop}><span className={styles.metricLabel}>Puntualidad</span><span className={`${styles.metricIcon} ${puntualidad < 85 ? styles.metricIconWarning : styles.metricIconSuccess}`}>OK</span></div>
-                    <div className={`${styles.metricValue} ${puntualidad < 85 ? styles.warningText : styles.positive}`}>{puntualidad.toFixed(1)}%</div>
+                    <div className={`${styles.metricValue} ${puntualidad < 85 ? styles.warningText : styles.positive}`}>{data.asistencia.totalEntradas ? puntualidad.toFixed(1) + '%' : 'Sin datos'}</div>
                     <div className={styles.metricHint}>Entradas dentro del horario y la tolerancia</div>
                 </article>
                 <article className={styles.metricCard}>
                     <div className={styles.metricTop}><span className={styles.metricLabel}>Ausentismo</span><span className={`${styles.metricIcon} ${data.asistencia.porcentajeAusentismo > 10 ? styles.metricIconDanger : styles.metricIconWarning}`}>AU</span></div>
-                    <div className={`${styles.metricValue} ${data.asistencia.porcentajeAusentismo > 10 ? styles.dangerText : styles.warningText}`}>{data.asistencia.porcentajeAusentismo.toFixed(1)}%</div>
-                    <div className={styles.metricHint}>{data.asistencia.ausencias} ausencias sobre {data.asistencia.jornadasEsperadas} jornadas</div>
+                    <div className={`${styles.metricValue} ${data.asistencia.porcentajeAusentismo > 10 ? styles.dangerText : styles.warningText}`}>{data.asistencia.jornadasEsperadas ? data.asistencia.porcentajeAusentismo.toFixed(1) + '%' : 'Sin datos'}</div>
+                    <div className={styles.metricHint}>{data.asistencia.justificadas} justificadas · {data.asistencia.injustificadas} injustificadas · {data.asistencia.otras} otras</div>
                 </article>
                 <article className={styles.metricCard}>
                     <div className={styles.metricTop}><span className={styles.metricLabel}>Costo de ausencias</span><span className={`${styles.metricIcon} ${styles.metricIconDanger}`}>$</span></div>

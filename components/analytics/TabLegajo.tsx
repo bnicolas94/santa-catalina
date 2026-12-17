@@ -508,6 +508,7 @@ export default function TabLegajo({ data, onRefresh }: TabLegajoProps) {
                                                             cursor: 'pointer'
                                                         }}
                                                     >
+                                                        {d.status === 'SIN_MARCAS' && <option disabled value="SIN_MARCAS">Sin fichadas</option>}
                                                         {ESTADOS_ASISTENCIA.map(estado => <option key={estado.value} value={estado.value}>{estado.label}</option>)}
                                                     </select>
                                                 )}

@@ -37,9 +37,9 @@ test('el ausentismo usa jornadas programadas, excluye feriados y no duplica día
         hasta: '2026-07-24',
     })
 
-    assert.equal(resultado.jornadasEsperadas, 4)
+    assert.equal(resultado.jornadasEsperadas, 3)
     assert.equal(resultado.ausencias, 1)
-    assert.equal(resultado.porcentajeAusentismo, 25)
+    assert.equal(resultado.porcentajeAusentismo, (1 / 3) * 100)
     assert.equal(resultado.costoAusentismo, 10_000)
 })
 

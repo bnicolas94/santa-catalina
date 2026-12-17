@@ -1,10 +1,13 @@
 import { fechaClaveRRHH, instanteRRHH, sumarDiasRRHH, validarFechaCivilRRHH } from '@/lib/rrhh/fechas'
+import { resolverHorarioPlanificado, type PlanificacionHorario } from '../rrhh/horarios'
+import { fechaLegajo } from './panorama'
 
 export interface EmpleadoMetricaRRHH {
     id: string
     nombre: string
     apellido?: string | null
     fechaIngreso?: Date | string | null
+    egreso?: string
     diasTrabajoSemana?: string | null
     jornal?: number
     sueldoBaseMensual?: number
@@ -69,7 +72,13 @@ export function calcularPuntualidadRRHH(entradas: EntradaMetricaRRHH[]) {
     }> = []
     let totalEntradasEvaluables = 0
 
+    const primeras = new Map<string, EntradaMetricaRRHH>()
     for (const entrada of entradas) {
+        const clave = entrada.empleadoId + ':' + fechaClaveRRHH(entrada.fechaHora)
+        const previa = primeras.get(clave)
+        if (!previa || new Date(entrada.fechaHora) < new Date(previa.fechaHora)) primeras.set(clave, entrada)
+    }
+    for (const entrada of primeras.values()) {
         if (!entrada.horaObjetivo || !/^\d{1,2}:\d{2}$/.test(entrada.horaObjetivo)) {
             continue
         }
@@ -119,6 +128,8 @@ export function calcularPuntualidadRRHH(entradas: EntradaMetricaRRHH[]) {
 }
 
 export function calcularAusentismoRRHH(input: {
+    plan?: PlanificacionHorario
+    entradas?: EntradaMetricaRRHH[]
     empleados: EmpleadoMetricaRRHH[]
     ausencias: AusenciaMetricaRRHH[]
     feriados: Array<Date | string>
@@ -130,35 +141,49 @@ export function calcularAusentismoRRHH(input: {
     const feriados = new Set(input.feriados.map(fechaClaveRRHH))
     const empleados = new Map(input.empleados.map(empleado => [empleado.id, empleado]))
     const jornadasEsperadas = new Set<string>()
+    const horarios = new Map<string, ReturnType<typeof resolverHorarioPlanificado>>()
+    const claveDia = (v: Date | string) => typeof v === 'string' && v.length === 10 ? v : fechaClaveRRHH(v)
+    const novedades = new Map<string, string>()
+    for (const a of input.ausencias) {
+        const clave = a.empleadoId + ':' + claveDia(a.fecha)
+        if (!novedades.has(clave) || a.tipo === 'VACACIONES') novedades.set(clave, a.tipo || 'OTRA')
+    }
 
     let fecha = desde
     while (fecha <= hasta) {
         if (!feriados.has(fecha)) {
             const diaSemana = new Date(`${fecha}T12:00:00Z`).getUTCDay()
             for (const empleado of input.empleados) {
-                const ingreso = empleado.fechaIngreso ? fechaClaveRRHH(empleado.fechaIngreso) : null
-                if ((!ingreso || ingreso <= fecha) && esDiaLaboralRRHH(empleado.diasTrabajoSemana, diaSemana)) {
-                    jornadasEsperadas.add(`${empleado.id}:${fecha}`)
+                const ingreso = empleado.fechaIngreso instanceof Date ? fechaLegajo(empleado.fechaIngreso) : empleado.fechaIngreso && claveDia(empleado.fechaIngreso)
+                if ((ingreso && ingreso > fecha) || (empleado.egreso && empleado.egreso < fecha)) continue
+                const clave = empleado.id + ':' + fecha
+                const horario = input.plan ? resolverHorarioPlanificado(input.plan, empleado.id, fecha) : null
+                const tipo = novedades.get(clave)
+                if (tipo === 'VACACIONES' || tipo === 'FRANCO' || tipo === 'FERIADO') continue
+                if (horario ? !horario.esFranco : esDiaLaboralRRHH(empleado.diasTrabajoSemana, diaSemana)) {
+                    jornadasEsperadas.add(clave)
+                    horarios.set(clave, horario)
                 }
             }
         }
         fecha = sumarDiasRRHH(fecha, 1)
     }
 
-    // Una persona de vacaciones no está ausente: durante esos días no forma
-    // parte de la dotación esperada. Esto ajusta tanto el numerador como el
-    // denominador del índice.
-    for (const ausencia of input.ausencias) {
-        if (ausencia.tipo === 'VACACIONES') {
-            jornadasEsperadas.delete(`${ausencia.empleadoId}:${fechaClaveRRHH(ausencia.fecha)}`)
-        }
-    }
-
+    const presentes = new Set<string>()
+    const evaluables = (input.entradas || []).flatMap(entrada => {
+        const clave = entrada.empleadoId + ':' + claveDia(entrada.fechaHora)
+        if (!jornadasEsperadas.has(clave)) return []
+        presentes.add(clave)
+        const turno = horarios.get(clave)
+        return [turno ? { ...entrada, horaObjetivo: turno.horaInicio, toleranciaMinutos: turno.toleranciaMinutos } : entrada]
+    })
     const ausenciasComputables = new Set<string>()
-    for (const ausencia of input.ausencias) {
-        if (ausencia.tipo && TIPOS_NO_AUSENCIA.has(ausencia.tipo)) continue
-        const clave = `${ausencia.empleadoId}:${fechaClaveRRHH(ausencia.fecha)}`
-        if (jornadasEsperadas.has(clave)) ausenciasComputables.add(clave)
+    let justificadas = 0, injustificadas = 0
+    for (const [clave, tipo] of novedades) {
+        if (TIPOS_NO_AUSENCIA.has(tipo) || presentes.has(clave) || !jornadasEsperadas.has(clave)) continue
+        ausenciasComputables.add(clave)
+        if (tipo === 'INJUSTIFICADA' || tipo === 'CON_AVISO_INJUSTIFICADA') injustificadas++
+        else if (tipo.startsWith('JUSTIFICADA') || tipo === 'ENFERMEDAD') justificadas++
     }
 
     const costoAusentismo = [...ausenciasComputables].reduce((total, clave) => {
@@ -168,6 +193,11 @@ export function calcularAusentismoRRHH(input: {
 
     return {
         ausencias: ausenciasComputables.size,
+        puntualidad: calcularPuntualidadRRHH(evaluables),
+        justificadas, injustificadas,
+        otras: ausenciasComputables.size - justificadas - injustificadas,
+        sinEntrada: jornadasEsperadas.size - presentes.size - ausenciasComputables.size,
+        conEntrada: presentes.size,
         jornadasEsperadas: jornadasEsperadas.size,
         porcentajeAusentismo: jornadasEsperadas.size > 0 ? (ausenciasComputables.size / jornadasEsperadas.size) * 100 : 0,
         costoAusentismo,
