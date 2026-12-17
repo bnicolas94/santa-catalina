@@ -123,8 +123,8 @@ test('repartos del Sheet exige permiso de Logística en página y API', () => {
     }
 })
 
-test('consumo de pedidos exige permiso de Reportes', () => {
-    for (const path of ['/api/reportes/consumo-pedidos', '/api/reportes/product-mix-comparacion']) {
+test('consumo de pedidos y ganancia exigen permiso de Reportes', () => {
+    for (const path of ['/api/reportes/consumo-pedidos', '/api/reportes/product-mix-comparacion', '/api/reportes/rentabilidad']) {
         assert.equal(canAccessPath(path, { rol: 'ADMIN' }), true)
         assert.equal(canAccessPath(path, { permisos: { permisoReportes: true } }), true)
         assert.equal(canAccessPath(path, { permisos: { permisoCaja: true } }), false)

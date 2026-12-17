@@ -11,6 +11,7 @@ import PeriodoSelector, { type SeccionReporte } from './components/PeriodoSelect
 import DrillDownModal from './components/DrillDownModal'
 import ReportSettingsModal from './components/ReportSettingsModal'
 
+import GananciaSection from './sections/GananciaSection'
 import DashboardSection from './sections/DashboardSection'
 import ProduccionSection from './sections/ProduccionSection'
 import type { ReporteProduccion } from '@/lib/reportes/produccion'
@@ -58,7 +59,9 @@ export default function ReportesPage() {
     const isAdmin = (session?.user as any)?.rol === 'ADMIN'
 
     // --- State ---
-    const [activeSection, setActiveSection] = useState<SeccionReporte>('pedidos')
+    const [activeSection, setActiveSection] = useState<SeccionReporte>('ganancia')
+    const [rangoValido, setRangoValido] = useState(true)
+    const [revisionGanancia, setRevisionGanancia] = useState(0)
     const [rentabilidadData, setRentabilidadData] = useState<RentabilidadData | null>(null)
     const [produccionData, setProduccionData] = useState<ReporteProduccion | null>(null)
     const [metadata, setMetadata] = useState<Metadata>({ ubicaciones: [], years: [], categoriasGasto: [] })
@@ -83,7 +86,7 @@ export default function ReportesPage() {
 
     const [isSettingsOpen, setIsSettingsOpen] = useState(false)
 
-    const [granularidad, setGranularidad] = useState<GranularidadTemporal>('mes')
+    const [granularidad, setGranularidad] = useState<GranularidadTemporal>('rango')
     const [rangoFechas, setRangoFechas] = useState<RangoFechas>(() => getDateRange('mes'))
     const [ubicacionId, setUbicacionId] = useState('')
     const [incluirTodosLosEstados, setIncluirTodosLosEstados] = useState(false)
@@ -325,7 +328,8 @@ export default function ReportesPage() {
                     }
                     setActiveSection(section)
                 }}
-                onRefresh={() => activeSection === 'pedidos' ? setPedidosRevision(valor => valor + 1) : activeSection === 'costos-produccion' ? setCostosProduccionRevision(valor => valor + 1) : activeSection === 'capacidad-productiva' ? setCapacidadRevision(valor => valor + 1) : fetchData(true)} onExport={handleExport}
+                onRangoValido={setRangoValido}
+                onRefresh={() => activeSection === 'ganancia' ? setRevisionGanancia(n => n + 1) : activeSection === 'pedidos' ? setPedidosRevision(valor => valor + 1) : activeSection === 'costos-produccion' ? setCostosProduccionRevision(valor => valor + 1) : activeSection === 'capacidad-productiva' ? setCapacidadRevision(valor => valor + 1) : fetchData(true)} onExport={handleExport}
                 onOpenSettings={() => setIsSettingsOpen(true)}
             />
 
@@ -333,6 +337,11 @@ export default function ReportesPage() {
                 <div className="empty-state"><p style={{ color: 'var(--color-danger)' }}>{error}</p></div>
             ) : (
                 <>
+                    {activeSection === 'ganancia' && (rangoValido
+                        ? <GananciaSection key={JSON.stringify([rangoFechas.label, ubicacionId, revisionGanancia])}
+                            rango={rangoFechas} ubicacionId={ubicacionId} />
+                        : <p>Completá ambas fechas con un rango válido para calcular la ganancia.</p>)}
+
                     {activeSection === 'dashboard' && (
                         <DashboardSection
                             rango={rangoFechas} ubicacionId={ubicacionId}

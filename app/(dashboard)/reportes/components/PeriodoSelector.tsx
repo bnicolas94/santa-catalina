@@ -12,7 +12,7 @@ const diasEntre = (desde: string, hasta: string) => {
     return (Date.UTC(anioHasta, mesHasta - 1, diaHasta) - Date.UTC(anioDesde, mesDesde - 1, diaDesde)) / 86_400_000 + 1
 }
 
-export type SeccionReporte = 'dashboard' | 'pedidos' | 'produccion' | 'capacidad-productiva' | 'costos-produccion' | 'control-insumos' | 'ventas' | 'costos' | 'desperdicio' | 'performance' | 'caja'
+export type SeccionReporte = 'ganancia' | 'dashboard' | 'pedidos' | 'produccion' | 'capacidad-productiva' | 'costos-produccion' | 'control-insumos' | 'ventas' | 'costos' | 'desperdicio' | 'performance' | 'caja'
 
 interface Ubicacion {
     id: string
@@ -34,12 +34,14 @@ interface PeriodoSelectorProps {
     onSectionChange: (section: SeccionReporte) => void
     incluirTodo: boolean
     onIncluirTodoChange: (val: boolean) => void
+    onRangoValido: (valido: boolean) => void
     onRefresh: () => void
     onExport: () => void
     onOpenSettings: () => void
 }
 
 const SECCIONES: { key: SeccionReporte; label: string; icon: string }[] = [
+    { key: 'ganancia', label: 'Ganancia', icon: '💵' },
     { key: 'pedidos', label: 'Pedidos e insumos', icon: '📦' },
     { key: 'dashboard', label: 'Dashboard ERP', icon: '📊' },
     { key: 'produccion', label: 'Producción', icon: '🏭' },
@@ -67,6 +69,7 @@ export default function PeriodoSelector({
     onSectionChange,
     incluirTodo,
     onIncluirTodoChange,
+    onRangoValido,
     onRefresh,
     onExport,
     onOpenSettings
@@ -82,7 +85,7 @@ export default function PeriodoSelector({
     const capacidadAbierta = useRef(false)
     const errorRango = customDesde && customHasta && customDesde > customHasta
         ? 'La fecha Desde debe ser anterior o igual a Hasta.'
-        : (activeSection === 'pedidos' || activeSection === 'costos-produccion' || activeSection === 'capacidad-productiva') && customDesde && customHasta && diasEntre(customDesde, customHasta) > 366
+        : (activeSection === 'ganancia' || activeSection === 'pedidos' || activeSection === 'costos-produccion' || activeSection === 'capacidad-productiva') && customDesde && customHasta && diasEntre(customDesde, customHasta) > 366
             ? 'Este reporte admite períodos de hasta 366 días.' : ''
 
     const cambiarGranularidad = (valor: GranularidadTemporal) => {
@@ -92,6 +95,10 @@ export default function PeriodoSelector({
         }
         onGranularidadChange(valor)
     }
+
+    useEffect(() => {
+        onRangoValido(granularidad !== 'rango' || Boolean(customDesde && customHasta && !errorRango))
+    }, [granularidad, customDesde, customHasta, errorRango, onRangoValido])
 
     // Automatically recalculate Rango when temps change
     useEffect(() => {
@@ -203,7 +210,7 @@ export default function PeriodoSelector({
                         🔄
                     </button>}
 
-                    {activeSection !== 'control-insumos' && activeSection !== 'capacidad-productiva' && <button
+                    {activeSection !== 'control-insumos' && activeSection !== 'capacidad-productiva' && activeSection !== 'ganancia' && <button
                         className="btn btn-ghost btn-sm"
                         onClick={onOpenSettings}
                         title="Configurar"
@@ -212,7 +219,7 @@ export default function PeriodoSelector({
                         ⚙️
                     </button>}
 
-                    {activeSection !== 'control-insumos' && activeSection !== 'capacidad-productiva' && <button
+                    {activeSection !== 'control-insumos' && activeSection !== 'capacidad-productiva' && activeSection !== 'ganancia' && <button
                         className="btn btn-secondary btn-sm"
                         onClick={onExport}
                         disabled={loading}
@@ -237,10 +244,10 @@ export default function PeriodoSelector({
                     {activeSection === 'control-insumos' ? 'El período se define con los dos conteos físicos elegidos abajo.' : <>Mostrando datos para: <strong>{rango.label}</strong></>}
                 </div>
 
-                {(activeSection === 'pedidos' || activeSection === 'costos-produccion' || activeSection === 'capacidad-productiva') && granularidad !== 'rango' && <button type="button" className="btn btn-secondary btn-sm"
+                {(activeSection === 'ganancia' || activeSection === 'pedidos' || activeSection === 'costos-produccion' || activeSection === 'capacidad-productiva') && granularidad !== 'rango' && <button type="button" className="btn btn-secondary btn-sm"
                     onClick={() => cambiarGranularidad('rango')} disabled={loading}>Elegir rango de fechas</button>}
 
-                {activeSection !== 'pedidos' && activeSection !== 'costos-produccion' && activeSection !== 'capacidad-productiva' && activeSection !== 'control-insumos' && <div style={{
+                {activeSection !== 'ganancia' && activeSection !== 'pedidos' && activeSection !== 'costos-produccion' && activeSection !== 'capacidad-productiva' && activeSection !== 'control-insumos' && <div style={{
                     display: 'flex', 
                     alignItems: 'center', 
                     gap: 'var(--space-2)',
@@ -273,9 +280,9 @@ export default function PeriodoSelector({
             </div>
 
             {activeSection !== 'control-insumos' && granularidad === 'rango' && <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
-                <label>Desde{activeSection === 'pedidos' ? ' (Fecha Entrega)' : activeSection === 'costos-produccion' ? ' (Fecha de producción)' : ''}<input type="date" className="form-input"
+                <label>Desde{activeSection === 'ganancia' || activeSection === 'pedidos' ? ' (Fecha Entrega)' : activeSection === 'costos-produccion' ? ' (Fecha de producción)' : ''}<input type="date" className="form-input"
                     value={customDesde} onChange={e => setCustomDesde(e.target.value)} disabled={loading} /></label>
-                <label>Hasta{activeSection === 'pedidos' ? ' (Fecha Entrega)' : activeSection === 'costos-produccion' ? ' (Fecha de producción)' : ''}<input type="date" className="form-input"
+                <label>Hasta{activeSection === 'ganancia' || activeSection === 'pedidos' ? ' (Fecha Entrega)' : activeSection === 'costos-produccion' ? ' (Fecha de producción)' : ''}<input type="date" className="form-input"
                     value={customHasta} onChange={e => setCustomHasta(e.target.value)} disabled={loading} min={customDesde || undefined} /></label>
                 {errorRango && <span role="alert" style={{ color: 'var(--color-danger)', fontSize: 'var(--text-sm)' }}>{errorRango}</span>}
             </div>}
