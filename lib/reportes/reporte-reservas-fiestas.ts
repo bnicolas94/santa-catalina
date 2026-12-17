@@ -23,6 +23,7 @@ function tipoEstandar(nombre: string, presentacion: number) {
     if (clave.includes('jamon y queso')) return `${presentacion} Jamón y Queso`
     if (clave.includes('clasico')) return `${presentacion} Clásicos`
     if (clave.includes('especial')) return `${presentacion} Especiales`
+    if (clave.includes('vegetariano')) return `${presentacion} Vegetarianos`
     return `${presentacion} Otros productos`
 }
 
