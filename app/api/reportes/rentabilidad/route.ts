@@ -27,7 +27,7 @@ export async function GET(request: Request) {
                 return NextResponse.json({ error: 'Elegí un rango válido de hasta 366 días.' }, { status: 400 })
             }
             try {
-                return NextResponse.json(await obtenerGanancia(desde, hasta, ubicacionId),
+                return NextResponse.json(await obtenerGanancia(desde, hasta, ubicacionId, searchParams.get('proyeccion') === 'true'),
                     { headers: { 'Cache-Control': 'private, no-store' } })
             } catch (error) {
                 if (error instanceof Error && error.message.startsWith('Esta sede')) {

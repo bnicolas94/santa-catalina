@@ -30,12 +30,13 @@ export function resumirGanancia(reporte: ReportePedidosOnline, productos: Produc
 
 export type Ganancia = Awaited<ReturnType<typeof obtenerGanancia>>
 
-export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?: string) {
+export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?: string, proyeccion = false) {
     const { inicio, fin } = validarFiltrosPedidosOnline({ desde, hasta })
     const ubicaciones = await resolverUbicacionesSheet(ubicacionId)
     // Los gastos cargados como YYYY-MM-DD se guardan a medianoche UTC.
     const [reporte, productos, gastos, mermas, categorias, liquidaciones] = await Promise.all([
-        obtenerReportePedidosConjunto({ desde, hasta, ubicaciones, estado: 'entregado' }),
+        obtenerReportePedidosConjunto({ desde, hasta, ubicaciones,
+            estado: proyeccion ? undefined : 'entregado', proyectarPendientes: proyeccion }),
         cargarProductosReceta(),
         prisma.gastoOperativo.findMany({
             where: {
@@ -83,6 +84,8 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
     const sueldosManuales = detalle.filter(c => c.nombre.trim().toLowerCase() === 'sueldos').reduce((n, c) => n + c.cantidad, 0)
     return {
         ...resumen,
+        proyeccion, pedidosProyectados: reporte.resumen.pedidosProyectados,
+        entregados: reporte.resumen.entregados - reporte.resumen.pedidosProyectados,
         resultado: pesos(resumen.resultado - sueldos.monto),
         parcial: resumen.parcial || sueldos.estimadas > 0 || sueldosManuales > 0,
         sueldos, sueldosManuales,

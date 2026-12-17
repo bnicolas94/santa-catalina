@@ -8,12 +8,25 @@ import GastosOperativos from '../components/GastosOperativos'
 const moneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' })
 const dia = (fecha: Date) => fecha.toLocaleDateString('sv-SE')
 
-export default function GananciaSection({ rango, ubicacionId, admin, alGuardar }: {
+type Props = {
     rango: RangoFechas; ubicacionId: string; admin: boolean; alGuardar: () => void
-}) {
+}
+
+export default function GananciaSection(props: Props) {
+    const [proyeccion, setProyeccion] = useState(false)
+    return <>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '12px 0' }}>
+            <input type="checkbox" checked={proyeccion} onChange={e => setProyeccion(e.target.checked)} />
+            Proyectar ganancia incluyendo pendientes y preparando
+        </label>
+        <ResultadoGanancia key={String(proyeccion)} {...props} proyeccion={proyeccion} />
+    </>
+}
+
+function ResultadoGanancia({ rango, ubicacionId, admin, alGuardar, proyeccion }: Props & { proyeccion: boolean }) {
     const [datos, setDatos] = useState<Ganancia | null>(null)
     const [error, setError] = useState('')
-    const params = new URLSearchParams({ vista: 'ganancia', desde: dia(rango.desde), hasta: dia(rango.hasta), ubicacionId }).toString()
+    const params = new URLSearchParams({ vista: 'ganancia', desde: dia(rango.desde), hasta: dia(rango.hasta), ubicacionId, proyeccion: String(proyeccion) }).toString()
 
     useEffect(() => {
         const controller = new AbortController()
@@ -36,8 +49,8 @@ export default function GananciaSection({ rango, ubicacionId, admin, alGuardar }
 
     const d = datos
     const filas = [
-        ['Ventas entregadas', d.ventas],
-        ['Mercadería vendida', -d.mercaderia],
+        [proyeccion ? 'Ventas entregadas y por entregar' : 'Ventas entregadas', d.ventas],
+        [proyeccion ? 'Mercadería entregada y por entregar' : 'Mercadería vendida', -d.mercaderia],
         ['Gastos operativos', -d.gastos],
         ['Sueldos habituales · bruto antes de préstamos', -d.sueldos.habitual],
         ['Liquidaciones extraordinarias · bruto antes de préstamos', -d.sueldos.extraordinario],
@@ -47,12 +60,13 @@ export default function GananciaSection({ rango, ubicacionId, admin, alGuardar }
         d.resultado > 0 ? 'Ganancia estimada' : 'Resultado del período'
 
     return <section className="card" style={{ padding: 'var(--space-5)', fontVariantNumeric: 'tabular-nums' }}>
-        <h2 style={{ fontSize: '1.1rem' }}>{titulo}</h2>
+        <h2 style={{ fontSize: '1.1rem' }}>{proyeccion ? 'Proyección de ganancia' + (d.parcial ? ' · Datos incompletos' : '') : titulo}</h2>
+        {proyeccion && <p role="status">Simulación con entregados, pendientes y preparando por Fecha Entrega. Incluye ingresos y costo de mercadería previstos. Los gastos operativos, sueldos y mermas son los registrados para el período, sin estimar gastos futuros. Al cambiar esta opción se descartan cambios de clasificación sin guardar.</p>}
         <strong style={{ display: 'block', fontSize: 'clamp(1.6rem, 5vw, 2.7rem)', overflowWrap: 'anywhere',
             color: d.parcial ? 'inherit' : d.resultado < 0 ? 'var(--color-danger)' : d.resultado > 0 ? '#14744f' : 'inherit' }}>
             {moneda.format(d.resultado)}
         </strong>
-        <p>{rango.label} · {d.entregados} pedidos entregados · {d.valorados} paquetes con costo</p>
+        <p>{rango.label} · {d.entregados} pedidos entregados{proyeccion && ` · ${d.pedidosProyectados} pedidos por entregar`} · {d.valorados} paquetes con costo</p>
         {d.parcial && <div role="status" style={{ background: '#fff4d6', color: '#704400', padding: 14, borderRadius: 10, marginTop: 14 }}>
             <strong>Faltan datos para estimar la ganancia completa.</strong>
             {d.sueldos.estimadas > 0 && <p>Liquidaciones sin cierre de período identificable: {d.sueldos.estimadas}. Se asignaron a la fecha de generación.</p>}

@@ -142,6 +142,8 @@ Escritorio marca el documento de cada marco con `data-ventana-erp`. Los ajustes 
 
 ### Fechas, dinero y cantidades
 
+- Ganancia permite activar una proyección con entregados, pendientes y preparando por Fecha Entrega. Costea esos pedidos con las mismas recetas y controles de cobertura, sin modificar estados. Gastos, sueldos y mermas siguen siendo los registrados del período, sin estimación futura. La opción está apagada al abrir Ganancia.
+
 - Analíticas de RR. HH. (`/empleados/analytics`) atribuye la nómina habitual al cierre del período trabajado, no al movimiento de caja. `lib/analytics/panorama.ts` recupera períodos históricos y marca cuándo usa la fecha de generación. La sede y el área son actuales. `lib/analytics/metricas-rrhh.ts` evalúa la primera entrada de cada jornada prevista con planificación rotativa; sin marcas ni novedad no presupone ausencia. El reporte no modifica asistencia ni liquidaciones.
 
 - Ganancia muestra gastos por categoría, incluidas inactivas con historial. ADMIN puede simular y guardar varias clasificaciones en una transacción desde Reportes. `CategoriaGasto.esOperativo` rige para todas las sedes y períodos. En Costos → Categorías, ADMIN elige al crear y las altas que omiten la clasificación mantienen el valor predeterminado operativo.

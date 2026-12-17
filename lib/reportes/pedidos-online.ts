@@ -5,6 +5,7 @@ import { interpretarSaboresElegidos, saboresSheetOnline } from '@/lib/pedidos-on
 export type FiltrosPedidosOnline = {
     desde: string; hasta: string; fechaComparacion?: string; fechaReferencia?: string; origen?: string; modalidad?: string; ubicacion?: string; ubicaciones?: string[]; estado?: string; pago?: string; buscar?: string; pagina?: number; todos?: boolean; auditar?: boolean;
     excluirCerradosUbicaciones?: string[]
+    proyectarPendientes?: boolean
 }
 
 export function validarFiltrosPedidosOnline(f: FiltrosPedidosOnline) {
@@ -210,6 +211,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         mapa.set(nombre, actual)
     }
     let entregados = 0, pendientes = 0, cancelados = 0, centavos = 0, potencialCentavos = 0, conPrecio = 0, paquetesVendidos = 0, conPaquetes = 0
+    let pedidosProyectados = 0
     let paquetesExcluidos = 0, ingresoExcluidoCentavos = 0
     const buscar = normalizarTexto(f.buscar)
     for (const { origen, filas: grupo, detalle } of grupos.values()) {
@@ -222,6 +224,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         if (f.ubicacion && fila.ubicacionClave !== normalizarTexto(f.ubicacion)) continue
         if (f.ubicaciones && !f.ubicaciones.includes(fila.ubicacionClave)) continue
         if (f.estado && fila.estadoClave !== normalizarTexto(f.estado)) continue
+        if (f.proyectarPendientes && !['entregado', 'pendiente', 'preparando'].includes(fila.estadoClave)) continue
         if (f.pago && normalizarTexto(fila.pago || 'Sin medio') !== normalizarTexto(f.pago)) continue
         if (buscar && !normalizarTexto([id, detalle?.nombre, detalle?.apellido, detalle?.telefono, detalle?.direccion, detalle?.producto].join(' ')).includes(buscar)) continue
         const fecha = fechaEntregaIso(detalle?.fechaEntrega ?? '')
@@ -234,7 +237,8 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
         }
         const precioValido = Number.isFinite(fila.precio) && fila.precio > 0
         const importe = precioValido ? Math.round(fila.precio * 100) : 0
-        const esEntregado = fila.estadoClave === 'entregado'
+        const esProyectado = Boolean(f.proyectarPendientes && ['pendiente', 'preparando'].includes(fila.estadoClave))
+        const esEntregado = fila.estadoClave === 'entregado' || esProyectado
         const esCancelado = /^(cancelad[oa]|anulad[oa])$/.test(fila.estadoClave)
         const lineas = interpretarLineasPaquetes(detalle?.producto ?? '', detalle?.cantidad ?? '')
         const excluirCerrados = f.excluirCerradosUbicaciones?.includes(fila.ubicacionClave) ?? false
@@ -288,6 +292,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
             duplicado, conflicto, fila: fila.fila, cantidad: detalle?.cantidad ?? '', paquetes })
         if (conflicto || duplicado) continue
         if (esEntregado) {
+            if (esProyectado) pedidosProyectados++
             entregados++; centavos += importe
             if (precioValido) conPrecio++
             for (const sabor of sabores ?? []) {
@@ -355,7 +360,7 @@ export function calcularReportePedidosFuentes(fuentes: Fuente[], f: FiltrosPedid
     return {
         filtros: f, opciones, calidad,
         resumen: { pedidos: entregados + pendientes + cancelados,
-            entregados, pendientes, cancelados, ingresoEsperado: centavos / 100, ingresoPotencial: potencialCentavos / 100,
+            entregados, pendientes, cancelados, pedidosProyectados, ingresoEsperado: centavos / 100, ingresoPotencial: potencialCentavos / 100,
             paquetesExcluidos, ingresoExcluido: ingresoExcluidoCentavos / 100,
             conPrecio, ticketPromedio: conPrecio ? centavos / 100 / conPrecio : null,
             paquetesVendidos, conPaquetes,

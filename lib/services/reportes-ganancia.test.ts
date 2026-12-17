@@ -4,6 +4,25 @@ import { calcularReportePedidosFuentes } from '@/lib/reportes/pedidos-online'
 import { resumirGanancia } from './reportes-ganancia'
 
 const cabecera = 'ID,Fecha/Hora,Nombre,Apellido,Telefono,Direccion,Producto,Modalidad,Estado,Fecha Entrega,Observaciones,Precio,Pago,Ubicacion,Cantidad'
+
+test('proyección incluye sólo pendiente y preparando con costo, excluye duplicados y respeta entrega', () => {
+    const csv = [cabecera, fila('1', '13/11/2026'), fila('2', '13/11/2026', 'Pendiente'),
+        fila('3', '14/11/2026', 'Preparando'), fila('4', '14/11/2026', 'Cancelado'),
+        fila('5', '14/11/2026', 'Confirmado'), fila('6', '15/11/2026', 'Pendiente'),
+        fila('7', '13/11/2026', 'Preparando'), fila('7', '13/11/2026', 'Preparando')].join('\n')
+    const calcular = (proyectarPendientes: boolean) => ({ ...calcularReportePedidosFuentes([{ origen: 'Pedidos_online', csv }],
+        { desde: '2026-11-13', hasta: '2026-11-14', proyectarPendientes }), actualizado: '' })
+    const normal = resumirGanancia(calcular(false), productos, 10, 2, 0)
+    const proyectado = calcular(true)
+    const resultado = resumirGanancia(proyectado, productos, 10, 2, 0)
+    assert.equal(normal.ventas, 100)
+    assert.equal(normal.mercaderia, 24)
+    assert.equal(proyectado.resumen.pedidosProyectados, 2)
+    assert.equal(resultado.ventas, 300)
+    assert.equal(resultado.mercaderia, 72)
+    assert.equal(resultado.resultado, 216)
+    assert.equal(resultado.parcial, true)
+})
 const fila = (id: string, fecha: string, estado = 'Entregado', precio = '100') =>
     `${id},01/11/2026 10:00,Ana,Test,123,Calle,24 Jamón y Queso,Delivery,${estado},${fecha},,${precio},Efectivo,Gutierrez,24`
 const reporte = (local: string[], online: string[] = []) => ({
