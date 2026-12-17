@@ -153,7 +153,7 @@ export default function ReportSettingsModal({
                     {activeTab === 'categories' && isAdmin && (
                         <div className="fade-in">
                             <p style={{ marginBottom: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--color-gray-500)' }}>
-                                Los gastos en categorías marcadas como "Operativo" se restan de los ingresos para calcular la rentabilidad neta.
+                                Las categorías operativas se descuentan en todas las sedes y períodos. En Ganancia podés revisar importes y simular varios cambios antes de guardar.
                             </p>
                             <div style={{ maxHeight: '300px', overflowY: 'auto', paddingRight: 'var(--space-2)' }}>
                                 {categories.map(cat => (

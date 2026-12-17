@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'react-hot-toast'
 import Link from 'next/link'
+import { useSession } from 'next-auth/react'
 
 interface CategoriaGasto {
     id: string
@@ -12,6 +13,9 @@ interface CategoriaGasto {
 }
 
 export default function GestionCategoriasPage() {
+    const { data: session } = useSession()
+    const admin = (session?.user as { rol?: string })?.rol === 'ADMIN'
+    const [operativo, setOperativo] = useState('')
     const [categorias, setCategorias] = useState<CategoriaGasto[]>([])
     const [loading, setLoading] = useState(true)
 
@@ -54,6 +58,7 @@ export default function GestionCategoriasPage() {
     }
 
     function handleNew() {
+        setOperativo('')
         setForm({
             id: '',
             nombre: '',
@@ -76,7 +81,8 @@ export default function GestionCategoriasPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     nombre: form.nombre,
-                    color: form.color
+                    color: form.color,
+                    ...(!editMode && admin && { esOperativo: operativo === 'si' })
                 })
             })
 
@@ -134,7 +140,7 @@ export default function GestionCategoriasPage() {
                             <tr>
                                 <th>Atributo</th>
                                 <th>Nombre de la Categoría</th>
-                                <th>Tipo Operativo</th>
+                                <th>Impacto en Ganancia</th>
                                 <th style={{ textAlign: 'right' }}>Acciones</th>
                             </tr>
                         </thead>
@@ -159,7 +165,7 @@ export default function GestionCategoriasPage() {
                                         <td style={{ fontWeight: 'bold' }}>{c.nombre}</td>
                                         <td>
                                             <span className={`badge badge-${c.esOperativo ? 'success' : 'warning'}`}>
-                                                {c.esOperativo ? 'Costos Puros' : 'Movi. General'}
+                                                {c.esOperativo ? 'Se descuenta' : 'No se descuenta'}
                                             </span>
                                         </td>
                                         <td style={{ textAlign: 'right' }}>
@@ -184,6 +190,14 @@ export default function GestionCategoriasPage() {
                         </div>
                         <form onSubmit={handleSave}>
                             <div className="modal-body">
+                                {!editMode && (admin ? <label className="form-group">¿Se descuenta de Ganancia?
+                                    <select className="form-select" required value={operativo} onChange={e => setOperativo(e.target.value)}>
+                                        <option value="">Elegí una opción</option>
+                                        <option value="si">Sí, es un gasto operativo</option>
+                                        <option value="no">No, excluir de Ganancia</option>
+                                    </select>
+                                </label> : <p>Las categorías nuevas se descuentan de Ganancia por defecto.</p>)}
+                                {editMode && admin && <p>Para cambiar si se descuenta y revisar los importes, abrí <Link href="/reportes">Reportes → Ganancia</Link>.</p>}
                                 <div className="form-group">
                                     <label className="form-label">Nombre del gasto</label>
                                     <input 

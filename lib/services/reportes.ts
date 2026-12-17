@@ -72,12 +72,6 @@ export const updateUserReportPrefs = async (userId: string, prefs: any) => {
     } as any)
 }
 
-export const updateCategoriaOperativa = async (id: string, esOperativo: boolean) => {
-    return await prisma.categoriaGasto.update({
-        where: { id },
-        data: { esOperativo }
-    } as any)
-}
 
 /**
  * SERVICIOS DE REPORTES

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { resumenOperativo } from '@/lib/reportes/gastos-operativos'
 import { calcularConsumoPedidos, type ProductoConReceta } from '@/lib/reportes/consumo-pedidos'
 import { validarFiltrosPedidosOnline, type ReportePedidosOnline } from '@/lib/reportes/pedidos-online'
 import { cargarProductosReceta, resolverUbicacionesSheet } from './reportes-consumo-pedidos'
@@ -26,18 +27,19 @@ export function resumirGanancia(reporte: ReportePedidosOnline, productos: Produc
     }
 }
 
-export type Ganancia = ReturnType<typeof resumirGanancia>
+export type Ganancia = Awaited<ReturnType<typeof obtenerGanancia>>
 
 export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?: string) {
     const { inicio, fin } = validarFiltrosPedidosOnline({ desde, hasta })
     const ubicaciones = await resolverUbicacionesSheet(ubicacionId)
     // Los gastos cargados como YYYY-MM-DD se guardan a medianoche UTC.
-    const [reporte, productos, gastos, mermas] = await Promise.all([
+    const [reporte, productos, gastos, mermas, categorias] = await Promise.all([
         obtenerReportePedidosConjunto({ desde, hasta, ubicaciones, estado: 'entregado' }),
         cargarProductosReceta(),
-        prisma.gastoOperativo.aggregate({
+        prisma.gastoOperativo.groupBy({
+            by: ['categoriaId'],
             where: {
-                ubicacionId, categoria: { esOperativo: true },
+                ubicacionId,
                 AND: [
                     { OR: [{ fecha: new Date(desde) }, {
                         fecha: { gte: inicio, lt: fin, not: new Date(fin.toISOString().slice(0, 10)) },
@@ -46,8 +48,21 @@ export async function obtenerGanancia(desde: string, hasta: string, ubicacionId?
                 ],
             },
             _sum: { monto: true },
+            _count: true,
         }),
         getMermasPeriodo(inicio, new Date(fin.getTime() - 1), ubicacionId),
+        prisma.categoriaGasto.findMany({
+            select: { id: true, nombre: true, esOperativo: true, activo: true },
+            orderBy: { nombre: 'asc' },
+        }),
     ])
-    return resumirGanancia(reporte, productos, gastos._sum.monto ?? 0, mermas.resumen.costoTotal, mermas.resumen.estimados)
+    const porCategoria = new Map(gastos.map(g => [g.categoriaId, g]))
+    const detalle = categorias.map(c => {
+        const g = porCategoria.get(c.id)
+        return { ...c, monto: g?._sum.monto ?? 0, cantidad: g?._count ?? 0 }
+    }).sort((a, b) => b.monto - a.monto)
+    return {
+        ...resumirGanancia(reporte, productos, resumenOperativo(detalle).gastos, mermas.resumen.costoTotal, mermas.resumen.estimados),
+        categorias: detalle,
+    }
 }

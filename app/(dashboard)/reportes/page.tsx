@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { toast } from 'react-hot-toast'
 import {
     Chart as ChartJS, CategoryScale, LinearScale, BarElement,
     LineElement, PointElement, Title, Tooltip, Legend, ArcElement, Filler
@@ -162,15 +163,20 @@ export default function ReportesPage() {
     }
 
     async function handleUpdateCategory(id: string, esOperativo: boolean) {
-        setMetadata(prev => ({
-            ...prev,
-            categoriasGasto: prev.categoriasGasto.map(c => c.id === id ? { ...c, esOperativo } : c)
-        }))
-        await fetch('/api/reportes/categorias', {
-            method: 'POST',
-            body: JSON.stringify({ id, esOperativo })
-        })
-        fetchData() // Refrescar datos ya que cambia el cálculo
+        const nombre = metadata.categoriasGasto.find(c => c.id === id)?.nombre
+        if (!confirm(`¿${esOperativo ? 'Descontar' : 'Dejar de descontar'} «${nombre}» en todas las sedes y períodos, incluidos los anteriores?`)) return
+        try {
+            const res = await fetch('/api/reportes/categorias', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, esOperativo })
+            })
+            if (!res.ok) toast.error((await res.json()).error || 'No se pudo guardar.')
+            else toast.success('Clasificación guardada')
+        } catch {
+            toast.error('No se pudo confirmar el guardado.')
+        }
+        fetchMetadata()
+        fetchData()
     }
 
     async function handleUpdateGlobalConfig(clave: string, valor: any) {
@@ -339,7 +345,8 @@ export default function ReportesPage() {
                 <>
                     {activeSection === 'ganancia' && (rangoValido
                         ? <GananciaSection key={JSON.stringify([rangoFechas.label, ubicacionId, revisionGanancia])}
-                            rango={rangoFechas} ubicacionId={ubicacionId} />
+                            rango={rangoFechas} ubicacionId={ubicacionId} admin={isAdmin}
+                            alGuardar={() => { setRevisionGanancia(n => n + 1); fetchMetadata() }} />
                         : <p>Completá ambas fechas con un rango válido para calcular la ganancia.</p>)}
 
                     {activeSection === 'dashboard' && (

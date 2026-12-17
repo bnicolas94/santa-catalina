@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { updateCategoriaOperativa } from '@/lib/services/reportes'
+import { validarCambiosOperativos } from '@/lib/reportes/gastos-operativos'
 import { revalidateTag } from 'next/cache'
 
 export async function GET() {
@@ -21,24 +21,31 @@ export async function GET() {
 export async function POST(request: Request) {
     try {
         const session = await getServerSession(authOptions)
-        if ((session?.user as any)?.rol !== 'ADMIN') {
+        if (!session) return NextResponse.json({ error: 'Iniciá sesión.' }, { status: 401 })
+        if ((session.user as { rol?: string })?.rol !== 'ADMIN') {
             return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
         }
 
-        const { id, esOperativo } = await request.json()
-        if (!id) return NextResponse.json({ error: 'ID requerido' }, { status: 400 })
-
-        await updateCategoriaOperativa(id, esOperativo)
+        const cambios = validarCambiosOperativos(await request.json().catch(() => null))
+        if (!cambios) return NextResponse.json({ error: 'Revisá las categorías seleccionadas.' }, { status: 400 })
+        await prisma.$transaction(cambios.map(({ id, esOperativo }) => prisma.categoriaGasto.update({
+            where: { id, esOperativo: !esOperativo },
+            data: { esOperativo },
+            select: { id: true },
+        })))
         
         // Invalidar caché de reportes
         try {
-            revalidateTag('reportes', 'default')
+            revalidateTag('reportes', { expire: 0 })
         } catch (e) {
             console.error('Error revalidating tag:', e)
         }
 
         return NextResponse.json({ success: true })
     } catch (error) {
+        if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') {
+            return NextResponse.json({ error: 'Una categoría cambió. Actualizá el reporte antes de volver a intentar.' }, { status: 409 })
+        }
         console.error('Error updating category:', error)
         return NextResponse.json({ error: 'Error al actualizar categoría' }, { status: 500 })
     }

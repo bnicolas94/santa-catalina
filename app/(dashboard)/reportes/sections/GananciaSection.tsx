@@ -3,11 +3,14 @@
 import { useEffect, useState } from 'react'
 import type { Ganancia } from '@/lib/services/reportes-ganancia'
 import type { RangoFechas } from '../utils/dateUtils'
+import GastosOperativos from '../components/GastosOperativos'
 
 const moneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' })
 const dia = (fecha: Date) => fecha.toLocaleDateString('sv-SE')
 
-export default function GananciaSection({ rango, ubicacionId }: { rango: RangoFechas; ubicacionId: string }) {
+export default function GananciaSection({ rango, ubicacionId, admin, alGuardar }: {
+    rango: RangoFechas; ubicacionId: string; admin: boolean; alGuardar: () => void
+}) {
     const [datos, setDatos] = useState<Ganancia | null>(null)
     const [error, setError] = useState('')
     const params = new URLSearchParams({ vista: 'ganancia', desde: dia(rango.desde), hasta: dia(rango.hasta), ubicacionId }).toString()
@@ -61,6 +64,7 @@ export default function GananciaSection({ rango, ubicacionId }: { rango: RangoFe
                 <span>{nombre}</span><strong>{moneda.format(importe || 0)}</strong>
             </div>)}
         </div>
+        <GastosOperativos categorias={d.categorias} admin={admin} alGuardar={alGuardar} />
         <div style={{ fontSize: 'var(--text-sm)', lineHeight: 1.65 }}>
             <p>Google Sheets · Pedidos comunes y online por fecha de entrega. Lectura del {new Date(d.actualizado).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}.</p>
             <p>La mercadería se estima con recetas y precios actuales. Sólo se descuentan gastos clasificados como operativos y mermas registradas en el ERP.</p>
