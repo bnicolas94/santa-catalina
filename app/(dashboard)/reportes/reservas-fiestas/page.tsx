@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import * as XLSX from 'xlsx'
+import { excelFiestas } from '@/lib/reportes/excel-fiestas'
 import type { calcularReporteReservasFiestas } from '@/lib/reportes/reporte-reservas-fiestas'
 
 type Datos = ReturnType<typeof calcularReporteReservasFiestas> & { actualizado: string; fuente: string; calidad: { sinFechaEntrega: number; duplicados: number; conflictos: number }; insumosSemanales: ReturnType<typeof import('@/lib/reportes/insumos-reservas-fiestas').calcularInsumosSemanalesFiestas> }
@@ -62,14 +62,11 @@ export default function ReservasFiestasPage() {
     }
     const exportarExcel = () => {
         if (!datos) return
-        const libro = XLSX.utils.book_new()
-        const agregar = (nombre: string, filas: unknown[][]) => XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), nombre)
-        agregar('Resumen diario', [['Fecha', 'Pedidos', 'Paquetes', 'Planchas', 'Estándar', 'Personalizados', 'Planchas premium', 'Planchas comunes', 'Sin desglose'], ...dias.map(x => [x.fecha, x.pedidos, x.paquetes, x.planchas, x.estandar, x.personalizados, x.premium, x.comunes, x.sinDesglose])])
-        agregar('Presentaciones', [['Paquete', 'Villa Elisa', 'Gutiérrez', 'Sin clasificar', 'Paquetes', 'Planchas'], ...datos.porPaquete.map(x => [x.nombre, x.villaElisa, x.gutierrez, x.sinClasificar, x.paquetes, x.planchas])])
-        agregar('Sabores', [['Sabor', 'Tipo', 'Villa Elisa', 'Gutiérrez', 'Sin clasificar', 'Planchas'], ...datos.porSabor.map(x => [x.nombre, x.tipo, x.villaElisa, x.gutierrez, x.sinClasificar, x.planchas])])
-        agregar('Insumos semanales', [['Semana desde', 'Semana hasta', 'Insumo', 'Cantidad estimada', 'Unidad'], ...datos.insumosSemanales.flatMap(semana => semana.insumos.map(insumo => [semana.desde, semana.hasta, insumo.nombre, insumo.cantidad, insumo.unidad]))])
-        agregar('Pendientes', [['Semana desde', 'Semana hasta', 'Detalle'], ...datos.insumosSemanales.flatMap(semana => semana.pendientes.map(motivo => [semana.desde, semana.hasta, motivo]))])
-        XLSX.writeFile(libro, `reservas-fiestas-${desde}-${hasta}.xlsx`)
+        const enlace = document.createElement('a')
+        enlace.href = URL.createObjectURL(new Blob([excelFiestas(datos, dias)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+        enlace.download = `reservas-fiestas-${desde}-${hasta}.xlsx`
+        enlace.click()
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 30000)
     }
     const cambiarAnio = (valor: number) => {
         if (!Number.isInteger(valor) || valor < 2026 || valor > 2100) return
