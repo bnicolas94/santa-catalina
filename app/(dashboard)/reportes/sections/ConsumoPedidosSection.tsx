@@ -15,8 +15,8 @@ import type { obtenerConsumoConsolidado } from '@/lib/services/reportes-consumo-
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
-function ConsumoConsolidado({ desde, hasta, revision }: { desde: string; hasta: string; revision: string }) {
-    const consulta = new URLSearchParams({ desde, hasta, vista: 'consolidado' }).toString()
+function ConsumoConsolidado({ desde, hasta, revision, proyectarPendientes }: { desde: string; hasta: string; revision: string; proyectarPendientes: string }) {
+    const consulta = new URLSearchParams({ desde, hasta, vista: 'consolidado', proyectarPendientes }).toString()
     const clave = `${consulta}:${revision}`
     const [resultado, setResultado] = useState<{
         clave: string; filas?: Awaited<ReturnType<typeof obtenerConsumoConsolidado>>; error?: string
@@ -37,7 +37,7 @@ function ConsumoConsolidado({ desde, hasta, revision }: { desde: string; hasta: 
 
     return <section className="card" style={{ padding: 20 }}>
         <h3>Consumo consolidado por insumo</h3>
-        <p>Villa Elisa incluye todas las ventas entregadas. Gutiérrez suma los personalizados y Elegidos entregados, tanto de Retiro como de Delivery. Los paquetes estándar de Local 1 se contabilizan en Fábrica a través de los lotes de Costos de producción.</p>
+        <p>Villa Elisa incluye las ventas del alcance seleccionado. Gutiérrez suma los personalizados y Elegidos del mismo alcance, tanto de Retiro como de Delivery. Los paquetes estándar de Local 1 se contabilizan en Fábrica a través de los lotes de Costos de producción.</p>
         <p>El rango usa Fecha Entrega para ventas y fecha de producción para lotes. Esta vista abarca ambas sucursales y todas las fábricas. Las cantidades son teóricas y sólo incluyen insumos identificables con las recetas vigentes.</p>
         {resultado?.clave !== clave ? <p role="status">Calculando consumo consolidado…</p> :
             resultado.error ? <p role="alert">{resultado.error}</p> :
@@ -67,7 +67,8 @@ const diaArgentina = (fecha: Date) => new Intl.DateTimeFormat('en-CA', {
 const dinero = (valor: number) => valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
 const cantidad = (valor: number) => valor.toLocaleString('es-AR', { maximumFractionDigits: 3 })
 
-export default function ConsumoPedidosSection({ rango, ubicacionId, origen, modalidad, revision, onOrigenChange, onModalidadChange }: {
+export default function ConsumoPedidosSection({ rango, ubicacionId, origen, modalidad, revision, onOrigenChange, onModalidadChange, proyeccion, setProyeccion }: {
+    proyeccion: boolean; setProyeccion: (valor: boolean) => void
     rango: RangoFechas; ubicacionId: string; origen: string; modalidad: string; revision: number
     onOrigenChange: (valor: string) => void; onModalidadChange: (valor: string) => void
 }) {
@@ -78,7 +79,7 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
     const [vista, setVista] = useState<'mix' | 'indicadores' | 'insumos' | 'calidad' | 'consolidado'>('mix')
     const [modoMix, setModoMix] = useState<ModoProductMix>('lista')
     const params = new URLSearchParams({ desde: diaArgentina(rango.desde), hasta: diaArgentina(rango.hasta),
-        origen, modalidad, ubicacionId })
+        origen, modalidad, ubicacionId, proyectarPendientes: String(proyeccion) })
     const clave = `${params}:${revision}:${revisionRecetas}`
     const cargando = resultado?.clave !== clave
     const data = cargando ? null : resultado?.data
@@ -133,6 +134,8 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRevisionRecetas(valor => valor + 1)}>Actualizar cálculo</button>
             <Link href="/reportes/pedidos-conjunto" className="btn btn-secondary btn-sm">Ver detalle de pedidos</Link>
         </div>
+        <label style={{ display: 'flex', gap: 10, margin: '14px 0' }}><input type="checkbox" checked={proyeccion} onChange={e => setProyeccion(e.target.checked)} />Proyectar pedidos e insumos incluyendo pendientes y preparando</label>
+        {proyeccion && <p role="status">Proyección de entregados, pendientes y preparando por Fecha Entrega. Incluye el consumo teórico de esos pedidos y se aplica a ambos períodos al comparar. El consolidado conserva los lotes de fábrica registrados, sin proyectar producción futura.</p>}
         <nav role="tablist" aria-label="Vistas de pedidos e insumos" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
             {([
                 ['mix', 'Product Mix'], ['indicadores', 'Indicadores'],
@@ -142,7 +145,7 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
                 className={`btn btn-sm ${vista === claveVista ? 'btn-primary' : 'btn-secondary'}`}
                 onClick={() => setVista(claveVista)}>{etiqueta}</button>)}
         </nav>
-        {consolidado && <ConsumoConsolidado desde={diaArgentina(rango.desde)} hasta={diaArgentina(rango.hasta)} revision={`${revision}:${revisionRecetas}`} />}
+        {consolidado && <ConsumoConsolidado desde={diaArgentina(rango.desde)} hasta={diaArgentina(rango.hasta)} revision={`${revision}:${revisionRecetas}`} proyectarPendientes={String(proyeccion)} />}
         {!consolidado && cargando && <div className="empty-state"><div className="spinner" /><p>Calculando consumo de insumos...</p></div>}
         {!consolidado && !cargando && resultado?.error && <div className="card" style={{ padding: 20, color: 'var(--color-danger)' }}>{resultado.error}</div>}
         {!consolidado && data && <>
@@ -151,7 +154,7 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
             </p>
             {vista === 'mix' && <ProductMixTable mix={data.productMix} sabores={data.porSaborElegido}
                 sinDetalle={data.calidad.sinSaboresElegidos} ventasRapidas={data.calidad.ventasRapidasPersonalizadas}
-                filtros={{ desde: diaArgentina(rango.desde), hasta: diaArgentina(rango.hasta), origen, modalidad, ubicacionId }}
+                filtros={{ desde: diaArgentina(rango.desde), hasta: diaArgentina(rango.hasta), origen, modalidad, ubicacionId, proyectarPendientes: String(proyeccion) }}
                 modo={modoMix} setModo={setModoMix} />}
             {vista === 'indicadores' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14, marginBottom: 18 }}>
                 {[
@@ -165,10 +168,10 @@ export default function ConsumoPedidosSection({ rango, ubicacionId, origen, moda
             </div>}
             {vista === 'calidad' && <div className="card" style={{ padding: 20, marginBottom: 18 }}>
                 <h3 style={{ marginTop: 0 }}>Cobertura del cálculo</h3>
-                <p>{cantidad(data.resumen.paquetesValorados)} paquetes con receta y precio completo; {cantidad(data.resumen.paquetesSinCosto)} paquetes sin costo calculable. {data.calidad.sinPaquetes} pedidos entregados tienen Producto o Cantidad sin clasificar.</p>
+                <p>{cantidad(data.resumen.paquetesValorados)} paquetes con receta y precio completo; {cantidad(data.resumen.paquetesSinCosto)} paquetes sin costo calculable. {data.calidad.sinPaquetes} pedidos incluidos tienen Producto o Cantidad sin clasificar.</p>
                 <p>Calidad del Sheet: {data.calidad.sinPrecio} filas sin precio válido, {data.calidad.duplicados} IDs duplicados y {data.calidad.conflictos} IDs con datos contradictorios en el período. {data.calidad.sinFechaEntrega} IDs sin Fecha Entrega válida quedan fuera de los períodos.</p>
                 <p>Planchas personalizadas: {data.porSaborElegido.reduce((total, sabor) => total + sabor.planchas, 0).toLocaleString('es-AR')} con sabor identificado; {data.calidad.sinSaboresElegidos} pedidos sin detalle de sabores válido. Los pedidos se valoran cuando cada sabor tiene insumos cargados, junto con el empaque y los precios; revisá que las fichas incluyan todos los ingredientes.</p>
-                <p>De {dinero(data.resumen.ingresoEsperado)} incluidos en este cálculo, {dinero(data.resumen.ingresoConCosto)} corresponden a paquetes con costo calculable y {dinero(data.resumen.ingresoSinCosto)} no tienen costo comparable. El margen usa sólo paquetes con precio y costo calculables; el consumo incluye además paquetes entregados sin precio.</p>
+                <p>De {dinero(data.resumen.ingresoEsperado)} incluidos en este cálculo, {dinero(data.resumen.ingresoConCosto)} corresponden a paquetes con costo calculable y {dinero(data.resumen.ingresoSinCosto)} no tienen costo comparable. El margen usa sólo paquetes con precio y costo calculables; el consumo incluye además paquetes incluidos sin precio.</p>
                 <p>Período anterior equivalente: {cantidad(data.resumen.paquetesAnteriores)} paquetes clasificables y {dinero(data.resumen.costoAnterior)} de consumo valorado con las mismas recetas y precios actuales.</p>
                 <small>El costo usa la ficha técnica y el precio actual de cada insumo, incluida la merma configurada. Es una estimación de insumos asociados a los paquetes vendidos: no equivale a compras, stock consumido real ni dinero cobrado. En pedidos mixtos, el precio se atribuye por cantidad de sándwiches. Los importes históricos pueden cambiar si cambian las recetas o los precios.</small>
             </div>}

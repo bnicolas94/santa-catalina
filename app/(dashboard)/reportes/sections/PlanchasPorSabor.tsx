@@ -10,7 +10,7 @@ export default function PlanchasPorSabor({ sabores, sinDetalle, desde, hasta }: 
 
     return <div>
         <h4 style={{ marginTop: 0 }}>Planchas vendidas por sabor elegido</h4>
-        <p>Pedidos entregados de Elegidos y Personalizados con <strong>Fecha Entrega del {desde} al {hasta}</strong>. Incluye Local y Online según los filtros de arriba.</p>
+        <p>Pedidos incluidos de Elegidos y Personalizados con <strong>Fecha Entrega del {desde} al {hasta}</strong>. Incluye Local y Online según los filtros de arriba.</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginBottom: 16 }}>
             <span><strong>{cantidad(total)}</strong> planchas con sabor identificado</span>
             <span><strong>{sabores.length}</strong> sabores vendidos</span>

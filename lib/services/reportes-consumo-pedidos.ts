@@ -6,7 +6,7 @@ import { calcularAuditoriaPedidos } from '@/lib/reportes/auditoria-pedidos'
 import { obtenerReportePedidosConjunto } from './reportes-pedidos-conjunto'
 import { obtenerCostosProduccion } from './reportes-costos-produccion'
 
-export async function obtenerConsumoConsolidado(input: { desde: string; hasta: string }) {
+export async function obtenerConsumoConsolidado(input: { desde: string; hasta: string; proyectarPendientes?: boolean }) {
     const [mapeos, productos, produccion] = await Promise.all([
         prisma.integracionSheetSucursal.findMany({
             where: { activo: true, ubicacion: { tipo: 'LOCAL' } },
@@ -41,7 +41,7 @@ export async function obtenerConsumoConsolidado(input: { desde: string; hasta: s
 }
 
 export async function obtenerConsumoPedidos(input: {
-    desde: string; hasta: string; origen?: string; modalidad?: string; ubicacionId?: string
+    desde: string; hasta: string; origen?: string; modalidad?: string; ubicacionId?: string; proyectarPendientes?: boolean
 }) {
     const [ubicaciones, excluirCerradosUbicaciones, productos] = await Promise.all([
         resolverUbicacionesSheet(input.ubicacionId), resolverUbicacionesLocalesGutierrez(), cargarProductosReceta(),
@@ -50,6 +50,7 @@ export async function obtenerConsumoPedidos(input: {
             desde: input.desde, hasta: input.hasta, origen: input.origen,
             modalidad: input.modalidad, ubicaciones, pagina: 1, todos: true, auditar: true,
             excluirCerradosUbicaciones,
+            proyectarPendientes: input.proyectarPendientes,
         })
     const consumo = calcularConsumoPedidos(reporte, productos)
     return {

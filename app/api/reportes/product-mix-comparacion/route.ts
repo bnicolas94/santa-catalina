@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const input = { desde: params.get('desde') ?? '', hasta: params.get('hasta') ?? '',
         desdeReferencia: params.get('desdeReferencia') ?? '', hastaReferencia: params.get('hastaReferencia') ?? '',
         origen: params.get('origen') ?? '', modalidad: params.get('modalidad') ?? '',
-        ubicacionId: params.get('ubicacionId') ?? '' }
+        ubicacionId: params.get('ubicacionId') ?? '', proyectarPendientes: params.get('proyectarPendientes') === 'true' }
     try {
         validarFiltrosPedidosOnline({ desde: input.desde, hasta: input.hasta })
         validarFiltrosPedidosOnline({ desde: input.desdeReferencia, hasta: input.hastaReferencia })

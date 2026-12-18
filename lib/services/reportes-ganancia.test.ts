@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { calcularReportePedidosFuentes } from '@/lib/reportes/pedidos-online'
 import { resumirGanancia } from './reportes-ganancia'
+import { calcularConsumoPedidos } from '@/lib/reportes/consumo-pedidos'
+import { calcularProductMix } from '@/lib/reportes/product-mix'
+import { calcularAuditoriaPedidos } from '@/lib/reportes/auditoria-pedidos'
 
 const cabecera = 'ID,Fecha/Hora,Nombre,Apellido,Telefono,Direccion,Producto,Modalidad,Estado,Fecha Entrega,Observaciones,Precio,Pago,Ubicacion,Cantidad'
 
@@ -22,6 +25,14 @@ test('proyección incluye sólo pendiente y preparando con costo, excluye duplic
     assert.equal(resultado.mercaderia, 72)
     assert.equal(resultado.resultado, 216)
     assert.equal(resultado.parcial, true)
+    const consumo = calcularConsumoPedidos(proyectado, productos)
+    assert.equal(consumo.resumen.paquetesVendidos, 3)
+    assert.equal(consumo.resumen.costoEstimado, 72)
+    assert.equal(calcularProductMix(proyectado, productos).filas.length, 1)
+    const incompleto = calcularConsumoPedidos(proyectado, [])
+    const auditoria = calcularAuditoriaPedidos(proyectado, incompleto)
+    assert.ok(auditoria.incidencias.some(i => i.id === '2' && i.impacto === 'sin_costo'))
+    assert.ok(auditoria.incidencias.some(i => i.id === '3' && i.impacto === 'sin_costo'))
 })
 const fila = (id: string, fecha: string, estado = 'Entregado', precio = '100') =>
     `${id},01/11/2026 10:00,Ana,Test,123,Calle,24 Jamón y Queso,Delivery,${estado},${fecha},,${precio},Efectivo,Gutierrez,24`

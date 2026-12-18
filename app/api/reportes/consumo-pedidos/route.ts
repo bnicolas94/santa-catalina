@@ -14,6 +14,7 @@ export async function GET(request: Request) {
         desde: params.get('desde') ?? '', hasta: params.get('hasta') ?? '',
         origen: params.get('origen') ?? '', modalidad: params.get('modalidad') ?? '',
         ubicacionId: params.get('ubicacionId') ?? '',
+        proyectarPendientes: params.get('proyectarPendientes') === 'true',
     }
     try {
         validarFiltrosPedidosOnline(input)
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
     }
     try {
         const data = params.get('vista') === 'consolidado'
-            ? await obtenerConsumoConsolidado({ desde: input.desde, hasta: input.hasta })
+            ? await obtenerConsumoConsolidado({ desde: input.desde, hasta: input.hasta, proyectarPendientes: input.proyectarPendientes })
             : await obtenerConsumoPedidos(input)
         return NextResponse.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
     } catch (error) {

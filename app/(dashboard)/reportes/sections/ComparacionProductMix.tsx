@@ -5,7 +5,7 @@ import { diasRangoIso, rangoAnteriorIgualDuracion, type compararProductMix } fro
 
 type Comparacion = ReturnType<typeof compararProductMix>
 type InsumoComparado = Comparacion['insumos'][number]
-type Filtros = { desde: string; hasta: string; origen: string; modalidad: string; ubicacionId: string }
+type Filtros = { desde: string; hasta: string; origen: string; modalidad: string; ubicacionId: string; proyectarPendientes: string }
 const numero = (valor: number) => valor.toLocaleString('es-AR', { maximumFractionDigits: 5 })
 const dinero = (valor: number) => valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
 const diferencia = (valor: number, moneda = false) => `${valor > 0 ? '+' : ''}${moneda ? dinero(valor) : numero(valor)}`

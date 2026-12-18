@@ -198,10 +198,11 @@ function exportCostosProduccion(wb: XLSX.WorkBook, data: ReturnType<typeof calcu
     XLSX.utils.book_append_sheet(wb, pendientes, 'Pendientes')
 }
 
-function exportPedidosInsumos(wb: XLSX.WorkBook, data: ReturnType<typeof calcularConsumoPedidos> & { filtros: { desde: string; hasta: string }; porSaborElegido: ReportePedidosOnline['porSaborElegido']; productMix: ReturnType<typeof calcularProductMix> }) {
+function exportPedidosInsumos(wb: XLSX.WorkBook, data: ReturnType<typeof calcularConsumoPedidos> & { filtros: { desde: string; hasta: string; proyectarPendientes?: boolean }; porSaborElegido: ReportePedidosOnline['porSaborElegido']; productMix: ReturnType<typeof calcularProductMix> }) {
     const r = data.resumen
     const resumen = XLSX.utils.aoa_to_sheet([
         ['Pedidos e insumos', `${data.filtros.desde} a ${data.filtros.hasta}`],
+        ['Estados incluidos', data.filtros.proyectarPendientes ? 'Proyección con entregados, pendientes y preparando' : 'Sólo entregados'],
         ['Ingreso esperado', r.ingresoEsperado], ['Paquetes vendidos', r.paquetesVendidos],
         ['Costo teórico valorado', r.costoEstimado], ['Paquetes valorados', r.paquetesValorados],
         ['Paquetes sin costo calculable', r.paquetesSinCosto], ['Ingreso sin costo comparable', r.ingresoSinCosto],

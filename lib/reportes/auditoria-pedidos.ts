@@ -45,7 +45,7 @@ export function calcularAuditoriaPedidos(reporte: ReportePedidosOnline, consumo:
             agregar(pedido, 'datos_ambiguos', 'ID duplicado en el Sheet')
             continue
         }
-        if (normalizarTexto(registro.estado) !== 'entregado') continue
+        if (!(reporte.filtros.proyectarPendientes ? ['entregado', 'pendiente', 'preparando'] : ['entregado']).includes(normalizarTexto(registro.estado))) continue
         if (registro.paquetes === null) {
             agregar(pedido, 'sin_paquetes', motivoSinPaquetes(registro.producto, registro.cantidad))
         } else {

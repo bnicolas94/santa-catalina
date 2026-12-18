@@ -5,10 +5,11 @@ import { cargarProductosReceta, resolverUbicacionesSheet, resolverUbicacionesLoc
 
 export async function obtenerComparacionProductMix(input: {
     desde: string; hasta: string; desdeReferencia: string; hastaReferencia: string;
-    origen?: string; modalidad?: string; ubicacionId?: string
+    origen?: string; modalidad?: string; ubicacionId?: string; proyectarPendientes?: boolean
 }) {
     const ubicaciones = await resolverUbicacionesSheet(input.ubicacionId)
     const filtros = { origen: input.origen, modalidad: input.modalidad, ubicaciones,
+        proyectarPendientes: input.proyectarPendientes,
         excluirCerradosUbicaciones: await resolverUbicacionesLocalesGutierrez() }
     const [principal, productos] = await Promise.all([
         obtenerReportePedidosConjunto({ ...filtros, desde: input.desde, hasta: input.hasta }),

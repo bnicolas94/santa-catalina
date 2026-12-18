@@ -14,14 +14,14 @@ export type ModoProductMix = 'lista' | 'sabores' | 'matriz' | 'comparacion'
 
 export default function ProductMixTable({ mix, sabores, sinDetalle, ventasRapidas, filtros, modo, setModo }: { mix: Mix;
     sabores: ReportePedidosOnline['porSaborElegido']; sinDetalle: number; ventasRapidas: number;
-    filtros: { desde: string; hasta: string; origen: string; modalidad: string; ubicacionId: string };
+    filtros: { desde: string; hasta: string; origen: string; modalidad: string; ubicacionId: string; proyectarPendientes: string };
     modo: ModoProductMix; setModo: (modo: ModoProductMix) => void }) {
     const [seleccion, setSeleccion] = useState('')
     const filaActiva = mix.filas.find(fila => fila.clave === seleccion) ?? mix.filas[0]
     const totales = new Map(mix.totales.map(item => [item.id, item]))
     return <div className="card" style={{ padding: 20, marginBottom: 18 }}>
         <h3 style={{ marginTop: 0 }}>Product Mix</h3>
-        <p>Paquetes entregados y consumo teórico calculado con las fichas actuales. Los totales por insumo están al final.</p>
+        <p>Paquetes del alcance seleccionado y consumo teórico calculado con las fichas actuales. Los totales por insumo están al final.</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginBottom: 16 }}>
             <span><strong>{cantidad(mix.paquetes)}</strong> paquetes clasificados</span>
             <span><strong>{cantidad(sabores.reduce((total, sabor) => total + sabor.planchas, 0))}</strong> planchas por sabor identificado</span>

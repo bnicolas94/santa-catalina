@@ -93,6 +93,7 @@ export default function ReportesPage() {
     const [incluirTodosLosEstados, setIncluirTodosLosEstados] = useState(false)
     const [pedidosOrigen, setPedidosOrigen] = useState('')
     const [pedidosModalidad, setPedidosModalidad] = useState('')
+    const [proyectarPedidos, setProyectarPedidos] = useState(false)
     const [pedidosRevision, setPedidosRevision] = useState(0)
     const [costosProduccionRevision, setCostosProduccionRevision] = useState(0)
     const [capacidadRevision, setCapacidadRevision] = useState(0)
@@ -275,7 +276,7 @@ export default function ReportesPage() {
             try {
                 const query = new URLSearchParams({ desde: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(rangoFechas.desde),
                     hasta: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(rangoFechas.hasta),
-                    origen: pedidosOrigen, modalidad: pedidosModalidad, ubicacionId })
+                    origen: pedidosOrigen, modalidad: pedidosModalidad, ubicacionId, proyectarPendientes: String(proyectarPedidos) })
                 const res = await fetch(`/api/reportes/consumo-pedidos?${query}`)
                 if (res.ok) exportReportToExcel(await res.json(), 'pedidos-insumos', mesTag, anioTag)
             } catch (err) { console.error('Error exporting pedidos e insumos:', err) }
@@ -381,6 +382,7 @@ export default function ReportesPage() {
 
                     {activeSection === 'pedidos' && (
                         <ConsumoPedidosSection rango={rangoFechas} ubicacionId={ubicacionId}
+                            proyeccion={proyectarPedidos} setProyeccion={setProyectarPedidos}
                             origen={pedidosOrigen} modalidad={pedidosModalidad} revision={pedidosRevision}
                             onOrigenChange={setPedidosOrigen} onModalidadChange={setPedidosModalidad} />
                     )}
