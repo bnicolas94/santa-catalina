@@ -3,9 +3,10 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { excelFiestas } from '@/lib/reportes/excel-fiestas'
-import type { calcularReporteReservasFiestas } from '@/lib/reportes/reporte-reservas-fiestas'
+import type { obtenerReporteReservasFiestas } from '@/lib/services/reporte-reservas-fiestas.service'
 
-type Datos = ReturnType<typeof calcularReporteReservasFiestas> & { actualizado: string; fuente: string; calidad: { sinFechaEntrega: number; duplicados: number; conflictos: number }; insumosSemanales: ReturnType<typeof import('@/lib/reportes/insumos-reservas-fiestas').calcularInsumosSemanalesFiestas> }
+type Datos = Awaited<ReturnType<typeof obtenerReporteReservasFiestas>>
+const pesos = (valor: number | null) => valor == null ? 'Sin calcular' : valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
 const numero = (valor: number) => valor.toLocaleString('es-AR')
 const ubicaciones = (valor: { villaElisa: number; gutierrez: number; sinClasificar: number }) => `Villa Elisa ${numero(valor.villaElisa)} · Gutiérrez ${numero(valor.gutierrez)}${valor.sinClasificar ? ` · Sin clasificar ${numero(valor.sinClasificar)}` : ''}`
 const fecha = (valor: string) => new Date(`${valor}T12:00:00Z`).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', timeZone: 'UTC' })
@@ -111,13 +112,15 @@ export default function ReservasFiestasPage() {
             </div>
             <section className="card" style={{ padding: 20, marginTop: 16 }}>
                 <h2 style={{ fontSize: 20, marginTop: 0 }}>Insumos para las reservas por semana</h2>
-                <p>Consumo estimado con las recetas vigentes, agrupado de lunes a domingo por fecha de entrega. Se aplican los filtros del reporte.</p>
+                {datos.insumosSemanales.length > 0 && <p style={{ fontSize: 19 }}><strong>Costo estimado del período {datos.insumosSemanales.some(s => s.pendientes.length) && '(parcial)'} · {pesos(datos.costoPeriodo)}</strong></p>}
+                <p>Insumos y empaques a precios actuales, con la merma de cada ficha. Se agrupan de lunes a domingo por fecha de entrega. El costo parcial suma sólo lo que pudo valorarse.</p>
                 {!datos.insumosSemanales.length && <p>No hay reservas para calcular en este rango.</p>}
                 {datos.insumosSemanales.map(semana => <div key={semana.desde} style={{ marginTop: 16 }}>
                     <h3>{fecha(semana.desde)} al {fecha(semana.hasta)}</h3>
                     {semana.insumos.length ? <div style={{ overflowX: 'auto' }}><table className="table" style={{ width: '100%' }}>
-                        <thead><tr><th>Insumo</th><th>Cantidad estimada</th><th>Unidad</th></tr></thead>
-                        <tbody>{semana.insumos.map(insumo => <tr key={insumo.id}><th scope="row">{insumo.nombre}</th><td>{insumo.cantidad.toLocaleString('es-AR', { maximumFractionDigits: 4 })}</td><td>{insumo.unidad}</td></tr>)}</tbody>
+                        <thead><tr><th>Insumo</th><th>Cantidad estimada</th><th>Unidad</th><th>Precio unitario</th><th>Costo estimado</th></tr></thead>
+                        <tbody>{semana.insumos.map(insumo => <tr key={insumo.id}><th scope="row">{insumo.nombre}</th><td>{insumo.cantidad.toLocaleString('es-AR', { maximumFractionDigits: 4 })}</td><td>{insumo.unidad}</td><td>{insumo.precioUnitario == null ? 'Sin precio' : pesos(insumo.precioUnitario)}</td><td>{pesos(insumo.costo)}</td></tr>)}</tbody>
+                        <tfoot><tr><th colSpan={4}>Costo semanal {semana.pendientes.length > 0 && '(parcial)'}</th><td><strong>{pesos(semana.costo)}</strong></td></tr></tfoot>
                     </table></div> : <p>Sin cantidades calculables.</p>}
                     {semana.pendientes.length > 0 && <details><summary>Cálculo parcial · ver datos pendientes</summary><ul>{semana.pendientes.map(motivo => <li key={motivo}>{motivo}</li>)}</ul></details>}
                 </div>)}

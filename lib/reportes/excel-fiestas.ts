@@ -35,9 +35,21 @@ export function excelFiestas(d: Pick<Reporte, 'filtros' | 'porDiaPaquete' | 'por
             formula("ROUNDUP(D"+(i+2)+"*MAX(0,1+'Proyección'!$B$2),0)",x.paquetes),
             formula('F'+(i+2)+'*E'+(i+2)+'/D'+(i+2),x.planchas)])])
     hoja('Sabores', [['Entrega','Sede','Sabor','Tipo','Planchas'], ...s.map(x=>[fecha(x.fecha),x.ubicacion,x.nombre,x.tipo,x.planchas])])
-    hoja('Insumos semanales', [['Desde','Hasta','Insumo','Unidad','Estimado','Proyección proporcional','Cobertura'],
-        ...d.insumosSemanales.flatMap(w=>w.insumos.map(x=>[fecha(w.desde),fecha(w.hasta),x.nombre,x.unidad,x.cantidad,w.pendientes.length?'Parcial':'Sin pendientes'])).map((row,i)=>[
-            ...row.slice(0,5),formula("E"+(i+2)+"*MAX(0,1+'Proyección'!$B$2)",Number(row[4]),'#,##0.0000'),row[5]])])
+    const moneda = '"$" #,##0.00'
+    const detalle = d.insumosSemanales.flatMap(w => w.insumos.map(x => ({ w, x })))
+    hoja('Insumos semanales', [['Desde','Hasta','Insumo','Unidad','Estimado','Proyección proporcional','Cobertura','Precio unitario','Costo estimado','Costo proyectado'],
+        ...detalle.map(({w,x},i) => {
+            const n = i + 2
+            return [fecha(w.desde),fecha(w.hasta),x.nombre,x.unidad,x.cantidad,
+                formula("E"+n+"*MAX(0,1+'Proyección'!$B$2)",x.cantidad,'#,##0.0000'),
+                w.pendientes.length?'Parcial':'Sin pendientes',x.precioUnitario ?? 'Sin precio',
+                ...['E','F'].map(col => x.costo == null ? 'Sin calcular' : formula(`ROUND(${col}${n}*H${n},2)`,x.costo,moneda))]
+        })])
+    hoja('Costos', [['Desde','Hasta','Cobertura','Costo estimado','Costo proyectado'],
+        ...d.insumosSemanales.map((w,i) => [fecha(w.desde),fecha(w.hasta),w.pendientes.length?'Parcial':'Sin pendientes',
+            ...['I','J'].map(col => w.costo == null ? 'Sin calcular' : formula(`SUMIF('Insumos semanales'!A$2:A$${detalle.length+1},A${i+2},'Insumos semanales'!${col}$2:${col}$${detalle.length+1})`,w.costo,moneda))]),
+        ['Período','',d.insumosSemanales.some(w=>w.pendientes.length)?'Parcial':'Sin pendientes',
+            ...['D','E'].map(col => d.insumosSemanales.some(w=>w.costo!=null) ? formula(`SUM(${col}2:${col}${d.insumosSemanales.length+1})`,d.insumosSemanales.reduce((a,w)=>a+(w.costo??0),0),moneda) : 'Sin calcular')]],false)
     hoja('Pendientes', [['Desde','Hasta','Pedido','Motivo'],
         ...d.insumosSemanales.flatMap(w=>w.pendientes.map(m=>[fecha(w.desde),fecha(w.hasta),'',m])),
         ...d.incidencias.map(x=>[fecha(x.fecha),fecha(x.fecha),x.id,x.motivo])])

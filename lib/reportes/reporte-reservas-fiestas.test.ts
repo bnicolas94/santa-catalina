@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { calcularInsumosSemanalesFiestas } from './insumos-reservas-fiestas'
+import { calcularInsumosSemanalesFiestas, sumarCostos } from './insumos-reservas-fiestas'
 import { calcularReporteReservasFiestas } from './reporte-reservas-fiestas'
 import type { RegistroReservaCandidata } from './reservas-fiestas'
 
@@ -28,6 +28,19 @@ test('estima insumos de reservas pendientes por semana, incluso sin precio', () 
         ['2026-12-21', '2026-12-27', 1], ['2026-12-28', '2026-12-31', 1],
     ])
     assert.ok(semanas[0].pendientes.some(motivo => motivo.includes('empaque')))
+    assert.equal(sumarCostos(semanas), null)
+    assert.ok(semanas[0].pendientes.some(m => m.includes('Sin precio')))
+})
+
+test('suma por semana el costo de las planchas con merma y conserva el subtotal con fichas pendientes', () => {
+    const reporte = calcularReporteReservasFiestas([pedido('1'), pedido('2', { fechaEntregaDia: '2026-12-31' })], filtros)
+    const semanas = calcularInsumosSemanalesFiestas(reporte, [{
+        id: 'ele', nombre: 'Elegidos', codigoInterno: 'ELE', presentaciones: [], fichasTecnicas: [],
+        recetasElegidos: [{ alcance: 'sabor', cantidad: 0.5, merma: 20, insumoId: 'tomate',
+            variante: { codigo: 'tom' }, presentacion: null, insumo: { nombre: 'Tomate', unidadMedida: 'kg', precioUnitario: 100 } }],
+    }])
+    assert.deepEqual(semanas.map(s => s.costo), [125,125])
+    assert.equal(sumarCostos(semanas), 250)
 })
 
 test('cuenta reservas pendientes, paquetes y planchas por sabor sin depender del precio', () => {
