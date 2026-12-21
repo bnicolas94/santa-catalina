@@ -6,6 +6,7 @@ import { excelFiestas } from '@/lib/reportes/excel-fiestas'
 import type { obtenerReporteReservasFiestas } from '@/lib/services/reporte-reservas-fiestas.service'
 
 type Datos = Awaited<ReturnType<typeof obtenerReporteReservasFiestas>>
+type ProduccionManual = { id: string; fecha: string; nombre: string; sede: string; cantidad: number }
 const pesos = (valor: number | null) => valor == null ? 'Sin calcular' : valor.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })
 const numero = (valor: number) => valor.toLocaleString('es-AR')
 const ubicaciones = (valor: { villaElisa: number; gutierrez: number; sinClasificar: number }) => `Villa Elisa ${numero(valor.villaElisa)} · Gutiérrez ${numero(valor.gutierrez)}${valor.sinClasificar ? ` · Sin clasificar ${numero(valor.sinClasificar)}` : ''}`
@@ -24,11 +25,21 @@ export default function ReservasFiestasPage() {
     const [revision, setRevision] = useState(0)
     const [respuesta, setRespuesta] = useState<{ clave: string; datos: Datos | null; error: string } | null>(null)
     const [incidenciaAbierta, setIncidenciaAbierta] = useState<Datos['incidencias'][number] | null>(null)
+    const [produccionManual, setProduccionManual] = useState<ProduccionManual[]>([])
+    const [produccionFecha, setProduccionFecha] = useState('')
+    const [produccionNombre, setProduccionNombre] = useState('')
+    const [produccionSede, setProduccionSede] = useState('Gutiérrez')
+    const [produccionCantidad, setProduccionCantidad] = useState('')
     const params = useMemo(() => new URLSearchParams({ desde, hasta, modalidad, ubicacion, estado, tipo }).toString(), [desde, hasta, modalidad, ubicacion, estado, tipo])
     const clave = `${params}:${revision}`
     const cargando = respuesta?.clave !== clave
     const datos = cargando ? null : respuesta?.datos
     const opciones = respuesta?.datos?.opciones
+    useEffect(() => {
+        try { const guardado = localStorage.getItem('reservas-fiestas-produccion-manual'); if (guardado) setProduccionManual(JSON.parse(guardado)) } catch { /* almacenamiento no disponible */ }
+    }, [])
+    useEffect(() => { localStorage.setItem('reservas-fiestas-produccion-manual', JSON.stringify(produccionManual)) }, [produccionManual])
+    useEffect(() => { if (!produccionFecha) setProduccionFecha(desde) }, [desde, produccionFecha])
     useEffect(() => {
         const controller = new AbortController()
         fetch(`/api/reportes/reservas-fiestas?${params}`, { signal: controller.signal }).then(async res => {
@@ -49,6 +60,14 @@ export default function ReservasFiestasPage() {
         const porFecha = new Map<string, number>()
         for (const fila of filas) porFecha.set(fila.fecha, (porFecha.get(fila.fecha) ?? 0) + fila.planchas)
         return { filas, totales: [...porFecha.entries()] }
+    }
+    const paquetesEstandar = datos?.porPaquete.filter(x => /^(?:24|48) (?:Jamón y Queso|Clásicos|Especiales|Vegetarianos)$/.test(x.nombre)) ?? []
+    const producidoPara = (nombre: string) => produccionManual.filter(x => x.nombre === nombre && x.fecha >= desde && x.fecha <= hasta).reduce((a, x) => a + x.cantidad, 0)
+    const agregarProduccion = () => {
+        const cantidad = Number(produccionCantidad)
+        if (!produccionFecha || !produccionNombre || !Number.isInteger(cantidad) || cantidad <= 0) return
+        setProduccionManual(actual => [...actual, { id: crypto.randomUUID(), fecha: produccionFecha, nombre: produccionNombre, sede: produccionSede, cantidad }])
+        setProduccionCantidad('')
     }
     const exportar = () => {
         if (!datos) return
@@ -108,6 +127,21 @@ export default function ReservasFiestasPage() {
                 ].map(([titulo, valor, nota]) => <div className="card" style={tarjeta} key={titulo}><span style={{ color: 'var(--color-gray-600)' }}>{titulo}</span><strong style={{ display: 'block', fontSize: 28, margin: '7px 0' }}>{numero(valor as number)}</strong><small>{nota}</small></div>)}
             </div>
             <p style={{ margin: '16px 0', color: 'var(--color-gray-600)' }}>Se incluyen estados no cancelados, también entregados. Premium y común indican planchas por sabor dentro de los personalizados; un mismo paquete puede mezclar ambos. {datos.resumen.sinDesglose > 0 && <strong>{numero(datos.resumen.sinDesglose)} planchas personalizadas aún no tienen sabores verificables.</strong>}</p>
+            <section className="card" style={{ padding: 20, marginBottom: 16 }}>
+                <h2 style={{ fontSize: 20, marginTop: 0 }}>Producción cargada y pendiente</h2>
+                <p>Cargá los paquetes estándar que ya produjiste. El saldo se recalcula al instante para el rango seleccionado y queda guardado en este navegador.</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end' }}>
+                    <label>Fecha<input className="form-input" type="date" min={desde} max={hasta} value={produccionFecha} onChange={e => setProduccionFecha(e.target.value)} /></label>
+                    <label>Presentación<select className="form-select" value={produccionNombre} onChange={e => setProduccionNombre(e.target.value)}><option value="">Seleccionar</option>{paquetesEstandar.map(x => <option key={x.nombre}>{x.nombre}</option>)}</select></label>
+                    <label>Sede<select className="form-select" value={produccionSede} onChange={e => setProduccionSede(e.target.value)}><option>Gutiérrez</option><option>Villa Elisa</option></select></label>
+                    <label>Paquetes producidos<input className="form-input" type="number" min="1" step="1" value={produccionCantidad} onChange={e => setProduccionCantidad(e.target.value)} /></label>
+                    <button type="button" className="btn btn-primary" onClick={agregarProduccion}>Cargar producción</button>
+                </div>
+                <div style={{ overflowX: 'auto', marginTop: 16 }}><table className="table" style={{ width: '100%' }}><thead><tr><th>Presentación</th><th>Necesarios</th><th>Producidos</th><th>Pendientes</th></tr></thead><tbody>{paquetesEstandar.map(x => { const producidos = producidoPara(x.nombre); return <tr key={x.nombre}><th>{x.nombre}</th><td>{numero(x.paquetes)}</td><td>{numero(producidos)}</td><td><strong>{numero(Math.max(0, x.paquetes - producidos))}</strong></td></tr> })}</tbody></table></div>
+                <h3 style={{ marginBottom: 8 }}>Pendiente por día</h3>
+                <div style={{ overflowX: 'auto' }}><table className="table" style={{ width: '100%' }}><thead><tr><th>Fecha</th><th>Paquetes estándar necesarios</th><th>Producidos cargados</th><th>Pendientes</th></tr></thead><tbody>{dias.map(dia => { const producidos = produccionManual.filter(x => x.fecha === dia.fecha).reduce((a, x) => a + x.cantidad, 0); return <tr key={dia.fecha}><th>{fecha(dia.fecha)}</th><td>{numero(dia.estandar)}</td><td>{numero(producidos)}</td><td><strong>{numero(Math.max(0, dia.estandar - producidos))}</strong></td></tr> })}</tbody></table></div>
+                {!!produccionManual.length && <details style={{ marginTop: 12 }}><summary>Ver cargas realizadas</summary><ul>{produccionManual.filter(x => x.fecha >= desde && x.fecha <= hasta).map(x => <li key={x.id}>{fecha(x.fecha)} · {x.sede} · {x.nombre} · {numero(x.cantidad)} paquetes <button type="button" className="btn btn-ghost btn-sm" onClick={() => setProduccionManual(actual => actual.filter(y => y.id !== x.id))}>Quitar</button></li>)}</ul></details>}
+            </section>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))', gap: 16 }}>
                 <section className="card" style={{ padding: 20 }}><h2 style={{ fontSize: 20, marginTop: 0 }}>Carga por fecha de entrega</h2>
                     <div style={{ overflowX: 'auto' }}><table className="table" style={{ width: '100%' }}><thead><tr><th>Fecha</th><th>Paquetes</th><th>Planchas</th><th>Composición</th></tr></thead><tbody>{dias.map(x => <tr key={x.fecha}><td>{fecha(x.fecha)}</td><td>{numero(x.paquetes)}</td><td>{numero(x.planchas)}</td><td style={{ minWidth: 120 }}><div style={{ height: 12, borderRadius: 6, background: '#f3f4f6' }}><div style={{ width: `${x.planchas / maxPlanchas * 100}%`, height: '100%', borderRadius: 6, background: '#cf1735' }} /></div><small>{x.estandar} estándar · {x.personalizados} personalizados</small></td></tr>)}</tbody></table></div>
