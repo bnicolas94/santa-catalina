@@ -2,6 +2,7 @@ import { fechaClaveRRHH, sumarDiasRRHH } from '../rrhh/fechas'
 import { rangoHistoricoLiquidacion } from '../payroll/liquidaciones'
 import { nombreEmpleadoApellidoPrimero } from '../rrhh/nombres-empleados'
 import { normalizarTipoLiquidacion } from './liquidaciones'
+import { fechaPagoSacHistorico } from '../payroll/sac-historico'
 
 export function periodoAnterior(desde: string, hasta: string) {
     const fin = sumarDiasRRHH(desde, -1)
@@ -11,7 +12,10 @@ export function periodoAnterior(desde: string, hasta: string) {
 }
 
 export function imputacion(l: { periodoHasta: Date | null; periodo: string; tipo: string; desglose: unknown; fechaGeneracion: Date }) {
-    const habitual = normalizarTipoLiquidacion(l.tipo, l.periodo) === 'NORMAL'
+    const tipo = normalizarTipoLiquidacion(l.tipo, l.periodo)
+    const pagoHistorico = tipo === 'SAC' && fechaPagoSacHistorico(l.desglose)
+    if (pagoHistorico) return { fecha: pagoHistorico, estimado: false }
+    const habitual = tipo === 'NORMAL'
     const cierre = habitual && (l.periodoHasta ? fechaClaveRRHH(l.periodoHasta) : rangoHistoricoLiquidacion(l.periodo, l.desglose)?.hasta)
     return { fecha: cierre || fechaClaveRRHH(l.fechaGeneracion), estimado: habitual && !cierre }
 }

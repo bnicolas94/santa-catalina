@@ -2,6 +2,8 @@ import { formatCurrencyToWords } from '@/lib/utils/numberToWords'
 import { getPrintLogos } from '@/lib/utils/printLogos'
 import { semanaAnteriorDeLiquidacion, separarHorasExtrasYAdeudadas } from '@/lib/payroll/ajustesHorasExtras'
 
+import { fechaPagoSacHistorico, formatoPeriodoSac } from '@/lib/payroll/sac-historico'
+
 export type ModeloRecibo = 'A' | 'B'
 
 export const MODELOS_RECIBO: Array<{ value: ModeloRecibo, label: string, detalle: string }> = [
@@ -248,6 +250,7 @@ export function conceptosDetallados(recibo: DatosReciboLiquidacion): ConceptoRec
 }
 
 export function importeMostradoEnRecibo(recibo: DatosReciboLiquidacion): number {
+    if (recibo.tipo?.toUpperCase() === 'SAC') return numero(recibo.totalNeto)
     const calc = datosCalculados(recibo)
     const esReciboSemanal = !calc.esHorasAdeudadas
         && !calc.esFeriadoAdeudado
@@ -263,6 +266,20 @@ export function importeMostradoEnRecibo(recibo: DatosReciboLiquidacion): number 
 }
 
 export function contenidoEspecialClasico(recibo: DatosReciboLiquidacion) {
+    if (recibo.tipo?.toUpperCase() === 'SAC') {
+        const periodoERP = /([12])\s*[º°]?\s*semestre\s+(\d{4})/i.exec(recibo.periodo)
+        const periodo = periodoERP ? formatoPeriodoSac(Number(periodoERP[2]), periodoERP[1] === '1' ? 1 : 2) : null
+        const pago = fechaPagoSacHistorico(recibo.desglose)
+        const importe = numero(recibo.totalNeto)
+        const empleado = recibo.empleado
+        const nombre = escaparHtml(`${empleado.nombre} ${empleado.apellido || ''}`.trim())
+        return `<div class="titulo-especial"><h2>Recibo de sueldo anual complementario</h2><p>${escaparHtml(periodo?.etiqueta || recibo.periodo)}</p></div>
+            ${periodo ? `<p>Período: ${fechaCorta(periodo.desde)} al ${fechaCorta(periodo.hasta)}.</p>` : ''}
+            <p>Empleado: <strong>${nombre}</strong> · DNI: ${escaparHtml(empleado.dni || 'No informado')} · Ingreso: ${escaparHtml(fechaCorta(empleado.fechaIngreso))}.</p>
+            <p>Importe: <strong>$${importe.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong> (pesos ${formatCurrencyToWords(importe)}).</p>
+            ${pago ? `<p>Pago histórico registrado en efectivo el ${fechaCorta(pago)}.</p>` : ''}
+            <p>La firma acredita exclusivamente la recepción del importe indicado.</p>`
+    }
     const calc = datosCalculados(recibo)
     if (calc.esHorasAdeudadas) {
         const horas = numero(calc.desglose.cantidadHoras || recibo.horasExtras)
@@ -330,6 +347,7 @@ function tablaConceptos(recibo: DatosReciboLiquidacion, mostrarUnidades = false)
 }
 
 export function cuerpoModeloB(recibo: DatosReciboLiquidacion) {
+    if (recibo.tipo?.toUpperCase() === 'SAC') return contenidoEspecialClasico(recibo) || ''
     const calc = datosCalculados(recibo)
     const esPagoSemanal = !calc.esHorasAdeudadas
         && !calc.esFeriadoAdeudado

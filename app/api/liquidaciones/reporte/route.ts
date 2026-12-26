@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { fechaPagoSacHistorico, ORIGEN_SAC_HISTORICO } from '@/lib/payroll/sac-historico'
+import { instanteRRHH } from '@/lib/rrhh/fechas'
 import { montoEfectivoReciboMixto } from '@/lib/payroll/cierreMensualMixto'
 import { separarHorasExtrasYAdeudadas } from '@/lib/payroll/ajustesHorasExtras'
 import { nombreEmpleadoApellidoPrimero } from '@/lib/rrhh/nombres-empleados'
@@ -25,10 +27,13 @@ export async function GET(request: Request) {
         const [liquidaciones, liquidacionesFinales, cajas] = await Promise.all([
             prisma.liquidacionSueldo.findMany({
                 where: {
-                    fechaGeneracion: {
-                        gte: fechaInicio,
-                        lte: fechaFin
-                    },
+                    OR: [
+                        { fechaGeneracion: { gte: fechaInicio, lte: fechaFin } },
+                        { tipo: 'SAC', AND: [
+                            { desglose: { path: ['origen'], equals: ORIGEN_SAC_HISTORICO } },
+                            { desglose: { path: ['fechaPago'], gte: desde, lte: hasta } },
+                        ] },
+                    ],
                     estado: 'pagado'
                 },
                 include: {
@@ -108,7 +113,12 @@ export async function GET(request: Request) {
         })
 
         // Map the data for easier consumption in the frontend
-        const reporteSueldos = liquidaciones.map(liq => {
+        const fechaPago = (liq: typeof liquidaciones[number]) => liq.tipo === 'SAC' ? fechaPagoSacHistorico(liq.desglose) : null
+        const reporteSueldos = liquidaciones.filter(liq => {
+            const pago = fechaPago(liq)
+            return !pago || (pago >= desde && pago <= hasta)
+        }).map(liq => {
+            const pago = fechaPago(liq)
             const esMixto = liq.tipo === 'MENSUAL_MIXTA'
             const detalleHoras = separarHorasExtrasYAdeudadas({
                 horasExtras: liq.horasExtras,
@@ -140,7 +150,8 @@ export async function GET(request: Request) {
                     fechaIngreso: liq.empleado.fechaIngreso,
                 },
                 periodo: liq.periodo,
-                fechaGeneracion: liq.fechaGeneracion,
+                fechaGeneracion: pago ? instanteRRHH(pago, '12:00:00') : liq.fechaGeneracion,
+                fechaRegistro: liq.fechaGeneracion,
                 horasExtras: esMixto ? 0 : detalleHoras.horasExtras,
                 horasFeriado: esMixto ? 0 : liq.horasFeriado,
                 ajusteHorasExtras: esMixto ? 0 : detalleHoras.horasAdeudadas,
