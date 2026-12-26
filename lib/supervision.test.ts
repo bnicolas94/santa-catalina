@@ -21,6 +21,8 @@ test('el alcance predeterminado no permite exportar, imprimir ni consultar sin p
     assert.equal(moduloPara('/caja', items), undefined)
     assert.equal(moduloPara('/supervision/cajas', items)?.nombre, 'Saldos de caja')
     assert.deepEqual(disponibles({ supervision: { ...supervision, todos: true } }), vistas)
+    assert.equal(autorizadas({ supervision, permisos: { permisoPersonalAsistencia: true } }).some(v => v.id === 'borradores'), false)
+    assert.equal(autorizadas({ supervision, permisos: { permisoPersonalLiquidaciones: true } }).some(v => v.id === 'borradores'), true)
 })
 
 test('el middleware aplica cambios inmediatos a un JWT previo sin tocar la base', async t => {
@@ -51,6 +53,7 @@ test('el middleware aplica cambios inmediatos a un JWT previo sin tocar la base'
     assert.equal(await consultar('/caja'), 307)
     assert.equal(await consultar('/supervision/cajas'), 200)
     assert.equal(await consultar('/api/supervision'), 200)
+    assert.equal(await consultar('/supervision/borradores'), 200)
     for (const metodo of ['POST', 'PATCH', 'PUT', 'DELETE']) {
         assert.equal(await consultar('/api/supervision', metodo), 403)
         assert.equal(await consultar('/api/caja', metodo), 403)

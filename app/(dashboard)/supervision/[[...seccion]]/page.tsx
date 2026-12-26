@@ -54,6 +54,7 @@ function Tabla({ id, nombre, imprimir, exportar }: { id: string; nombre: string;
     return <>
         <style>{'@media print { ' + (imprimir ? 'nav, header, .acciones' : 'body') + ' {display:none!important} }'}</style>
         <h2>{nombre}</h2>
+        {id === 'borradores' && <p>Datos del último borrador guardado de cada liquidación. Los cambios pendientes de guardar no aparecen aquí; las marcas pueden diferir de Asistencia.</p>}
         <div className="acciones" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
             <input type="search" placeholder="Buscar en esta página" value={filtro} onChange={e => filtrar(e.target.value)} />
             <button onClick={() => actualizar(version + 1)}>Actualizar</button>
@@ -68,7 +69,7 @@ function Tabla({ id, nombre, imprimir, exportar }: { id: string; nombre: string;
                 <table style={{ width: '100%', textAlign: 'left', borderCollapse: 'collapse' }}>
                     <thead><tr>{datos.columnas.map(c => <th key={c} style={{ background: '#15554e', color: 'white', padding: 12 }}>{c}</th>)}</tr></thead>
                     <tbody>{filas.map((fila, i) => <tr key={i}>{fila.map((v, j) =>
-                        <td key={j} style={{ padding: 12, borderBottom: '1px solid #adbaba', whiteSpace: 'nowrap' }}>{v || '—'}</td>
+                        <td key={j} style={{ padding: 12, borderBottom: '1px solid #adbaba', whiteSpace: id === 'borradores' && j > 5 ? 'pre-wrap' : 'nowrap', verticalAlign: id === 'borradores' ? 'top' : undefined }}>{v || '—'}</td>
                     )}</tr>)}</tbody>
                 </table>
             </div>}
