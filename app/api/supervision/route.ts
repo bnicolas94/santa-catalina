@@ -3,6 +3,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { tieneAccesoCaja, type UsuarioCajas } from '@/lib/caja/catalogo'
 import { autorizadas } from '@/lib/supervision'
+import { desgloseBorradorVisible } from '@/lib/supervision-borradores'
 import type { AccessToken } from '@/lib/access-control'
 
 type Usuario = AccessToken & UsuarioCajas
@@ -83,6 +84,30 @@ async function consultar(id: string, usuario: Usuario, pagina: { skip: number; t
             ...pagina, orderBy: [{ fechaGeneracion: 'desc' }, { id: 'desc' }],
             select: {periodo: true, empleado: {select: {apellido: true, nombre: true}}, totalNeto: true, estado: true},
         })).map(r => ({ 'Periodo': r.periodo, 'Apellido': r.empleado?.apellido, 'Empleado': r.empleado?.nombre, 'Total neto': r.totalNeto, 'Estado': r.estado }))
+        case 'borradores': return (await prisma.liquidacionSueldo.findMany({
+            ...pagina, where: { estado: 'borrador' },
+            orderBy: [{ fechaGeneracion: 'desc' }, { id: 'desc' }],
+            select: {
+                periodo: true, empleadoId: true, empleado: {select: {apellido: true, nombre: true}}, estado: true,
+                totalNeto: true, sueldoProporcional: true, horasNormales: true, montoHorasNormales: true,
+                horasExtras: true, montoHorasExtras: true, horasFeriado: true, montoHorasFeriado: true,
+                ajusteHorasExtras: true, descuentosPrestamos: true, desglose: true,
+                items: {select: {concepto: {select: {nombre: true}}, montoCalculado: true}, orderBy: {id: 'asc'}},
+            },
+        })).map(r => ({
+            'Periodo': r.periodo, 'Apellido': r.empleado?.apellido, 'Empleado': r.empleado?.nombre,
+            'ID empleado': r.empleadoId, 'Total neto': r.totalNeto, 'Estado': r.estado,
+            'Desglose diario guardado': desgloseBorradorVisible(r.desglose),
+            'Haberes y descuentos': [
+                'Sueldo proporcional: $' + r.sueldoProporcional,
+                'Horas normales: ' + r.horasNormales + ' ($' + r.montoHorasNormales + ')',
+                'Horas extras: ' + r.horasExtras + ' ($' + r.montoHorasExtras + ')',
+                'Horas feriado: ' + r.horasFeriado + ' ($' + r.montoHorasFeriado + ')',
+                'Ajuste horas extras: ' + r.ajusteHorasExtras,
+                'Descuentos préstamos: $' + r.descuentosPrestamos,
+            ].join('\n'),
+            'Conceptos registrados': r.items.length ? r.items.map(i => i.concepto.nombre + ': $' + i.montoCalculado).join('\n') : 'Sin conceptos adicionales',
+        }))
         case 'prestamos': return (await prisma.prestamoEmpleado.findMany({
             ...pagina, orderBy: [{ fechaSolicitud: 'desc' }, { id: 'desc' }],
             select: {fechaSolicitud: true, empleado: {select: {apellido: true, nombre: true}}, montoTotal: true, estado: true},

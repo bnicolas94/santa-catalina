@@ -41,6 +41,7 @@ export const vistas = [
     vista('empleados', 'Legajos', 7, 'permisoPersonalLegajos'),
     vista('asistencia', 'Asistencia', 7, 'permisoPersonalAsistencia'),
     vista('liquidaciones', 'Liquidaciones', 7, 'permisoPersonalLiquidaciones'),
+    vista('borradores', 'Borradores de liquidación (detalle)', 7, 'permisoPersonalLiquidaciones'),
     vista('prestamos', 'Préstamos', 7, 'permisoPersonalPrestamos'),
     vista('sanciones', 'Sanciones', 7, 'permisoPersonalSanciones'),
     vista('seleccion', 'Evaluaciones', 7, 'permisoPersonalSeleccion'),
